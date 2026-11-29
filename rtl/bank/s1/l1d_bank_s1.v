@@ -56,6 +56,7 @@
 //   s2_data_synd/_fix/_ce/_ue    out  regs   ECC: per way and granule the syndrome (7 bits) and "correctable"; per way any CE / UE
 //   s2_tag_synd/_fix/_ce/_ue, s2_tag_blocked  out regs  ECC of the tags: per way; the CPU request was blocked by a tag error
 //   s2_tags                      out  200    the raw tags of all ways (S2 corrects the erroneous one and writes it back)
+//   s2_stored_check              out  256    (CB-6) registered stored check bits of all ways (to l1d_bank_s2: scrub check bits)
 //
 // WORKED EXAMPLE (load hit in way 2, line in state E)
 //   tag way 2 = the load's tag -> hit = 1, hit_way = 2, hit_st = E; m_ev = EV_LOAD_HIT -> state stays E, PLRU points
@@ -84,7 +85,7 @@ module l1d_bank_s1 #(
     s2_words, s2_lines, s2_st_be, s2_st_din,
     s2_wbpend, s2_vvalid, s2_vdirty, s2_vshared, s2_vline, s2_slot,
     s2_raw_hit, s2_pf_hit,
-    s2_data_synd, s2_data_fix, s2_data_ce, s2_data_ue,
+    s2_data_synd, s2_data_fix, s2_data_ce, s2_data_ue, s2_stored_check,
     s2_tag_synd, s2_tag_fix, s2_tag_ce, s2_tag_ue, s2_tag_blocked,
     s2_tags, s2_way_onehot_copy, s2_mid_onehot_copy,
     s2_kind_onehot_copy, s2_live_copy
@@ -100,6 +101,8 @@ module l1d_bank_s1 #(
     localparam FIX_W    = WAYS * GRANULES;                       // "correctable" per way and granule, 32 bits
     localparam S2_WAY_COPIES = GRANULES + 4;                     // CB-3: copies of s2_way, 8 granule + 4 = 12 (same value in l1d_bank_s2, l1d_bank)
     localparam S2_LIVE_COPIES = GRANULES + 2;                    // CB-4c: copies of s2_live, 8 granule + decision + write port = 10 (same value in l1d_bank_s2, l1d_bank)
+    localparam STORED_CHECK_W = WAYS * GRANULES * (DATA_HAM_W + 1); // CB-6: default 256 bits: stored check bits of all ways
+                                                                    // (also without ECC: then tied 0; same value in l1d_bank_s2, l1d_bank)
 
     // ======================================================================
     // Ports
@@ -173,6 +176,9 @@ module l1d_bank_s1 #(
     output reg  [FIX_W-1:0]            s2_data_fix;              // ECC: correctable per way and granule, 32 bits
     output reg  [WAYS-1:0]             s2_data_ce;               // ECC: some granule of the way is correctable, 4 bits
     output reg  [WAYS-1:0]             s2_data_ue;               // ECC: some granule of the way is uncorrectable, 4 bits
+    // TIMING OPT (CB-6, 2026-11-28): the check bits of every way's coded line, registered like s2_lines; l1d_bank_s2 builds
+    // the check bits of a scrubbed line from them (no encoder on the scrub write path)
+    output reg  [STORED_CHECK_W-1:0]   s2_stored_check;          // CB-6: way w granule g at [(w*GRANULES+g)*8 +: 8], 256 bits, registered
     output reg  [TSYND_W-1:0]          s2_tag_synd;              // ECC: tag syndromes, way w at [w*6 +: 6], 24 bits
     output reg  [WAYS-1:0]             s2_tag_fix;               // ECC: tag correctable per way, 4 bits
     output reg  [WAYS-1:0]             s2_tag_ce;                // ECC: tag correctable AND the way is valid, 4 bits
@@ -302,6 +308,7 @@ module l1d_bank_s1 #(
     wire [WAYS-1:0]    tag_ce;                                   // correctable tag error of a valid way, 4 bits
     wire [WAYS-1:0]    tag_ue;                                   // uncorrectable tag error of a valid way, 4 bits
     wire               tag_err_any;                              // some valid way of the set has a tag error
+    wire [STORED_CHECK_W-1:0] s1_stored_check;                   // CB-6: the check bits of s1_words, all ways, 256 bits
     generate
         if (HAS_ECC != 0) begin : g_ecc
             genvar ew, eg;                                       // loop variables: way, granule
@@ -318,6 +325,8 @@ module l1d_bank_s1 #(
                     );
                 end
                 assign data_ce[ew] = |data_fix[ew*GRANULES +: GRANULES];
+                // CB-6: the stored check bits of way ew (the same bits u_syn reads), LINE_ECC_W = 64 bits
+                assign s1_stored_check[ew*LINE_ECC_W +: LINE_ECC_W] = s1_words[ew*DWORD_W + LINE_W +: LINE_ECC_W];
                 assign data_ue[ew] = |data_ue_g[ew*GRANULES +: GRANULES];
                 wire tpo_unused;                                 // tag parity flag
                 l1d_ecc_syn #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_tag_syn (
@@ -338,6 +347,7 @@ module l1d_bank_s1 #(
             assign tag_synd   = {TSYND_W{1'b0}};
             assign tag_fix    = {WAYS{1'b0}};
             assign tag_ue_raw = {WAYS{1'b0}};
+            assign s1_stored_check = {STORED_CHECK_W{1'b0}};     // CB-6: no check bits without ECC, 256 bits
         end
     endgenerate
     genvar vw;                                                   // loop variable: way
@@ -799,7 +809,8 @@ module l1d_bank_s1 #(
     // mux -> l1d_ecc_enc -> data macro b_wdata: -319.3 ps. l1d_bank_s2 now reads these flops instead:
     //   s2_kind_onehot_copy[k] = s2_valid && (s2_kind == k)                                  (4 bits, k = K_*)
     //   s2_live_copy[c]        = s2_valid && (s2_kind == K_LSU) && !s2_req[REQ_PF_BIT] && !s2_kill  (= s2_live)
-    //   live copy c < GRANULES: write select of granule c; c = GRANULES: decision tree and data ECC flags;
+    //   live copy c < GRANULES: write select of granule c (CB-6: also the store / refill byte selects of
+    //   granule c in l1d_bank_s2, fan-out about 80, was 2); c = GRANULES: decision tree and data ECC flags;
     //   c = GRANULES + 1: ecc_tag_blk, store_hit_wr, s3_amo_v, train_now (fan-out 2 to 4 each).
     // Exact, cycle by cycle (s1_to_s2_proc below: s2_valid resets to 0; every other S2 flop holds in reset and
     // loads its S1 flop at every edge out of reset, with no enable):
@@ -873,6 +884,7 @@ module l1d_bank_s1 #(
             s2_data_fix    <= data_fix;
             s2_data_ce     <= data_ce;
             s2_data_ue     <= data_ue;
+            s2_stored_check <= s1_stored_check;                  // CB-6: same edge and same hold in reset as the syndromes
             s2_tag_synd    <= tag_synd;
             s2_tag_fix     <= tag_fix;
             s2_tag_ce      <= tag_ce;

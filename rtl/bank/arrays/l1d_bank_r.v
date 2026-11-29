@@ -1,6 +1,6 @@
 // ============================================================================
-// l1d_bank_r.v  -  bank stage R: the tag and data SRAMs (coded words), the ECC encoders of the write path, the R check of a
-//                  fresh request, the R -> S1 registers
+// l1d_bank_r.v  -  bank stage R: the tag and data SRAMs (coded words), the ECC encoders of the write path (CB-6: 8 on the
+//                  S2 store / refill line, 8 on the S3 AMO line), the R check of a fresh request, the R -> S1 registers
 // ============================================================================
 // IN SIMPLE WORDS
 //   The granted operation's set was sent to the SRAMs in stage G (l1d_bank_s0). In stage R the SRAMs give back the coded
@@ -8,8 +8,9 @@
 //   (l1d_data_array, 576 bits each: 512 data + 64 check bits). Their outputs go straight into flip-flops at the end of R
 //   (tag_words_q, s1_words): no logic between the SRAM and the flop, so the slow SRAM read has the whole cycle.
 //   The SRAM WRITE port is also here: Stage 2 writes a refill line, a store's merged line or an ECC-corrected line (cache_v6),
-//   Stage 3 an AMO's line; every written line gets fresh check bits from 8 encoders (l1d_ecc_enc), and a written tag gets
-//   its 7 check bits.
+//   Stage 3 an AMO's line. CB-6: the S2 store / refill line gets its check bits from 8 encoders (l1d_ecc_enc), the S3 AMO
+//   line from 8 more; the scrub word's check bits come from u_s2 (s2_fixed_check, from the stored check bits, no encoder).
+//   One AND-OR per pin selects AMO > scrub > store / refill. A written tag gets its 7 check bits.
 //   THE R CHECK (cache_v6, PLAN_v6 3.5): a request that issued FRESH (in its arrival cycle, on trust) is cancelled here when
 //   (1) its tracker entry has a dependency bit set (an older request of its set where one of the two writes), or (2) a store
 //   or AMO wrote its set at the very SRAM edge of its read (read-first: it got the old line), or (3) an AMO writes its set
@@ -19,7 +20,10 @@
 //   g_set (stage G) --> tag SRAMs (4 ways) --> tag_words_q (register, to S1)
 //                   --> data SRAMs (4 ways) --> s1_words    (register, to S1)
 //   r_* registers ------------------------------------> s1_* registers (to S1) + s1_kill (R check)
-//   write port: refill / store / ECC fix (S2) or AMO (S3) line --> encoders --> data SRAM;  refill / ECC fix tag (S2) --> encoder --> tag SRAM
+//   write port (CB-6): store / refill line (S2) --> 8 encoders --+
+//                      AMO line (S3)            --> 8 encoders --+--> AND-OR per pin --> data SRAM
+//                      ECC fix line + its check bits (S2) -------+
+//                      refill / ECC fix tag (S2) --> encoder --> tag SRAM
 //
 // STAGE / CYCLE
 //   Cycle c0+1 of a hit. Inputs: the grant and set (combinational from stage G), the r_* registers, the dependency bits of the
@@ -44,7 +48,10 @@
 //   s2_tag_fix_wr                in   1      S2 writes an ECC-corrected tag in way s2_way (cache_v6)
 //   s2_way, s2_line              in   2/58   way and line address of the S2 write
 //   s2_way_onehot                in   4      (CB-3) the same way, one-hot (from u_s2; SRAM write enables)
-//   s2_write_line                in   512    the line S2 writes (refill line, merged store line or corrected line)
+//   s2_store_or_refill_line      in   512    (CB-6) the S2 store / refill line to encode (never the scrub line)
+//   fixed_line                   in   512    (CB-6) the corrected line of a scrub (u_s2)
+//   s2_fixed_check               in   64     (CB-6) its check bits, from the stored ones (u_s2)
+//   write_fix_by_granule         in   8      (CB-6) 1 = the S2 write is a scrub (= ecc_data_fix), per granule
 //   s2_write_tag                 in   50     the tag S2 writes (the refill's tag, or the corrected tag)
 //   s3_amo_v, s3_way, s3_line    in   1/2/58 S3 AMO write: way and line
 //   s3_merged                    in   512    the AMO's merged line
@@ -71,13 +78,16 @@ module l1d_bank_r #(
     any_gnt, g_set,
     r_valid, r_kind, r_seat, r_req, r_fast, r_mid, r_line, r_mway, r_mop, r_sinv, r_sid,
     r_deps,
-    s2_refill, s2_st_wr, s2_tag_fix_wr, s2_way, s2_way_onehot, s2_line, s2_write_line, s2_write_tag,
+    s2_refill, s2_st_wr, s2_tag_fix_wr, s2_way, s2_way_onehot, s2_line,
+    s2_store_or_refill_line, fixed_line, s2_fixed_check, write_fix_by_granule, s2_write_tag,
     s3_amo_v, s3_way, s3_line, s3_merged,
     s1_valid, s1_kind, s1_seat, s1_req, s1_mid, s1_line, s1_mway, s1_mop, s1_sinv, s1_sid, s1_kill,
     tag_words_q, s1_words
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
+    localparam FIXED_CHECK_W = GRANULES * (DATA_HAM_W + 1);      // CB-6: default 64 bits: scrub check bits of a line (also without
+                                                                 // ECC; same value in l1d_bank_s2, l1d_bank)
 
     // ======================================================================
     // Ports
@@ -107,7 +117,10 @@ module l1d_bank_r #(
     input  wire [WAY_W-1:0]            s2_way;                   // way of the S2 write, 2 bits (CB-3: debug / check only)
     input  wire [WAYS-1:0]             s2_way_onehot;            // CB-3: the same way, one-hot (= decode of s2_way), WAYS = 4 bits
     input  wire [LINE_ADDR_W-1:0]      s2_line;                  // line address of the operation in S2, 58 bits
-    input  wire [LINE_W-1:0]           s2_write_line;            // the line S2 writes, LINE_W = 512 bits
+    input  wire [LINE_W-1:0]           s2_store_or_refill_line;  // CB-6: the S2 store / refill line to encode (never the scrub line), 512 bits
+    input  wire [LINE_W-1:0]           fixed_line;               // CB-6: the corrected line of a scrub (u_s2), 512 bits
+    input  wire [FIXED_CHECK_W-1:0]    s2_fixed_check;           // CB-6: its check bits, from the stored ones (u_s2), 64 bits
+    input  wire [GRANULES-1:0]         write_fix_by_granule;     // CB-6: 1 = the S2 write is a scrub (= ecc_data_fix), per granule, 8 bits
     input  wire [TAG_W-1:0]            s2_write_tag;             // the tag S2 writes, TAG_W = 50 bits
     input  wire                        s3_amo_v;                 // S3 holds an AMO hit: it writes its line
     input  wire [WAY_W-1:0]            s3_way;                   // its way, 2 bits
@@ -155,7 +168,24 @@ module l1d_bank_r #(
     // in way 1 -> s2_way_onehot = 0010.
     assign data_wr_way_onehot = s3_amo_v ? s3_way_onehot : s2_way_onehot;
     assign data_wr_set  = s3_amo_v ? s3_set : s2_set;
-    assign data_wr_line = s3_amo_v ? s3_merged : s2_write_line;  // AMO result, or the S2 line (refill, merged store, ECC fix)
+    // TIMING OPT (CB-6, 2026-11-28): three sources per granule, one AND-OR level in front of the pins. The AMO word
+    // has priority as before (s3_amo_v; an S2 write in the same cycle is a bubble error, checked below), then the
+    // scrub word (fixed_line + s2_fixed_check), else the store / refill word and its encoded check bits.
+    // Same word as before on every write (docs/CB6_DESIGN.md section 6). Worked example: store hit, no AMO in S3:
+    //   amo 0, write_fix 0 -> store_or_refill_granule_sel = 1 for every granule -> the store line and its encoder.
+    wire [GRANULES-1:0] fix_granule_sel;                         // CB-6: granule g takes the scrub word (no AMO write), 8 bits
+    wire [GRANULES-1:0] store_or_refill_granule_sel;             // CB-6: granule g takes the store / refill word (no AMO, no scrub), 8 bits
+    assign fix_granule_sel             = {GRANULES{~s3_amo_v}} &  write_fix_by_granule;
+    assign store_or_refill_granule_sel = {GRANULES{~s3_amo_v}} & ~write_fix_by_granule;
+    genvar write_granule_idx;                                    // CB-6: loop variable: granule
+    generate
+        for (write_granule_idx = 0; write_granule_idx < GRANULES; write_granule_idx = write_granule_idx + 1) begin : g_write_line
+            assign data_wr_line[write_granule_idx*GRAN_BITS +: GRAN_BITS] =                              // GRAN_BITS = 64 bits
+                   ({GRAN_BITS{s3_amo_v}}                                     & s3_merged[write_granule_idx*GRAN_BITS +: GRAN_BITS])  |
+                   ({GRAN_BITS{fix_granule_sel[write_granule_idx]}}             & fixed_line[write_granule_idx*GRAN_BITS +: GRAN_BITS]) |
+                   ({GRAN_BITS{store_or_refill_granule_sel[write_granule_idx]}} & s2_store_or_refill_line[write_granule_idx*GRAN_BITS +: GRAN_BITS]);
+        end
+    endgenerate
     wire                   tag_wr;                               // a tag is written this cycle
     wire [WAYS-1:0]        tag_we;                               // one-hot way of that write, WAYS = 4 bits
     wire [TAG_ECC_W-1:0]   tag_wr_check;                         // its check bits, 7 bits (0 wide without ECC)
@@ -172,15 +202,25 @@ module l1d_bank_r #(
     endgenerate
     generate
         if (HAS_ECC != 0) begin : g_ecc_enc
-            // 8 encoders for the line (one per 64-bit granule) and one for the tag
-            genvar ge;                                           // loop variable: granule
-            for (ge = 0; ge < GRANULES; ge = ge + 1) begin : g_gran
-                l1d_ecc_enc #(.DATA_W(GRAN_BITS), .HAM_W(DATA_HAM_W)) u_enc (
-                    .data  (data_wr_line[ge*GRAN_BITS +: GRAN_BITS]),
-                    .check (data_wr_check[ge*DATA_ECC_W +: DATA_ECC_W])
+            // CB-6: per 64-bit granule two encoders (store / refill line, AMO line) and the check AND-OR; one for the tag
+            genvar encode_granule_idx;                           // loop variable: granule (was ge)
+            for (encode_granule_idx = 0; encode_granule_idx < GRANULES; encode_granule_idx = encode_granule_idx + 1) begin : g_gran
+                wire [DATA_ECC_W-1:0] store_or_refill_granule_check; // CB-6: enc(store / refill granule), DATA_ECC_W = 8 bits
+                wire [DATA_ECC_W-1:0] amo_granule_check;            // CB-6: enc(AMO granule), 8 bits
+                l1d_ecc_enc #(.DATA_W(GRAN_BITS), .HAM_W(DATA_HAM_W)) u_store_or_refill_ecc_enc (     // CB-6: was u_enc
+                    .data  (s2_store_or_refill_line[encode_granule_idx*GRAN_BITS +: GRAN_BITS]),
+                    .check (store_or_refill_granule_check)
                 );
+                l1d_ecc_enc #(.DATA_W(GRAN_BITS), .HAM_W(DATA_HAM_W)) u_amo_ecc_enc (                  // CB-6: new
+                    .data  (s3_merged[encode_granule_idx*GRAN_BITS +: GRAN_BITS]),
+                    .check (amo_granule_check)
+                );
+                assign data_wr_check[encode_granule_idx*DATA_ECC_W +: DATA_ECC_W] =                    // 8 bits
+                       ({DATA_ECC_W{s3_amo_v}}                                       & amo_granule_check) |
+                       ({DATA_ECC_W{fix_granule_sel[encode_granule_idx]}}             & s2_fixed_check[encode_granule_idx*DATA_ECC_W +: DATA_ECC_W]) |
+                       ({DATA_ECC_W{store_or_refill_granule_sel[encode_granule_idx]}} & store_or_refill_granule_check);
             end
-            l1d_ecc_enc #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_tag_enc (
+            l1d_ecc_enc #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_tag_enc (      // unchanged
                 .data  (s2_write_tag),
                 .check (tag_wr_check)
             );
@@ -281,6 +321,26 @@ module l1d_bank_r #(
         if (!rst && (s2_refill || s2_st_wr || s2_tag_fix_wr) && (s2_way_onehot != ({{(WAYS-1){1'b0}}, 1'b1} << s2_way)))
             $display("[%0t] L1D B%0d R  ERROR CB-3 one-hot write way %b differs from way %0d", $time, BANK_ID, s2_way_onehot, s2_way);
     end
+    // CB-6 always-on check: on every data write the written check bits equal a reference encoder of the written line
+    generate
+        if (HAS_ECC != 0) begin : g_reference_check
+            wire [LINE_ECC_W-1:0] reference_line_check;          // CB-6 check: enc(data_wr_line), 64 bits
+            genvar reference_granule_idx;                        // loop variable: granule
+            for (reference_granule_idx = 0; reference_granule_idx < GRANULES; reference_granule_idx = reference_granule_idx + 1)
+            begin : g_reference_gran
+                l1d_ecc_enc #(.DATA_W(GRAN_BITS), .HAM_W(DATA_HAM_W)) u_reference_ecc_enc (
+                    .data  (data_wr_line[reference_granule_idx*GRAN_BITS +: GRAN_BITS]),
+                    .check (reference_line_check[reference_granule_idx*DATA_ECC_W +: DATA_ECC_W])
+                );
+            end
+            always @(posedge clk) begin : cb6_write_word_check_proc
+                if (!rst && data_wr && (data_wr_check !== reference_line_check))
+                    $display("[%0t] L1D B%0d R  ERROR CB-6 write word: check %h, reference %h (set %0d way %b amo %b fix %b)",
+                             $time, BANK_ID, data_wr_check, reference_line_check, data_wr_set, data_wr_way_onehot,
+                             s3_amo_v, write_fix_by_granule);
+            end // always cb6_write_word_check_proc
+        end
+    endgenerate
 `endif
 `ifdef L1D_DEBUG
     always @(posedge clk) begin

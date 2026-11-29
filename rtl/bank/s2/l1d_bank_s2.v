@@ -13,8 +13,9 @@
 //
 //   NEW IN cache_v6 (PLAN_v6.md sections 5 and 6)
 //   ECC      S1 registered the syndromes of every way. S2 looks only at the HIT way (an AND-OR by s2_way): no error -> the
-//            answer goes as before; a CORRECTABLE error -> no answer, no store write, the corrected line (8 x l1d_ecc_fix)
-//            is written through the store write port NOW (s2_st_wr with s2_write_line) and the request is re-issued from
+//            answer goes as before; a CORRECTABLE error -> no answer, no store write, the corrected line (fixed_line,
+//            8 x l1d_ecc_fix) and its check bits (s2_fixed_check, from the STORED check bits, CB-6: no encoder) go to
+//            l1d_bank_r and are written NOW (s2_st_wr, write_fix_by_granule) and the request is re-issued from
 //            its tracker entry (act_code = ACT_WECC); an UNCORRECTABLE error -> the answer goes as before and the sticky
 //            flag of the top is raised. A TAG error in any valid way of the set blocked the request in S1
 //            (s2_tag_blocked): S2 writes the corrected tag of the first erroneous way (s2_tag_fix_wr, s2_write_way,
@@ -28,7 +29,8 @@
 //
 //   s2_* registers (from l1d_bank_s1) --+--> decision (first match wins, see below) ------> act_*, m_alloc, n_alloc, vc_swap,
 //   MSHR / victim-cache / NC lookups ---+                                                  s3_load, s2_pkt, pf_fb_* (regs)
-//                                       +--> ECC (hit way) --> s2_st_wr / s2_tag_fix_wr, s2_write_line / _tag, ACT_WECC
+//                                       +--> ECC (hit way) --> s2_st_wr / s2_tag_fix_wr, fixed_line + s2_fixed_check, s2_write_tag, ACT_WECC
+//                                       +--> store / refill line (CB-6) --> s2_store_or_refill_line (encoded in l1d_bank_r)
 //                                       +--> snoop decision --> snoop_response_* , snp_act_*, vc_snp
 //                                       +--> AMO unit --> s3_* registers (to l1d_bank_s3)
 //                                       +--> training record, eviction event (registered, to l1d_prefetch_unit)
@@ -55,8 +57,11 @@
 //   eviction event, the prefetch feedback, the two ECC pulses.
 //   ESTIMATED LOGIC LEVELS (T-9, not measured): the answer path is unchanged from cache_v5 (hit word AND-OR 2 + decision
 //   tree about 5 + response select 2); the decision tree grows by 2 levels (the CE gate: hit-way AND-OR of 4 flags = 2
-//   levels, in parallel with the tree); the write-line path gains one AO22 level (refill line / corrected line / merged
-//   store line select) before the 8 encoders of l1d_bank_r; the tag scrub path is a find-first over 4 flops (2) + 50-bit
+//   levels, in parallel with the tree); CB-6 write port (docs/CB6_DESIGN.md section 8, estimates): the store / refill line
+//   is one AO222 per byte from flops and one-hot selects (live copy g, byte enables) in front of the 8 encoders of
+//   l1d_bank_r (way copies 2 + way AND-OR 2 + AO222 + encoder 6 + AO222 = about 13 levels to the pins); the scrub line
+//   (fixed_line, about 8 levels) and its check bits (s2_fixed_check: hit_synd, mask and parity 3-4 levels, AND / XOR)
+//   meet the encoded word only at the last AND-OR of l1d_bank_r, no encoder; the tag scrub path is a find-first over 4 flops (2) + 50-bit
 //   AND-OR (2) + l1d_ecc_fix decode (3) + XOR (1) + encoder (7 XOR levels) = about 15 levels into the tag SRAM: this path
 //   is OVER the budget by estimate (PLAN_v6 O-6 class); it is a rare path (a tag error) and is listed as a known gap.
 //   TIMING OPT (S2-I1, 5 GHz study): the AMO unit runs once per way on the registered words (s2_words) and the hit way
@@ -86,6 +91,7 @@
 //   s2_raw_hit, s2_pf_hit             in   1/1    the tags hit (prefetch decision); a demand hit used a prefetched line
 //   s2_tag_blocked                    in   1      the CPU request was blocked in S1 by a tag ECC error
 //   s2_data_synd/_fix/_ce/_ue         in   224/32/4/4  data ECC of every way and granule (syndrome, correctable) / per way CE, UE
+//   s2_stored_check                   in   256    (CB-6) the stored check bits of every way and granule (flops of l1d_bank_s1)
 //   s2_tag_synd/_ce/_ue               in   24/4/4 tag ECC per way (syndrome; correctable and valid; uncorrectable and valid)
 //   s2_seat_trained, s2_seat_pc       in   1/64   the entry in S2 sent its training record already; its PC (tracker)
 //   q2_data                           in   512    the line of the MSHR entry being installed (refill write)
@@ -94,7 +100,11 @@
 //   vc_hit/_slot/_state/_data/_dirty  in   1/3/3/512/1  victim-cache lookup of s2_line
 //   nc_can                            in   1      the non-cacheable queue can take a request
 //   s2_refill, s2_maint               out  1      a refill installs / a flush-clean result (this cycle)
-//   s2_st_wr, s2_write_line           out  1/512  a line is written in way s2_write_way now: merged store line or corrected line
+//   s2_st_wr                          out  1      a line is written in way s2_write_way now: merged store line or corrected line
+//   s2_store_or_refill_line           out  512    (CB-6) per granule: the merged store line (live op) or the refill line;
+//                                                 never the scrub line (l1d_bank_r encodes it)
+//   fixed_line, s2_fixed_check        out  512/64 (CB-6) the corrected line of a scrub and its check bits (from the stored ones)
+//   write_fix_by_granule              out  8      (CB-6) = ecc_data_fix, one copy per granule (l1d_bank_r's scrub select)
 //   s2_tag_fix_wr, s2_write_tag       out  1/50   a corrected tag is written in way s2_write_way; the tag written (refill or fix)
 //   s2_write_way                      out  2      the way of the S2 write (the hit way, or the erroneous tag's way)
 //   s2_write_way_onehot               out  4      (CB-3) the same way, one-hot (SRAM write enables in l1d_bank_r)
@@ -107,7 +117,8 @@
 //   s2_alloc_is_prefetch              out  1      the MSHR allocation is a prefetch (counted against PF_MSHR_MAX)
 //   s2_line_answer                    out  512    (C-20) the whole line a vector load answers with (cache way or victim cache)
 //   vec_release_valid/_slot           out  1/1    (C-20) a vector store wrote its line: free its data place
-//   line_q, st_merged                 out  512    the line of the way used in S1; the store bytes merged into it
+//   line_q                            out  512    the line of the way used in S1 (CB-6: st_merged removed, its job is in
+//                                                 s2_store_or_refill_line)
 //   act_valid/_code/_id               out  1/3/3  result for a CPU request that waits, re-issues or was handed to a miss unit
 //   s3_load, s2_pkt                   out  1/74   the request answers now, and its response packet
 //   m_alloc, m_swap, vc_swap, n_alloc out  1      allocate an MSHR entry (as a swap) / start a VC swap / queue as NC
@@ -126,13 +137,16 @@
 // WORKED EXAMPLE (load hit in way 2 with one flipped bit in granule 5)
 //   S1: tag way 2 hits; the syndrome unit of way 2 granule 5 says "correctable". At the edge: s2_hit = 1, s2_way = 2,
 //   s2_data_ce[2] = 1, s2_data_fix[2*8+5] = 1. S2: hit_data_ce = 1 -> no s3_load, act_valid = 1, act_code = ACT_WECC;
-//   s2_st_wr = 1 with s2_write_line = line_q with granule 5 corrected (its 8 encoders in l1d_bank_r make new check bits);
+//   s2_st_wr = 1, write_fix_by_granule = 1111_1111: l1d_bank_r writes fixed_line = line_q with granule 5 corrected and
+//   s2_fixed_check (granule 5: its stored check bits kept, as a data bit was flipped back; CB-6, no encoder);
 //   ecc_correctable pulses next cycle. The tracker puts the entry back to READY; it is booked, issues, reads the corrected
 //   line and answers (7 to 8 cycles after arrival instead of 4: the rare-case limit of DESIGN_RULES section 4).
 //
 // ASSUMPTIONS (V-9.2)
 //   A1 a prefetch op is never issued fresh (s2_kill = 0 for it: it is always booked);  A2 at most one tag fix and one data
 //   fix per cycle (one op in S2);  A3 the victim cache and the MSHR buffers hold lines without check bits (PLAN_v6 O-5).
+//   A4 (CB-6) correctable == parity_odd in l1d_ecc_syn; the scrub check identity (s2_fixed_check) uses s2_data_fix as the
+//   parity flag (docs/CB6_DESIGN.md section 6.4). A change of the correctable rule in l1d_ecc_syn breaks it ("ERROR CB-6").
 //
 // VERILOG WORDS USED IN THIS FILE
 //   output reg x (in always @*)   a port driven by combinational logic written like a program (NOT a flip-flop)
@@ -154,17 +168,18 @@ module l1d_bank_s2 #(
     s2_words, s2_lines, s2_tags, s2_st_be, s2_st_din,
     s2_wbpend, s2_vvalid, s2_vdirty, s2_vshared, s2_vline, s2_slot,
     s2_raw_hit, s2_pf_hit, s2_tag_blocked,
-    s2_data_synd, s2_data_fix, s2_data_ce, s2_data_ue,
+    s2_data_synd, s2_data_fix, s2_data_ce, s2_data_ue, s2_stored_check,
     s2_tag_synd, s2_tag_ce, s2_tag_ue,
     s2_seat_trained, s2_seat_pc,
     q2_data,
     mshr_hit, mshr_hid, mshr_hasd, mshr_can, mshr_aid, prefetch_can_allocate,
     vc_hit, vc_slot, vc_state, vc_data, vc_dirty,
     nc_can,
-    s2_refill, s2_maint, s2_st_wr, s2_tag_fix_wr, s2_write_way, s2_write_way_onehot, s2_write_line, s2_write_tag,
+    s2_refill, s2_maint, s2_st_wr, s2_tag_fix_wr, s2_write_way, s2_write_way_onehot,
+    s2_store_or_refill_line, fixed_line, s2_fixed_check, write_fix_by_granule, s2_write_tag,
     s2_uniq, s2_amo1, s2_alloc_is_write, s2_alloc_no_response, s2_alloc_is_prefetch,
     s2_line_answer, vec_release_valid, vec_release_slot,
-    line_q, st_merged,
+    line_q,
     act_valid, act_code, act_id,
     s3_load, s2_pkt,
     m_alloc, m_swap, vc_swap, n_alloc,
@@ -191,12 +206,46 @@ module l1d_bank_s2 #(
     // CB-3: the copies of s2_way from l1d_bank_s1; copy c is at s2_way_onehot_copy[c*WAYS +: WAYS]
     localparam S2_WAY_COPIES = GRANULES + 4;                   // 12 (same value in l1d_bank_s1, l1d_bank)
     localparam COPY_WORD     = GRANULES;                       // copy 8: the load word (hit_data); copies 0..7: line_q granules
-    localparam COPY_ECC      = GRANULES + 1;                   // copy 9: syndromes and fix flags of the hit way
+    localparam COPY_ECC      = GRANULES + 1;                   // copy 9: syndromes, fix flags and (CB-6) stored check bits of the hit way
     localparam COPY_CTRL     = GRANULES + 2;                   // copy 10: ECC fix / UE decision, write way
     localparam COPY_AMO      = GRANULES + 3;                   // copy 11: the AMO arms (hit_way_onehot)
     // CB-4c: the copies of s2_live from l1d_bank_s1 (each = s2_live in every cycle): copy g < GRANULES = the
     // write select of granule g; copy GRANULES (8) = decision tree and data ECC flags; GRANULES + 1 (9) = the rest
     localparam S2_LIVE_COPIES = GRANULES + 2;                  // 10 (same value in l1d_bank_s1, l1d_bank)
+    // CB-6: widths of the stored / scrubbed check bits, also without ECC (then tied 0), like SYND_W / FIX_W
+    localparam STORED_CHECK_W = WAYS * GRANULES * (DATA_HAM_W + 1);   // default 256 bits: all ways (same value in l1d_bank_s1, l1d_bank)
+    localparam FIXED_CHECK_W  = GRANULES * (DATA_HAM_W + 1);          // default 64 bits: one line (same value in l1d_bank_r, l1d_bank)
+    // CB-6: the code word positions that hold a DATA bit of a granule (l1d_ecc_fix flips only when the syndrome equals one of them)
+    function integer data_bit_position;                      // same algorithm as data_pos of l1d_ecc_enc / l1d_ecc_fix
+        input integer data_bit_idx;                          // data bit number 0 .. GRAN_BITS-1
+        integer candidate_pos;                               // loop variable: code word position 1 .. GRAN_BITS + DATA_HAM_W
+        integer data_seen;                                   // data positions passed so far
+        integer candidate_is_pow2;                           // 1 = the candidate is a check bit position (a power of two)
+        integer power_idx;                                   // loop variable: power of two tested
+        begin
+            data_bit_position = 0;
+            data_seen         = 0;
+            for (candidate_pos = 1; candidate_pos <= GRAN_BITS + DATA_HAM_W; candidate_pos = candidate_pos + 1) begin
+                candidate_is_pow2 = 0;
+                for (power_idx = 0; power_idx <= DATA_HAM_W; power_idx = power_idx + 1)
+                    if (candidate_pos == (1 << power_idx)) candidate_is_pow2 = 1;
+                if (candidate_is_pow2 == 0) begin
+                    if (data_seen == data_bit_idx) data_bit_position = candidate_pos;
+                    data_seen = data_seen + 1;
+                end
+            end
+        end
+    endfunction
+    function [(1 << DATA_HAM_W)-1:0] data_position_mask;    // bit s = 1: syndrome s names a data bit, 2**7 = 128 bits
+        input integer unused_input;                          // Verilog-2005 functions need an input
+        integer data_bit_idx;                                // loop variable: data bit
+        begin
+            data_position_mask = {(1 << DATA_HAM_W){1'b0}};
+            for (data_bit_idx = 0; data_bit_idx < GRAN_BITS; data_bit_idx = data_bit_idx + 1)
+                data_position_mask[data_bit_position(data_bit_idx)] = 1'b1;
+        end
+    endfunction
+    localparam [(1 << DATA_HAM_W)-1:0] DATA_POSITION_MASK = data_position_mask(0); // default 128 bits: 3,5,6,7,9..15,17..31,33..63,65..71
 
     // ======================================================================
     // Ports
@@ -240,6 +289,7 @@ module l1d_bank_s2 #(
     input  wire [FIX_W-1:0]            s2_data_fix;              // correctable per way and granule, 32 bits
     input  wire [WAYS-1:0]             s2_data_ce;               // some granule of the way is correctable, 4 bits
     input  wire [WAYS-1:0]             s2_data_ue;               // some granule of the way is uncorrectable, 4 bits
+    input  wire [STORED_CHECK_W-1:0]   s2_stored_check;          // CB-6: stored check bits of all ways (flops of u_s1), 256 bits
     input  wire [TSYND_W-1:0]          s2_tag_synd;              // tag syndromes, way w at [w*6 +: 6], 24 bits
     input  wire [WAYS-1:0]             s2_tag_ce;                // tag correctable AND the way is valid, 4 bits
     input  wire [WAYS-1:0]             s2_tag_ue;                // tag uncorrectable AND the way is valid, 4 bits
@@ -266,7 +316,14 @@ module l1d_bank_s2 #(
     output wire                        s2_tag_fix_wr;            // a corrected tag is written now (tag scrub)
     output wire [WAY_W-1:0]            s2_write_way;             // the way of the S2 write: the hit way, or the erroneous tag's way, 2 bits
     output wire [WAYS-1:0]             s2_write_way_onehot;      // CB-3: the same way, one-hot (= decode of s2_write_way), WAYS = 4 bits
-    output wire [LINE_W-1:0]           s2_write_line;            // the line S2 writes: refill line, merged store line or corrected line, 512 bits
+    output reg  [LINE_W-1:0]           s2_store_or_refill_line;  // CB-6: per granule: the merged store line (live op) or the
+                                                                 // refill line (no live op); never the scrub line, 512 bits
+    output wire [LINE_W-1:0]           fixed_line;               // CB-6 (port; was a local wire): line_q with every
+                                                                 // correctable granule put right (8 x l1d_ecc_fix), 512 bits
+    output wire [FIXED_CHECK_W-1:0]    s2_fixed_check;           // CB-6: check bits of fixed_line, from the stored check bits
+                                                                 // of the hit way (no encoder), 64 bits
+    output wire [GRANULES-1:0]         write_fix_by_granule;     // CB-6 (port; was a local wire): = ecc_data_fix, one copy per
+                                                                 // granule (u_r's scrub select), GRANULES = 8 bits
     output wire [TAG_W-1:0]            s2_write_tag;             // the tag S2 writes: the refill's tag, or the corrected tag, 50 bits
     output wire                        s2_uniq;                  // the request needs the line in E / M (store, atomic, unique prefetch)
     output wire                        s2_amo1;                  // the request is a one-request AMO
@@ -277,7 +334,6 @@ module l1d_bank_s2 #(
     output wire                        vec_release_valid;        // C-20: a vector store wrote its line: free its data place
     output wire [VEC_SLOT_W-1:0]       vec_release_slot;         // C-20: that place, VEC_SLOT_W = 1 bit
     output reg  [LINE_W-1:0]           line_q;                   // the line of the way used in S1 (victim / snoop data), 512 bits
-    output reg  [LINE_W-1:0]           st_merged;                // the store bytes merged into that line, 512 bits
     output reg                         act_valid;                // the CPU request waits, re-issues or was handed to a miss unit
     output reg  [2:0]                  act_code;                 // ACT_NONE / WMSHR / WANY / WVC / WNC / OWNED / WECC
     output reg  [WID_W-1:0]            act_id;                   // MSHR entry or victim slot it waits for, WID_W = 3 bits
@@ -362,7 +418,8 @@ module l1d_bank_s2 #(
     //   s2_live_copy[c]        = s2_valid && (s2_kind == K_LSU) && !s2_pf && !s2_kill   (the old s2_live)
     // Copy use: s2_live (this wire) = copy GRANULES (8): decision tree and data ECC flags (live_cacheable_hit);
     // copy GRANULES + 1 (9): ecc_tag_blk, store_hit_wr, s3_amo_v, train_now; copy g < GRANULES: granule g's
-    // write select. s2_lsu (kind bit K_LSU): s2_pf_op, the ghost branch, s2_cpu.
+    // scrub select and (CB-6) the store / refill byte selects of granule g. s2_lsu (kind bit K_LSU): s2_pf_op, the
+    // ghost branch, s2_cpu.
     // Worked example: a load of port 1 in S2, not a prefetch, not cancelled: kind copy = 0001, every live copy = 1
     //   -> s2_lsu = 1, s2_cpu = 1, s2_live = 1. The same load as a ghost (s2_kill = 1): kind copy 0001, live
     //   copies 0 -> s2_lsu = 1, s2_cpu = 1, s2_live = 0 (old: 1 && !0 && !1 = 0).
@@ -423,16 +480,7 @@ module l1d_bank_s2 #(
         end
     end
 
-    // ---- cache_v2_bank_pipe: STORE READ-MODIFY-WRITE (user decision 2026-11-03: no byte-write-enable memory, for ASIC).
-    //      The store read its line at the grant like every request; in S2 its bytes are merged into the hit way's old line
-    //      (line_q, from registers) and the WHOLE line is written. The old line is current: a same-set store is ordered by the
-    //      tracker (one issued fresh in the write cycle is cancelled in R, wl_hit), and snoops / refills / flush tokens are not
-    //      booked while a store is in R, S1 or S2. ----
-    integer mb;                                                  // loop variable: byte of the line
-    always @* begin
-        for (mb = 0; mb < LINE_BYTES; mb = mb + 1)
-            st_merged[mb*8 +: 8] = s2_st_be[mb] ? s2_st_din[mb*8 +: 8] : line_q[mb*8 +: 8];
-    end
+    // CB-6: the store read-modify-write merge (was st_merged here) is now store_or_refill_line_proc at the S2 write port.
 
     // ======================================================================
     // TIMING OPT (S2-I1): the hit way as a one-hot, decoded once from the S2 register s2_way
@@ -458,15 +506,20 @@ module l1d_bank_s2 #(
     reg  [GRANULES-1:0] hit_fix;                                 // the hit way's correctable granules, 8 bits
     reg                hit_data_ce;                              // the hit way has a correctable granule
     reg                hit_data_ue;                              // the hit way has an uncorrectable granule
+    reg  [FIXED_CHECK_W-1:0] hit_stored_check;                   // CB-6: the hit way's stored check bits, 64 bits
     integer ew;                                                  // loop variable: way
     always @* begin
         hit_synd    = {HSYND_W{1'b0}};
         hit_fix     = {GRANULES{1'b0}};
         hit_data_ce = 1'b0;
         hit_data_ue = 1'b0;
+        hit_stored_check = {FIXED_CHECK_W{1'b0}};
         for (ew = 0; ew < WAYS; ew = ew + 1) begin
             // CB-3 part c: the ECC copy of s2_way (bit ew = (s2_way == ew))
             hit_synd    = hit_synd    | ({HSYND_W{s2_way_onehot_copy[COPY_ECC*WAYS + ew]}}  & s2_data_synd[ew*HSYND_W +: HSYND_W]);
+            // CB-6: the same copy picks the stored check bits, so C, syndrome and parity flag belong to one way
+            hit_stored_check = hit_stored_check | ({FIXED_CHECK_W{s2_way_onehot_copy[COPY_ECC*WAYS + ew]}} &
+                                                   s2_stored_check[ew*FIXED_CHECK_W +: FIXED_CHECK_W]);
             hit_fix     = hit_fix     | ({GRANULES{s2_way_onehot_copy[COPY_ECC*WAYS + ew]}} & s2_data_fix[ew*GRANULES +: GRANULES]);
             hit_data_ce = hit_data_ce | (s2_way_onehot_copy[COPY_ECC*WAYS + ew] & s2_data_ce[ew]);
             hit_data_ue = hit_data_ue | (s2_way_onehot_copy[COPY_ECC*WAYS + ew] & s2_data_ue[ew]);
@@ -524,8 +577,8 @@ module l1d_bank_s2 #(
     assign ecc_tag_blk    = s2_live_copy[GRANULES + 1] && s2_tag_blocked;
     assign ecc_tag_fix_wr = ecc_tag_blk && tag_fix_valid;
     assign ecc_tag_ue     = ecc_tag_blk && !tag_fix_valid && tag_ue_any;
-    // the corrected line (8 x l1d_ecc_fix on the hit way's line) and the corrected tag
-    wire [LINE_W-1:0] fixed_line;                                // line_q with every correctable granule put right, 512 bits
+    // the corrected line (8 x l1d_ecc_fix on the hit way's line, output port fixed_line, CB-6), its check bits
+    // (s2_fixed_check, CB-6) and the corrected tag
     wire [TAG_W-1:0]  fixed_tag;                                 // the erroneous way's tag put right, 50 bits
     generate
         if (HAS_ECC != 0) begin : g_ecc_fix
@@ -537,6 +590,22 @@ module l1d_bank_s2 #(
                     .fix_enable (hit_fix[fg]),
                     .fixed      (fixed_line[fg*GRAN_BITS +: GRAN_BITS])
                 );
+                // TIMING OPT (CB-6, 2026-11-28): the check bits of the corrected granule from the STORED check bits, no encoder (A1(e')).
+                // l1d_ecc_enc is XOR-only: enc(fixed) = enc(data) ^ enc(flip), enc(data) = stored ^ delta with
+                // delta = {parity_odd ^ ^syndrome, syndrome}; a flip of data bit d (only when syndrome = position of d)
+                // encodes to {~^syndrome, syndrome}, and then parity_odd = 1, so the two cancel:
+                //   fixed check = flips ? stored : stored ^ delta          (exact for every syndrome, docs/CB6_DESIGN.md 6.4)
+                // Example: data bit at position 15 flipped -> syndrome 15, odd -> flips -> stored bits kept;
+                //          Hamming bit 2 flipped -> syndrome 4 (no data bit) -> stored ^ {1^1, 0000100}: bit 2 put right.
+                wire [DATA_HAM_W-1:0] granule_syndrome;          // the hit way's syndrome of granule fg, DATA_HAM_W = 7 bits
+                wire                  granule_flips_data;        // u_fix flips one data bit of granule fg
+                wire [DATA_ECC_W-1:0] granule_check_delta;       // stored ^ recomputed check bits, DATA_ECC_W = 8 bits
+                assign granule_syndrome    = hit_synd[fg*DATA_HAM_W +: DATA_HAM_W];
+                assign granule_flips_data  = hit_fix[fg] & DATA_POSITION_MASK[granule_syndrome];
+                assign granule_check_delta = {hit_fix[fg] ^ (^granule_syndrome), granule_syndrome};
+                assign s2_fixed_check[fg*DATA_ECC_W +: DATA_ECC_W] =
+                       hit_stored_check[fg*DATA_ECC_W +: DATA_ECC_W] ^
+                       ({DATA_ECC_W{~granule_flips_data}} & granule_check_delta);
             end
             l1d_ecc_fix #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_tag_fix (
                 .data       (tag_err_tag),
@@ -547,6 +616,7 @@ module l1d_bank_s2 #(
         end else begin : g_no_ecc_fix
             assign fixed_line = line_q;
             assign fixed_tag  = tag_err_tag;
+            assign s2_fixed_check = {FIXED_CHECK_W{1'b0}};       // CB-6: no check bits without ECC, 64 bits
         end
     endgenerate
 
@@ -723,37 +793,54 @@ module l1d_bank_s2 #(
     // tag_fix_valid (some s2_tag_ce bit), so tag_fix_onehot is one-hot at tag_fix_way; else the copy = decode(s2_way).
     // Worked example: a store hit in way 1 -> 0010; a tag fix of way 3 (lowest CE way) -> 1000.
     assign s2_write_way_onehot = ecc_tag_fix_wr ? tag_fix_onehot : s2_way_onehot_copy[COPY_CTRL*WAYS +: WAYS];
-    // TIMING OPT (CB-3), part c: the 512-bit write-line select per granule from that granule's own copy (64
-    // loads each), so ecc_data_fix / store_hit_wr keep a small fan-out (decision, s2_st_wr -> b_en).
-    // write_fix_by_granule[g] = |(copy g & way_data_fix_flag) = ecc_data_fix; write_store_by_granule[g] = store_hit_wr.
-    // Worked example: a store hit in way 1, no CE: every write_fix_by_granule = 0, every write_store_by_granule = 1
-    //   -> s2_write_line = st_merged; a CE in way 1: 1 / 0 -> fixed_line (as before).
-    wire [GRANULES-1:0] write_fix_by_granule;                    // = ecc_data_fix, one copy per granule, GRANULES = 8 bits
-    wire [GRANULES-1:0] write_store_by_granule;                  // = store_hit_wr, one copy per granule, 8 bits
+    // TIMING OPT (CB-3), part c: the scrub select per granule from that granule's own copy (64 loads each), so
+    // ecc_data_fix / store_hit_wr keep a small fan-out (decision, s2_st_wr -> b_en).
+    // write_fix_by_granule[g] = |(copy g & way_data_fix_flag) = ecc_data_fix (CB-6: an output port, read by u_r only).
+    // Worked example: a store hit in way 1, no CE: every write_fix_by_granule = 0 -> u_r writes
+    //   s2_store_or_refill_line (the merged store line); a CE in way 1: 1 -> u_r writes fixed_line (as before).
+    // TIMING OPT (CB-6, 2026-11-28): the line u_r ENCODES for an S2 store or refill write, from flops and one-hot selects
+    // only. No S2 decision (s2_hit, ecc_data_fix, store_hit_wr) and no scrub data enters it: the scrub word and the
+    // final AMO / scrub / store select are in l1d_bank_r, behind the encoders. Per byte ONE AND-OR level:
+    //   live op (store hit; a scrub is replaced in u_r): be ? store byte : old byte;  no live op (refill): refill byte.
+    // Exact on every S2 write (section 6.3 of docs/CB6_DESIGN.md): a store write has s2_live = 1, a refill has
+    // s2_live = 0 (kind K_REFILL), a scrub is overridden by write_fix_by_granule in u_r. Other cycles: not written.
+    // The store read-modify-write (user decision 2026-11-03: no byte-write-enable memory, for ASIC): the store read its
+    // line at the grant like every request; in S2 its bytes are merged into the hit way's old line (line_q, from
+    // registers) and the WHOLE line is written. The old line is current: a same-set store is ordered by the tracker (one
+    // issued fresh in the write cycle is cancelled in R, wl_hit), and snoops / refills / flush tokens are not booked while
+    // a store is in R, S1 or S2.
+    // Worked example: store of 1 byte at offset 9, way 1 hit: bytes 8..15 (granule 1) -> new_sel = 0000_0010,
+    //   old_sel = 1111_1101 -> byte 9 = store byte, other bytes = line_q; a refill: live copies 0 -> q2_data.
+    wire [LINE_BYTES-1:0] store_new_byte_sel;                    // CB-6: live op and byte enable: take the store byte, 64 bits
+    wire [LINE_BYTES-1:0] store_old_byte_sel;                    // CB-6: live op and no byte enable: keep the old byte, 64 bits
     genvar write_granule_idx;                                    // loop variable: granule
     generate
         for (write_granule_idx = 0; write_granule_idx < GRANULES; write_granule_idx = write_granule_idx + 1) begin : g_write_granule
-            // TIMING OPT (CB-4c, 2026-11-26): granule g reads its own live copy g (fan-out 2) in BOTH terms, so the
-            // fix leg and the store leg of granule g start at the same flop (synthesis can share the live && hit
-            // part) and no granule waits for the decode or the buffer tree of s2_live. Old fix term:
-            // |(copy g & way_data_fix_flag) with way_data_fix_flag = {WAYS{s2_live && s2_cache && s2_hit}} &
-            // s2_data_ce & ~s2_data_ue; the live && cache && hit factor is common to every way, so it moves out of
-            // the AND-OR, and live copy g (= s2_live) replaces s2_live: the same value in every cycle.
+            // TIMING OPT (CB-4c, 2026-11-26): granule g reads its own live copy g (fan-out 2, CB-6: about 80), so the
+            // fix leg of granule g starts at its own flop and no granule waits for the decode or the buffer tree of
+            // s2_live. Old fix term: |(copy g & way_data_fix_flag) with way_data_fix_flag = {WAYS{s2_live && s2_cache &&
+            // s2_hit}} & s2_data_ce & ~s2_data_ue; the live && cache && hit factor is common to every way, so it moves
+            // out of the AND-OR, and live copy g (= s2_live) replaces s2_live: the same value in every cycle.
             // Worked example: a store hit in way 1 with a CE in way 1: live copy g = 1, s2_cache = 1, s2_hit = 1,
-            //   copy g & ce & ~ue = 0010 -> write_fix_by_granule[g] = 1, write_store_by_granule[g] = 0 -> fixed_line.
-            //   Without the CE: 0 and 1 -> st_merged. A ghost: live copy g = 0 -> 0 and 0.
+            //   copy g & ce & ~ue = 0010 -> write_fix_by_granule[g] = 1 -> fixed_line. Without the CE: 0. A ghost: 0.
             assign write_fix_by_granule[write_granule_idx]   =
                    s2_live_copy[write_granule_idx] && s2_cache && s2_hit &&
                    (|(s2_way_onehot_copy[write_granule_idx*WAYS +: WAYS] & s2_data_ce & ~s2_data_ue));   // WAYS = 4 bits
-            assign write_store_by_granule[write_granule_idx] =
-                   s2_live_copy[write_granule_idx] && s2_hit && s2_store && !s2_amo1 && !write_fix_by_granule[write_granule_idx];
-            // one AO level: the three sources never coincide (a refill is its own operation kind; a scrub excludes the store write)
-            assign s2_write_line[write_granule_idx*GRAN_BITS +: GRAN_BITS] =
-                   ({GRAN_BITS{s2_refill}}                                 & q2_data[write_granule_idx*GRAN_BITS +: GRAN_BITS])    |
-                   ({GRAN_BITS{write_fix_by_granule[write_granule_idx]}}   & fixed_line[write_granule_idx*GRAN_BITS +: GRAN_BITS]) |
-                   ({GRAN_BITS{write_store_by_granule[write_granule_idx]}} & st_merged[write_granule_idx*GRAN_BITS +: GRAN_BITS]);
+            // CB-6: the byte selects of granule g from live copy g and the byte enables (flops), WDATA_BYTES = 8 bits each
+            assign store_new_byte_sel[write_granule_idx*WDATA_BYTES +: WDATA_BYTES] =
+                   {WDATA_BYTES{s2_live_copy[write_granule_idx]}} &  s2_st_be[write_granule_idx*WDATA_BYTES +: WDATA_BYTES];
+            assign store_old_byte_sel[write_granule_idx*WDATA_BYTES +: WDATA_BYTES] =
+                   {WDATA_BYTES{s2_live_copy[write_granule_idx]}} & ~s2_st_be[write_granule_idx*WDATA_BYTES +: WDATA_BYTES];
         end
     endgenerate
+    integer store_byte_idx;                                      // CB-6: loop variable: byte of the line
+    always @* begin : store_or_refill_line_proc
+        for (store_byte_idx = 0; store_byte_idx < LINE_BYTES; store_byte_idx = store_byte_idx + 1)
+            s2_store_or_refill_line[store_byte_idx*8 +: 8] =
+                ({8{store_new_byte_sel[store_byte_idx]}}                     & s2_st_din[store_byte_idx*8 +: 8]) |
+                ({8{store_old_byte_sel[store_byte_idx]}}                     & line_q[store_byte_idx*8 +: 8])    |
+                ({8{~s2_live_copy[store_byte_idx / WDATA_BYTES]}}            & q2_data[store_byte_idx*8 +: 8]);
+    end // always store_or_refill_line_proc
     assign s2_write_tag  = ecc_tag_fix_wr ? fixed_tag : s2_line[LA_TAG_LSB +: TAG_W];
 
     // ---- response packet built in S2: | rd_wr | size | master_id | idx | data |. The data word: 1 for a failed SC, 0 for a store ack,
@@ -1179,6 +1266,26 @@ module l1d_bank_s2 #(
             $display("[%0t] L1D B%0d S2 ERROR CB-4c kind / live copy differs (valid %b kind %0d pf %b kill %b: kind copy %b, live copies %b)",
                      $time, BANK_ID, s2_valid, s2_kind, s2_pf, s2_kill, s2_kind_onehot_copy, s2_live_copy);
     end
+    // CB-6 always-on check: on every S2 data write the word u_r takes (fixed_line where write_fix_by_granule, else
+    // s2_store_or_refill_line) equals the old S2 write line (refill line / corrected line / merged store line).
+    // It reads output ports of this module (fixed_line, write_fix_by_granule, s2_store_or_refill_line): simulation only (V-9.1).
+    reg     [LINE_W-1:0] old_write_line;                         // CB-6 check: the cache_v6 s2_write_line, 512 bits
+    reg     [LINE_W-1:0] new_write_line;                         // CB-6 check: what u_r writes now, 512 bits
+    integer              check_byte_idx;                         // CB-6 check: loop variable, byte of the line
+    always @* begin : cb6_write_line_model_proc
+        for (check_byte_idx = 0; check_byte_idx < LINE_BYTES; check_byte_idx = check_byte_idx + 1) begin
+            old_write_line[check_byte_idx*8 +: 8] = s2_refill    ? q2_data[check_byte_idx*8 +: 8] :
+                                                    ecc_data_fix ? fixed_line[check_byte_idx*8 +: 8] :
+                                                    s2_st_be[check_byte_idx] ? s2_st_din[check_byte_idx*8 +: 8] : line_q[check_byte_idx*8 +: 8];
+            new_write_line[check_byte_idx*8 +: 8] = write_fix_by_granule[check_byte_idx / WDATA_BYTES] ?
+                                                    fixed_line[check_byte_idx*8 +: 8] : s2_store_or_refill_line[check_byte_idx*8 +: 8];
+        end
+    end // always cb6_write_line_model_proc
+    always @(posedge clk) begin : cb6_write_line_check_proc
+        if (!rst && (s2_refill || s2_st_wr) && (new_write_line !== old_write_line))
+            $display("[%0t] L1D B%0d S2 ERROR CB-6 S2 write line differs (refill %b fix %b store %b way %0d)",
+                     $time, BANK_ID, s2_refill, ecc_data_fix, store_hit_wr, s2_way);
+    end // always cb6_write_line_check_proc
 `endif
 // ---- simulation-only trace (compiled only when L1D_DEBUG is defined): the S2 result of each operation ----
 `ifdef L1D_DEBUG

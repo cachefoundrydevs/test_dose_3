@@ -844,19 +844,16 @@ module l1d_req_tracker #(
             alloc_cnt = alloc[ac_src] ? {rank[ac_src][2], ~rank[ac_src][2] & rank[ac_src][0],
                                          ~rank[ac_src][0] | (rank[ac_src][1] & ~rank[ac_src][2])} : alloc_cnt;
     end
-    // tm_opt iter 12 (new signals, user approved): the next free count as one parallel select.
-    // n (entries allocated now) comes as one-hot from the thermometer rank_alloc, not from the
-    // 5-deep alloc_cnt chain; the S2 free bit is s2_cpu_valid & s2_free_entry & (s2_seat < NE),
-    // which equals |freed_now without the OR tree after the decode. The values free count + 1 - n
-    // and free count - n come from the flop alone (early); the late bits only select.
-    reg  [TRK_CNT_W-1:0] free_count_pick;                        // the next free count, 4 bits
+    // tm_opt iter 12 (new signals, user approved): the S2 free bit is s2_cpu_valid & s2_free_entry & (s2_seat < NE),
+    // which equals |freed_now without the OR tree after the decode. n (entries allocated now) comes as one-hot
+    // from the thermometer rank_alloc, not from the 5-deep alloc_cnt chain.
+    // CB-7 R2 (2026-11-29): the next free COUNT is no longer built here (free_count_pick, count_plus, count_minus
+    // removed); it is free_count_select_proc below, after alloc_n_onehot. This block keeps the thermometer.
     reg                  s2_frees;                               // S2 frees an entry (= |freed_now)
     integer fc_count;                                            // loop variable: n
-    // tm_opt iter 13 (new signals, user approved): the next thermometer of the free count, built
-    // like free_count_pick: both candidate counts (modulo 16, as the flop keeps them) and their
-    // thermometers come from the flop alone (early); s2_frees and n only select, last
-    reg  [TRK_CNT_W-1:0] count_plus;                             // free_count_q + 1 - n, 4 bits
-    reg  [TRK_CNT_W-1:0] count_minus;                            // free_count_q - n, 4 bits
+    // tm_opt iter 13 (new signals, user approved): the next thermometer of the free count: both candidate
+    // thermometers (modulo 16, as the flop keeps the count) come from the flop alone (early); s2_frees and n
+    // only select, last
     reg  [NE:0]          free_room_next;                         // thermometer of free_count_next, 9 bits
     // tm_opt iter 14 (new signals, user approved): the next thermometer WITHOUT adders. Bit i of
     // thermometer(fc - n) is (i + n < fc), i.e. bit i + n of thermometer(fc): a shift by the
@@ -869,12 +866,9 @@ module l1d_req_tracker #(
     reg  [NE:0]          room_minus;                             // thermometer of free_count_q - n, 9 bits
     always @* begin
         s2_frees        = s2_cpu_valid && s2_free_entry && (s2_seat < NE);
-        free_count_pick = {TRK_CNT_W{1'b0}};
         free_room_next  = {(NE+1){1'b0}};
         room_now        = ~({(NE+1){1'b1}} << free_count_q);   // decode of the flop, early
         for (fc_count = 0; fc_count <= NA; fc_count = fc_count + 1) begin
-            count_plus  = free_count_q + 1 - fc_count;
-            count_minus = free_count_q - fc_count;
             // fc - n: below 0 (fc < n) wraps to 16 - .. >= 12: all ones; else shift right by n
             if ((fc_count > 0) && !room_now[(fc_count > 0) ? fc_count - 1 : 0])
                 room_minus = {(NE+1){1'b1}};
@@ -891,7 +885,6 @@ module l1d_req_tracker #(
                 room_plus = room_now >> ((fc_count > 0) ? fc_count - 1 : 0);
             if (((fc_count == 0)  || rank_alloc[(fc_count > 0) ? fc_count - 1 : 0]) &&
                 ((fc_count == NA) || !rank_alloc[(fc_count < NA) ? fc_count : 0])) begin
-                free_count_pick = free_count_pick | (s2_frees ? count_plus : count_minus);
                 free_room_next  = free_room_next | (s2_frees ? room_plus : room_minus);
             end
         end
@@ -906,12 +899,11 @@ module l1d_req_tracker #(
             free_room_dup_q <= free_room_next;
         end
     end
-    wire [TRK_CNT_W-1:0] free_count_next;                        // 4 bits
+    wire [TRK_CNT_W-1:0] free_count_next;                        // the next free count, TRK_CNT_W = 4 bits
     // tm_opt iter 3: the late alloc_cnt (0..7, RANK_W = 3 bits) only selects one of the 8 values free count + freed - k,
     // which are built early from the flop and the S2 pins (same modulo-16 values as the subtract it replaces)
-    // tm_opt iter 12: the parallel select above (same values for every n = 0 .. NA that can occur;
-    // alloc_cnt stays for the debug text only)
-    assign free_count_next = free_count_pick;
+    // tm_opt iter 12: a parallel select (same values for every n = 0 .. NA that can occur; alloc_cnt stays for the
+    // debug text and the CB-7 check only). CB-7 R2: assigned in free_count_select_proc below (after alloc_n_onehot).
 
     // ======================================================================
     // tm_opt iter 11 (new signals and register, user approved): THE FREE PICK OF THE NEXT CYCLE
@@ -1029,6 +1021,49 @@ module l1d_req_tracker #(
                 end
         free_pick_next = s2_free_entry ? free_pick_if_freed : free_pick_if_kept;   // the late S2 decision, last 2:1
     end
+    // TIMING OPT (CB-7 R2, 2026-11-29): the next free count with the late s2_frees in the LAST AND-OR only.
+    // Before: s2_frees ? free_count_q + 1 - n : free_count_q - n. Two subtractions with the shared operand n under one select;
+    // synthesis moved the select in front of ONE subtractor (cb6 chain: s2_frees -> XNOR -> HA -> carry -> free_count_q, about 160 ps).
+    // Now the six values free_count_q + 1 - j (j = 0 .. NA + 1, modulo 16 as the flop counts) come from the flop alone. n (one-hot,
+    // alloc_n_onehot) picks two of them by AND-OR, and s2_frees picks between those two last. There is no select between arithmetic cells.
+    //   count_if_freed = free_count_q + 1 - n = count_after_free[n]
+    //   count_if_kept  = free_count_q - n     = count_after_free[n + 1]
+    // Worked example: free_count_q = 5, n = 2 allocated, S2 frees one: count_if_freed = 5 + 1 - 2 = 4, count_if_kept = 3 -> 4.
+    localparam CA_N = NA + 2;                                       // default 6: number of offsets j = 0 .. NA + 1
+    reg  [CA_N*TRK_CNT_W-1:0] count_after_free;                     // value j at [j*4 +: 4] = free_count_q + 1 - j, CA_N*TRK_CNT_W = 24 bits
+    (* keep = "true" *) reg [TRK_CNT_W-1:0] count_if_freed;         // free_count_q + 1 - n, TRK_CNT_W = 4 bits
+    (* keep = "true" *) reg [TRK_CNT_W-1:0] count_if_kept;          // free_count_q - n, TRK_CNT_W = 4 bits
+    integer offset_index;                                           // loop variable: offset j
+    integer pick_count;                                             // loop variable: n
+    always @* begin : free_count_select_proc
+        for (offset_index = 0; offset_index < CA_N; offset_index = offset_index + 1)
+            count_after_free[offset_index*TRK_CNT_W +: TRK_CNT_W] = free_count_q + 1 - offset_index;   // constant offset of the flop
+        count_if_freed = {TRK_CNT_W{1'b0}};
+        count_if_kept  = {TRK_CNT_W{1'b0}};
+        for (pick_count = 0; pick_count <= NA; pick_count = pick_count + 1) begin
+            // AND-OR, not "if": an if would become $mux cells in front of the arithmetic again
+            count_if_freed = count_if_freed | ({TRK_CNT_W{alloc_n_onehot[pick_count]}} &
+                                               count_after_free[pick_count*TRK_CNT_W +: TRK_CNT_W]);
+            count_if_kept  = count_if_kept  | ({TRK_CNT_W{alloc_n_onehot[pick_count]}} &
+                                               count_after_free[(pick_count+1)*TRK_CNT_W +: TRK_CNT_W]);
+        end
+    end
+    assign free_count_next = ({TRK_CNT_W{s2_frees}} & count_if_freed) | ({TRK_CNT_W{~s2_frees}} & count_if_kept);
+`ifndef SYNTHESIS
+    // CB-7 R2 always-on check: the next free count equals free_count_q + s2_frees - n (modulo 16, as the flop counts),
+    // with n from the debug chain alloc_cnt (the same n as alloc_n_onehot). The reference is held at the counter width
+    // first, so the wrap cases compare modulo 16 and not at 32 bits.
+    reg  [TRK_CNT_W-1:0] cb7_reference_count;                       // CB-7 check: the reference next count, TRK_CNT_W = 4 bits
+    always @* begin : cb7_free_count_reference_proc
+        cb7_reference_count = free_count_q + (s2_frees ? 1 : 0) - alloc_cnt;
+    end
+    always @(posedge clk) begin : cb7_free_count_check_proc
+        if (!rst && (free_count_next !== cb7_reference_count))
+            $display("[%0t] L1D TRACKER bank %0d ERROR CB-7 free count: next %0d, reference %0d (count %0d, frees %b, n %0d)",
+                     $time, BANK_ID, free_count_next, cb7_reference_count, free_count_q, s2_frees, alloc_cnt);
+    end
+`endif
+
     // the registered pick; at reset no entry is valid, so pick k is entry k
     integer fq_pick;                                             // loop variable: rank k
     always @(posedge clk) begin : free_pick_proc

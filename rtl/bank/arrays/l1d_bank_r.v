@@ -24,6 +24,7 @@
 //                      AMO line (S3)            --> 8 encoders --+--> AND-OR per pin --> data SRAM
 //                      ECC fix line + its check bits (S2) -------+
 //                      refill / ECC fix tag (S2) --> encoder --> tag SRAM
+//                      CB-6t: the encoder takes the S2 line tag (a flop); an ECC fix tag takes s2_fixed_tag_check (u_s2)
 //
 // STAGE / CYCLE
 //   Cycle c0+1 of a hit. Inputs: the grant and set (combinational from stage G), the r_* registers, the dependency bits of the
@@ -53,6 +54,7 @@
 //   s2_fixed_check               in   64     (CB-6) its check bits, from the stored ones (u_s2)
 //   write_fix_by_granule         in   8      (CB-6) 1 = the S2 write is a scrub (= ecc_data_fix), per granule
 //   s2_write_tag                 in   50     the tag S2 writes (the refill's tag, or the corrected tag)
+//   s2_fixed_tag_check           in   7      (CB-6t) the check bits of the corrected tag, from the stored ones (u_s2)
 //   s3_amo_v, s3_way, s3_line    in   1/2/58 S3 AMO write: way and line
 //   s3_merged                    in   512    the AMO's merged line
 //   s1_valid ... s1_sid, s1_kill out  regs   the S1 registers (fields of the operation now in S1); s1_kill = cancelled
@@ -79,7 +81,7 @@ module l1d_bank_r #(
     r_valid, r_kind, r_seat, r_req, r_fast, r_mid, r_line, r_mway, r_mop, r_sinv, r_sid,
     r_deps,
     s2_refill, s2_st_wr, s2_tag_fix_wr, s2_way, s2_way_onehot, s2_line,
-    s2_store_or_refill_line, fixed_line, s2_fixed_check, write_fix_by_granule, s2_write_tag,
+    s2_store_or_refill_line, fixed_line, s2_fixed_check, write_fix_by_granule, s2_write_tag, s2_fixed_tag_check,
     s3_amo_v, s3_way, s3_line, s3_merged,
     s1_valid, s1_kind, s1_seat, s1_req, s1_mid, s1_line, s1_mway, s1_mop, s1_sinv, s1_sid, s1_kill,
     tag_words_q, s1_words
@@ -122,6 +124,7 @@ module l1d_bank_r #(
     input  wire [FIXED_CHECK_W-1:0]    s2_fixed_check;           // CB-6: its check bits, from the stored ones (u_s2), 64 bits
     input  wire [GRANULES-1:0]         write_fix_by_granule;     // CB-6: 1 = the S2 write is a scrub (= ecc_data_fix), per granule, 8 bits
     input  wire [TAG_W-1:0]            s2_write_tag;             // the tag S2 writes, TAG_W = 50 bits
+    input  wire [TAG_HAM_W:0]          s2_fixed_tag_check;       // CB-6t: check bits of the corrected tag (u_s2, no encoder), TAG_HAM_W + 1 = 7 bits
     input  wire                        s3_amo_v;                 // S3 holds an AMO hit: it writes its line
     input  wire [WAY_W-1:0]            s3_way;                   // its way, 2 bits
     input  wire [LINE_ADDR_W-1:0]      s3_line;                  // its line address, 58 bits
@@ -220,10 +223,17 @@ module l1d_bank_r #(
                        ({DATA_ECC_W{fix_granule_sel[encode_granule_idx]}}             & s2_fixed_check[encode_granule_idx*DATA_ECC_W +: DATA_ECC_W]) |
                        ({DATA_ECC_W{store_or_refill_granule_sel[encode_granule_idx]}} & store_or_refill_granule_check);
             end
-            l1d_ecc_enc #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_tag_enc (      // unchanged
-                .data  (s2_write_tag),
-                .check (tag_wr_check)
+            // TIMING OPT (CB-6t, 2026-11-29): the tag encoder takes the S2 line tag (flops), not s2_write_tag (after the S2 tag fix
+            // decision and the l1d_ecc_fix flip); an ECC fix tag takes the check bits u_s2 builds from the stored ones.
+            // Exact on every tag write: s2_write_tag = s2_tag_fix_wr ? fixed_tag : s2_line tag (l1d_bank_s2), and
+            // s2_fixed_tag_check = enc(fixed_tag) by the identity (docs/CB6_DESIGN.md 6.4 / 10.1; checked by "ERROR CB-6t" below).
+            // Example: a refill writes tag T of s2_line: s2_tag_fix_wr = 0 -> tag_wr_check = enc(T), as before.
+            wire [TAG_ECC_W-1:0] line_tag_check;                 // CB-6t: enc(s2_line tag), TAG_ECC_W = 7 bits
+            l1d_ecc_enc #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_tag_enc (      // CB-6t: input is the S2 line tag
+                .data  (s2_line[LA_TAG_LSB +: TAG_W]),
+                .check (line_tag_check)
             );
+            assign tag_wr_check = s2_tag_fix_wr ? s2_fixed_tag_check : line_tag_check;
             assign data_wr_word = {data_wr_check, data_wr_line};
             assign tag_wr_word  = {tag_wr_check, s2_write_tag};
         end else begin : g_no_ecc_enc
@@ -339,6 +349,18 @@ module l1d_bank_r #(
                              $time, BANK_ID, data_wr_check, reference_line_check, data_wr_set, data_wr_way_onehot,
                              s3_amo_v, write_fix_by_granule);
             end // always cb6_write_word_check_proc
+            // CB-6t always-on check: on every tag write the written check bits equal a reference encoder of the written tag
+            wire [TAG_ECC_W-1:0] reference_tag_check;            // CB-6t check: enc(s2_write_tag), 7 bits
+            l1d_ecc_enc #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_reference_tag_ecc_enc (
+                .data  (s2_write_tag),
+                .check (reference_tag_check)
+            );
+            always @(posedge clk) begin : cb6t_tag_word_check_proc
+                if (!rst && tag_wr && (tag_wr_check !== reference_tag_check))
+                    $display("[%0t] L1D B%0d R  ERROR CB-6t tag word: check %h, reference %h (set %0d way %b fix %b)",
+                             $time, BANK_ID, tag_wr_check, reference_tag_check, s2_set, s2_way_onehot,
+                             s2_tag_fix_wr);
+            end // always cb6t_tag_word_check_proc
         end
     endgenerate
 `endif

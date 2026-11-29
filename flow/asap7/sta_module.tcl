@@ -45,3 +45,6 @@ puts $msg
 catch { report_cell_usage } msg
 puts $msg
 exit
+# CB-6 follow-up: worst path to every data / tag macro pin group and the AMO shifter legs (one report each; failures are harmless)
+catch { set dmp [get_pins -quiet -hierarchical {*u_data*u_macro*/*}]; if {[llength $dmp]} { report_checks -path_delay max -to $dmp -group_path_count 40 -unique_paths_to_endpoint -fields {fanout} -digits 3 > ${prefix}_data_macro_paths.rpt } }
+catch { set amc [get_cells -quiet -hierarchical {*s3_off* *s3_new* *s3_be*}]; if {[llength $amc]} { report_checks -path_delay max -from $amc -group_path_count 20 -unique_paths_to_endpoint -fields {fanout} -digits 3 > ${prefix}_amo_leg_paths.rpt } }

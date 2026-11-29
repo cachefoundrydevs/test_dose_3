@@ -49,6 +49,8 @@
 //   lookup_line_data                     (was lk_data)                  line data of that slot
 //   lookup_dirty                         (was lk_dirty)                 that line is dirty
 //   lookup_shared                        (was lk_shared)                that line was shared
+//   lookup_hit_valid                     (CB-7 R1, new)                 the lowest matching slot is VALID (from flops)
+//   lookup_hit_wbpend                    (CB-7 R1, new)                 the lowest matching slot is WBPEND (from flops)
 //   victim_slot_available                (was al_ok)                    a slot can take the next victim
 //   victim_slot_index                    (was al_slot)                  number of that slot
 //   insert_valid                         (was ins_valid)                put a line into a slot
@@ -88,6 +90,7 @@
 module l1d_victim_cache #(`L1D_PARAMS) (
     clk, rst,
     lookup_line_addr_next, lookup_line_addr, lookup_hit, lookup_slot, lookup_slot_state, lookup_line_data, lookup_dirty, lookup_shared,
+    lookup_hit_valid, lookup_hit_wbpend,
     victim_slot_available, victim_slot_index,
     insert_valid, insert_slot, insert_line_addr, insert_line_data, insert_dirty, insert_shared, insert_as_writeback_pending,
     swap_start_valid, swap_start_slot,
@@ -116,6 +119,8 @@ module l1d_victim_cache #(`L1D_PARAMS) (
     output wire [LINE_W-1:0]      lookup_line_data;       // line data of that slot
     output wire                   lookup_dirty;           // that line is dirty
     output wire                   lookup_shared;          // that line was shared
+    output wire                   lookup_hit_valid;       // TIMING OPT (CB-7 R1): the lowest matching slot is VALID (= lookup_hit && lookup_slot_state == VC_VALID)
+    output wire                   lookup_hit_wbpend;      // TIMING OPT (CB-7 R1): the lowest matching slot is WBPEND (= lookup_hit && lookup_slot_state == VC_WBPEND)
     // slot for the next victim (Stage 1)
     output wire                   victim_slot_available;  // a slot can take the next victim
     output wire [VC_ID_W-1:0]     victim_slot_index;      // number of that slot
@@ -206,8 +211,28 @@ module l1d_victim_cache #(`L1D_PARAMS) (
     // TIMING OPT (VC-G): the in-use bits come from their own flops use_q (loaded with st_n != FREE, so use_q == (st != FREE) in every cycle),
     // so the lookup path starts with one AND of two flops instead of the 3-bit state decode.
     reg  [N-1:0] lk_addr_q;                               // N = 8 bits
-    wire [N-1:0] lk_match_q = lk_addr_q & use_q;          // N = 8 bits (the name is kept: the test counts multi-slot matches with it)
-    wire [N-1:0] lk_match = lk_match_q;                   // N = 8 bits
+    // TIMING OPT (CB-7 R1, 2026-11-29): the lookup outcome from its OWN flops. lk_addr_q and use_q have the same D (match_n / use_n)
+    // as the data-tree copies lka_c / use_c, so synthesis merged them (only use_c[0] / lka_c[3] appear in the cb6 reports) and the
+    // decision cone shared the 128-bit select buffer tree. The three flop sets below have D functions of their own (one AND more),
+    // so they cannot be merged; they hold, for the lookup of THIS cycle (lookup_line_addr = last cycle's lookup_line_addr_next):
+    //   lookup_match_q[k]        slot k is in use  and holds lookup_line_addr  (= lk_addr_q[k] & use_q[k] in every cycle)
+    //   lookup_valid_match_q[k]  slot k is VALID   and holds lookup_line_addr  (= lk_match[k] & (st[k] == VC_VALID))
+    //   lookup_wbpend_match_q[k] slot k is WBPEND  and holds lookup_line_addr  (= lk_match[k] & (st[k] == VC_WBPEND))
+    // Worked example: slots 2 (VALID) and 6 (WBPEND) hold line L, the lookup is L: lookup_match_q = 0100_0100,
+    //   lookup_lower_match[6] = 1 -> lookup_hit_valid = 1 (slot 2), lookup_hit_wbpend = 0, as the old pick (lowest slot, 2).
+    reg  [N-1:0] lookup_match_q;                          // N = 8 bits
+    reg  [N-1:0] lookup_valid_match_q;                    // N = 8 bits
+    reg  [N-1:0] lookup_wbpend_match_q;                   // N = 8 bits
+    reg  [N-1:0] lookup_lower_match;                      // bit k: a slot below k matches, N = 8 bits
+    wire [N-1:0] lk_match_q = lookup_match_q;             // N = 8 bits (name kept for the test and the debug print)
+    wire [N-1:0] lk_match   = lookup_match_q;             // N = 8 bits
+    integer      lower_slot;                              // loop variable: slot
+    always @* begin : lookup_lower_match_proc
+        for (lower_slot = 0; lower_slot < N; lower_slot = lower_slot + 1)
+            lookup_lower_match[lower_slot] = |(lookup_match_q & ((1 << lower_slot) - 1));   // a balanced OR of the lower bits
+    end
+    assign lookup_hit_valid  = |(lookup_valid_match_q  & ~lookup_lower_match);   // the lowest match is VALID
+    assign lookup_hit_wbpend = |(lookup_wbpend_match_q & ~lookup_lower_match);   // the lowest match is WBPEND
     // TIMING OPT (V-1): the lowest matching slot as ONE-HOT bits (prefix chain) and the slot's state, data, dirty and shared bits
     // by AND-OR with it, not the encoded number as a mux select (512-bit data). lk_pick = lk_first, or slot 0 when no other slot is picked,
     // which is what the old binary mux showed when nothing matched (number 0), so every output is equal in every cycle.
@@ -220,7 +245,7 @@ module l1d_victim_cache #(`L1D_PARAMS) (
         lk_idx  = {VC_ID_W{1'b0}};
         // TIMING OPT (VC-P): each first-match bit is one AND with "no lower slot matches" (a balanced OR), not a ripple through the slots
         for (q = 0; q < N; q = q + 1) begin
-            lk_first[q] = lk_match[q] & ~|(lk_match & ((1 << q) - 1));
+            lk_first[q] = lk_match[q] & ~lookup_lower_match[q];   // CB-7 R1: the same value, shared gates
             if (lk_first[q]) lk_idx = lk_idx | q[VC_ID_W-1:0];
         end
     end
@@ -312,6 +337,29 @@ module l1d_victim_cache #(`L1D_PARAMS) (
             $display("[%0t] L1D VC   %m ERROR CB-4b victim_slot_available %b differs from %b",
                      $time, victim_slot_available, (any_free || (|is_clean)));
         end
+    end
+    // CB-7 R1 always-on check: the outcome flops against a reference built from the OLD flops (lk_addr_q & use_q, the lowest
+    // matching slot and that slot's st), in every cycle out of reset
+    reg  [N-1:0]       cb7_reference_match;               // CB-7 check: lk_addr_q & use_q, N = 8 bits
+    reg                cb7_reference_seen;                // CB-7 check: a lower slot already matched
+    reg  [2:0]         cb7_reference_state;               // CB-7 check: st of the lowest matching slot (0 when none), 3 bits
+    integer            reference_slot;                    // CB-7 check: loop variable, slot
+    always @* begin : cb7_lookup_reference_proc
+        cb7_reference_match = lk_addr_q & use_q;
+        cb7_reference_seen  = 1'b0;
+        cb7_reference_state = 3'd0;
+        for (reference_slot = 0; reference_slot < N; reference_slot = reference_slot + 1)
+            if (cb7_reference_match[reference_slot] && !cb7_reference_seen) begin
+                cb7_reference_seen  = 1'b1;
+                cb7_reference_state = {1'b0, st[reference_slot]};
+            end
+    end
+    always @(posedge clk) begin : cb7_lookup_check_proc
+        if (!rst && ((lookup_match_q !== cb7_reference_match) ||
+                     (lookup_hit_valid  !== (cb7_reference_seen && (cb7_reference_state == VC_VALID))) ||
+                     (lookup_hit_wbpend !== (cb7_reference_seen && (cb7_reference_state == VC_WBPEND)))))
+            $display("[%0t] L1D VC   %m ERROR CB-7 lookup outcome: match %b (reference %b), valid %b wbpend %b, reference state %0d",
+                     $time, lookup_match_q, cb7_reference_match, lookup_hit_valid, lookup_hit_wbpend, cb7_reference_state);
     end
 `endif
     assign victim_slot_index = any_free ? free_slot : clean_slot;
@@ -414,6 +462,22 @@ module l1d_victim_cache #(`L1D_PARAMS) (
     reg [N-1:0] use_n;                                    // in use after this edge, N = 8 bits
     integer un;
     always @* for (un = 0; un < N; un = un + 1) use_n[un] = (st_n[un] != VC_FREE);
+    // TIMING OPT (CB-7 R1): the lookup outcome flops. D = the slot's look-ahead line match (match_n) AND its state after this edge
+    // (st_n; its top bit is always 0, VC-I). Reset: every slot FREE -> all zero (as lk_addr_q & use_q).
+    integer outcome_slot;                                 // loop variable: slot
+    always @(posedge clk) begin : lookup_outcome_proc
+        if (rst) begin
+            lookup_match_q        <= {N{1'b0}};
+            lookup_valid_match_q  <= {N{1'b0}};
+            lookup_wbpend_match_q <= {N{1'b0}};
+        end else begin
+            for (outcome_slot = 0; outcome_slot < N; outcome_slot = outcome_slot + 1) begin
+                lookup_match_q[outcome_slot]        <= match_n[outcome_slot] & use_n[outcome_slot];
+                lookup_valid_match_q[outcome_slot]  <= match_n[outcome_slot] & (st_n[outcome_slot] == VC_VALID);
+                lookup_wbpend_match_q[outcome_slot] <= match_n[outcome_slot] & (st_n[outcome_slot] == VC_WBPEND);
+            end
+        end
+    end
     // TIMING OPT (VC-S): the lookup select is a binary PRIORITY-MUX TREE instead of "first match -> AND-OR": each node takes its lower half when
     // that half has a match or neither half has one, else its upper half. By induction a node gives the lowest matching slot of its subtree,
     // or its lowest slot when nothing in it matches; so the root gives the lowest matching slot, or slot 0 when nothing matches, which is

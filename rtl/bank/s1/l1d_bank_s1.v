@@ -57,6 +57,7 @@
 //   s2_tag_synd/_fix/_ce/_ue, s2_tag_blocked  out regs  ECC of the tags: per way; the CPU request was blocked by a tag error
 //   s2_tags                      out  200    the raw tags of all ways (S2 corrects the erroneous one and writes it back)
 //   s2_stored_check              out  256    (CB-6) registered stored check bits of all ways (to l1d_bank_s2: scrub check bits)
+//   s2_tag_stored_check          out  28     (CB-6t) registered stored check bits of the tags of all ways (tag scrub check bits)
 //
 // WORKED EXAMPLE (load hit in way 2, line in state E)
 //   tag way 2 = the load's tag -> hit = 1, hit_way = 2, hit_st = E; m_ev = EV_LOAD_HIT -> state stays E, PLRU points
@@ -87,7 +88,7 @@ module l1d_bank_s1 #(
     s2_raw_hit, s2_pf_hit,
     s2_data_synd, s2_data_fix, s2_data_ce, s2_data_ue, s2_stored_check,
     s2_tag_synd, s2_tag_fix, s2_tag_ce, s2_tag_ue, s2_tag_blocked,
-    s2_tags, s2_way_onehot_copy, s2_mid_onehot_copy,
+    s2_tags, s2_tag_stored_check, s2_way_onehot_copy, s2_mid_onehot_copy,
     s2_kind_onehot_copy, s2_live_copy
 );
     `include "l1d_encodings.vh"
@@ -185,6 +186,9 @@ module l1d_bank_s1 #(
     output reg  [WAYS-1:0]             s2_tag_ue;                // ECC: tag uncorrectable AND the way is valid, 4 bits
     output reg                         s2_tag_blocked;           // the CPU request in S2 was blocked by a tag error (scrub, re-issue)
     output reg  [WAYS*TAG_W-1:0]       s2_tags;                  // the raw tags of all ways (the tag scrub of S2 corrects one), 200 bits
+    // TIMING OPT (CB-6t, 2026-11-29): the stored check bits of every way's coded tag, registered like s2_tags; l1d_bank_s2 builds
+    // the check bits of a scrubbed tag from them (no encoder on the tag scrub write path). Width WAYS*(TAG_HAM_W+1), also without ECC
+    output reg  [WAYS*(TAG_HAM_W+1)-1:0] s2_tag_stored_check;    // CB-6t: way w at [w*7 +: 7], WAYS*(TAG_HAM_W+1) = 28 bits, registered
     output reg  [S2_WAY_COPIES*WAYS-1:0] s2_way_onehot_copy;     // CB-3: 12 one-hot copies of s2_way, copy c at [c*4 +: 4], 48 bits, registered
     output reg  [GRANULES*MSHR_ENTRIES-1:0] s2_mid_onehot_copy;  // CB-3: 8 one-hot copies of s2_mid, copy g at [g*8 +: 8], 64 bits, registered
     // CB-4c: (* keep = "true" *) on the declarations too (CB-3 review: keep on the always block alone may not stop a
@@ -309,6 +313,7 @@ module l1d_bank_s1 #(
     wire [WAYS-1:0]    tag_ue;                                   // uncorrectable tag error of a valid way, 4 bits
     wire               tag_err_any;                              // some valid way of the set has a tag error
     wire [STORED_CHECK_W-1:0] s1_stored_check;                   // CB-6: the check bits of s1_words, all ways, 256 bits
+    wire [WAYS*(TAG_HAM_W+1)-1:0] s1_tag_stored_check;           // CB-6t: the check bits of tag_words_q, all ways, 28 bits
     generate
         if (HAS_ECC != 0) begin : g_ecc
             genvar ew, eg;                                       // loop variables: way, granule
@@ -337,6 +342,8 @@ module l1d_bank_s1 #(
                     .correctable   (tag_fix[ew]),
                     .uncorrectable (tag_ue_raw[ew])
                 );
+                // CB-6t: the stored check bits of way ew's tag (the same bits u_tag_syn reads), TAG_ECC_W = 7 bits
+                assign s1_tag_stored_check[ew*TAG_ECC_W +: TAG_ECC_W] = tag_words_q[ew*TWORD_W + TAG_W +: TAG_ECC_W];
             end
         end else begin : g_no_ecc
             assign data_synd  = {SYND_W{1'b0}};
@@ -348,6 +355,7 @@ module l1d_bank_s1 #(
             assign tag_fix    = {WAYS{1'b0}};
             assign tag_ue_raw = {WAYS{1'b0}};
             assign s1_stored_check = {STORED_CHECK_W{1'b0}};     // CB-6: no check bits without ECC, 256 bits
+            assign s1_tag_stored_check = {(WAYS*(TAG_HAM_W+1)){1'b0}};   // CB-6t: no tag check bits without ECC, 28 bits
         end
     endgenerate
     genvar vw;                                                   // loop variable: way
@@ -891,6 +899,7 @@ module l1d_bank_s1 #(
             s2_tag_ue      <= tag_ue;
             s2_tag_blocked <= s1_lsu && !s1_kill && !s1_pf && tag_err_any;
             s2_tags        <= tag_q;
+            s2_tag_stored_check <= s1_tag_stored_check;          // CB-6t: same edge and same hold in reset as s2_tag_synd / s2_tags
             if (s1_maint) begin
                 s2_vvalid  <= mt_dirty;
                 s2_vdirty  <= 1'b1;

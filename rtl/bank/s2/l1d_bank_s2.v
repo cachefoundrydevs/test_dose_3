@@ -23,6 +23,13 @@
 //   PREFETCH a prefetch op (s2_req[REQ_PF_BIT]) never answers and has no tracker entry. Tags hit, MSHR hit or a line in the
 //            victim cache -> dropped; else, with a free MSHR entry and room for a prefetch entry -> m_alloc as a prefetch
 //            (no answer, unique if REQ_PFU_BIT); else dropped. Every outcome is reported to the prefetch unit (pf_fb_*).
+//   MERGE    a plain cacheable load that finds its line in an MSHR entry still waiting for the data, with room in the entry's
+//            merge list, merges (m_merge): its tracker entry is freed (ACT_OWNED) and the MSHR answers it. Every other request
+//            that finds the entry waits for the install (ACT_WMSHR). A demand that finds an unclaimed prefetch entry claims it
+//            (m_claim_pf): the line then counts as used by a demand, and the training record says so (train_pf_hit).
+//   STORE MERGE  a plain cacheable store that finds an unclaimed STORE (unique) prefetch entry early enough
+//            (mshr_can_store_merge) merges (m_store_merge, ACT_OWNED): it becomes that entry's primary request; the entry writes
+//            its bytes, acknowledges it and installs the line M. Once per entry (the merge claims it); other stores wait.
 //   TRAINING the first non-cancelled S2 pass of a tracked CPU request sends one training record (train_*) to the prefetch
 //            unit: port, PC (from the tracker), byte address, store, miss, hit on a prefetched line, "do not train".
 //   EVICTION a refill's victim, a snoop invalidate hit or a flush / clean line leaving the array is reported (evict_*).
@@ -43,7 +50,9 @@
 //   SC without reservation  answer "fail" (data word = 1)
 //   tag HIT, data CE ..... ACT_WECC: the corrected line is written now; the entry is READY again (no answer)
 //   tag HIT .............. answer from the cache line (s3_load); a UE raises the sticky flag and still answers
-//   MSHR hit ............. the line is already coming: the entry waits for THAT MSHR entry (ACT_WMSHR)
+//   MSHR hit ............. the line is already coming: a plain load merges if the entry can take it (ACT_OWNED, m_merge);
+//                          a plain store merges into an unclaimed store-prefetch entry (ACT_OWNED, m_store_merge);
+//                          everything else waits for THAT MSHR entry (ACT_WMSHR)
 //   victim-cache hit, VALID   plain load: answer from the slot and swap it back (if an MSHR entry is free);
 //                             store class: swap back (ACT_WMSHR) or wait for any MSHR entry (ACT_WANY), then retry
 //   victim-cache hit, WBPEND  plain load: answer from the slot; store class: wait for the B response (ACT_WVC)
@@ -97,7 +106,15 @@
 //   q2_data                           in   512    the line of the MSHR entry being installed (refill write)
 //   mshr_hit/_hid/_hasd/_can/_aid     in   1/3/1/1/3  MSHR lookup of s2_line: hit, entry, entry holds data, can allocate, new entry
 //   prefetch_can_allocate             in   1      fewer than PF_MSHR_MAX prefetch entries are busy (flop of the MSHR)
+//   mshr_can_merge                    in   1      the MSHR entry that holds s2_line can take a merged load now
+//   mshr_hit_pf, mshr_pf_claimable    in   1/1    that entry is an unclaimed prefetch; a demand may claim it now
+//   s2_raw_hit_shared                 in   1      the tags hit a line in state S (counters only)
+//   vc_shared                         in   1      the victim-cache line is shared (counters only)
+//   m_merge, m_claim_pf               out  1/1    the load merges into that entry; the demand claims that prefetch entry
+//   mshr_can_store_merge              in   1      that entry is an unclaimed store prefetch a store may merge into now
+//   m_store_merge                     out  1      the store merges into that entry (becomes its primary request)
 //   vc_hit/_slot/_state/_data/_dirty  in   1/3/3/512/1  victim-cache lookup of s2_line
+//   vc_hit_valid, vc_hit_wbpend       in   1/1    (CB-7 R1) the hit slot is VALID / WBPEND (victim-cache outcome flops)
 //   nc_can                            in   1      the non-cacheable queue can take a request
 //   s2_refill, s2_maint               out  1      a refill installs / a flush-clean result (this cycle)
 //   s2_st_wr                          out  1      a line is written in way s2_write_way now: merged store line or corrected line
@@ -106,6 +123,8 @@
 //   fixed_line, s2_fixed_check        out  512/64 (CB-6) the corrected line of a scrub and its check bits (from the stored ones)
 //   write_fix_by_granule              out  8      (CB-6) = ecc_data_fix, one copy per granule (l1d_bank_r's scrub select)
 //   s2_tag_fix_wr, s2_write_tag       out  1/50   a corrected tag is written in way s2_write_way; the tag written (refill or fix)
+//   s2_tag_stored_check               in   28     (CB-6t) the stored check bits of every way's tag (flops of l1d_bank_s1)
+//   s2_fixed_tag_check                out  7      (CB-6t) the check bits of the corrected tag, from the stored ones (no encoder)
 //   s2_write_way                      out  2      the way of the S2 write (the hit way, or the erroneous tag's way)
 //   s2_write_way_onehot               out  4      (CB-3) the same way, one-hot (SRAM write enables in l1d_bank_r)
 //   s2_way_onehot_copy                in   48     (CB-3) 12 registered one-hot copies of s2_way (l1d_bank_s1)
@@ -147,6 +166,8 @@
 //   fix per cycle (one op in S2);  A3 the victim cache and the MSHR buffers hold lines without check bits (PLAN_v6 O-5).
 //   A4 (CB-6) correctable == parity_odd in l1d_ecc_syn; the scrub check identity (s2_fixed_check) uses s2_data_fix as the
 //   parity flag (docs/CB6_DESIGN.md section 6.4). A change of the correctable rule in l1d_ecc_syn breaks it ("ERROR CB-6").
+//   The tag scrub check identity (s2_fixed_tag_check, CB-6t, docs/CB6_DESIGN.md 10.1) uses tag_fix_valid as the parity flag of
+//   the picked way (= its s2_tag_ce = correctable = parity_odd); a break shows as "ERROR CB-6t" in l1d_bank_r.
 //
 // VERILOG WORDS USED IN THIS FILE
 //   output reg x (in always @*)   a port driven by combinational logic written like a program (NOT a flip-flop)
@@ -167,16 +188,18 @@ module l1d_bank_s2 #(
     s2_kind_onehot_copy, s2_live_copy,
     s2_words, s2_lines, s2_tags, s2_st_be, s2_st_din,
     s2_wbpend, s2_vvalid, s2_vdirty, s2_vshared, s2_vline, s2_slot,
-    s2_raw_hit, s2_pf_hit, s2_tag_blocked,
+    s2_raw_hit, s2_pf_hit, s2_raw_hit_shared, s2_tag_blocked,
     s2_data_synd, s2_data_fix, s2_data_ce, s2_data_ue, s2_stored_check,
-    s2_tag_synd, s2_tag_ce, s2_tag_ue,
+    s2_tag_synd, s2_tag_ce, s2_tag_ue, s2_tag_stored_check,
     s2_seat_trained, s2_seat_pc,
     q2_data,
     mshr_hit, mshr_hid, mshr_hasd, mshr_can, mshr_aid, prefetch_can_allocate,
-    vc_hit, vc_slot, vc_state, vc_data, vc_dirty,
+    mshr_can_merge, mshr_hit_pf, mshr_pf_claimable, m_merge, m_claim_pf,
+    mshr_can_store_merge, m_store_merge,
+    vc_hit, vc_slot, vc_state, vc_data, vc_dirty, vc_shared, vc_hit_valid, vc_hit_wbpend,
     nc_can,
     s2_refill, s2_maint, s2_st_wr, s2_tag_fix_wr, s2_write_way, s2_write_way_onehot,
-    s2_store_or_refill_line, fixed_line, s2_fixed_check, write_fix_by_granule, s2_write_tag,
+    s2_store_or_refill_line, fixed_line, s2_fixed_check, write_fix_by_granule, s2_write_tag, s2_fixed_tag_check,
     s2_uniq, s2_amo1, s2_alloc_is_write, s2_alloc_no_response, s2_alloc_is_prefetch,
     s2_line_answer, vec_release_valid, vec_release_slot,
     line_q,
@@ -246,6 +269,30 @@ module l1d_bank_s2 #(
         end
     endfunction
     localparam [(1 << DATA_HAM_W)-1:0] DATA_POSITION_MASK = data_position_mask(0); // default 128 bits: 3,5,6,7,9..15,17..31,33..63,65..71
+    // CB-6t: the code word positions that hold a DATA bit of a tag (TAG_W data bits, TAG_HAM_W Hamming bits; same algorithm as
+    // data_pos of l1d_ecc_enc / l1d_ecc_fix with DATA_W = TAG_W, HAM_W = TAG_HAM_W). Self-contained: data_bit_position is the
+    // granule version
+    function [(1 << TAG_HAM_W)-1:0] tag_position_mask;      // bit s = 1: syndrome s names a tag data bit, 2**6 = 64 bits
+        input integer unused_input;                          // Verilog-2005 functions need an input
+        integer candidate_pos;                               // loop variable: code word position 1 .. TAG_W + TAG_HAM_W
+        integer data_seen;                                   // tag data positions passed so far
+        integer candidate_is_pow2;                           // 1 = the candidate is a check bit position (a power of two)
+        integer power_idx;                                   // loop variable: power of two tested
+        begin
+            tag_position_mask = {(1 << TAG_HAM_W){1'b0}};
+            data_seen         = 0;
+            for (candidate_pos = 1; candidate_pos <= TAG_W + TAG_HAM_W; candidate_pos = candidate_pos + 1) begin
+                candidate_is_pow2 = 0;
+                for (power_idx = 0; power_idx <= TAG_HAM_W; power_idx = power_idx + 1)
+                    if (candidate_pos == (1 << power_idx)) candidate_is_pow2 = 1;
+                if ((candidate_is_pow2 == 0) && (data_seen < TAG_W)) begin
+                    tag_position_mask[candidate_pos] = 1'b1;
+                    data_seen = data_seen + 1;
+                end
+            end
+        end
+    endfunction
+    localparam [(1 << TAG_HAM_W)-1:0] TAG_POSITION_MASK = tag_position_mask(0); // default 64 bits: 3,5,6,7,9..15,17..31,33..56
 
     // ======================================================================
     // Ports
@@ -284,7 +331,8 @@ module l1d_bank_s2 #(
     input  wire [VC_ID_W-1:0]          s2_slot;                  // victim-cache slot that takes it (debug messages here), 3 bits
     input  wire                        s2_raw_hit;               // the tags hit (cacheable CPU op or prefetch, no state check)
     input  wire                        s2_pf_hit;                // a demand hit used a prefetched line (its first use)
-    input  wire                        s2_tag_blocked;           // the CPU request was blocked in S1 by a tag ECC error
+    input  wire                        s2_raw_hit_shared;        // the tags hit a line in state S (counters only)
+    input  wire                        s2_tag_blocked;          // the CPU request was blocked in S1 by a tag ECC error
     input  wire [SYND_W-1:0]           s2_data_synd;             // data syndromes, way w granule g at [(w*8+g)*7 +: 7], 224 bits
     input  wire [FIX_W-1:0]            s2_data_fix;              // correctable per way and granule, 32 bits
     input  wire [WAYS-1:0]             s2_data_ce;               // some granule of the way is correctable, 4 bits
@@ -293,6 +341,7 @@ module l1d_bank_s2 #(
     input  wire [TSYND_W-1:0]          s2_tag_synd;              // tag syndromes, way w at [w*6 +: 6], 24 bits
     input  wire [WAYS-1:0]             s2_tag_ce;                // tag correctable AND the way is valid, 4 bits
     input  wire [WAYS-1:0]             s2_tag_ue;                // tag uncorrectable AND the way is valid, 4 bits
+    input  wire [WAYS*(TAG_HAM_W+1)-1:0] s2_tag_stored_check;    // CB-6t: stored tag check bits of all ways (flops of u_s1), way w at [w*7 +: 7], 28 bits
     input  wire                        s2_seat_trained;          // the entry in S2 already sent its training record (tracker)
     input  wire [PC_W-1:0]             s2_seat_pc;               // its PC, PC_W = 64 bits (tracker)
     input  wire [LINE_W-1:0]           q2_data;                  // the line of the MSHR entry being installed, 512 bits
@@ -303,11 +352,18 @@ module l1d_bank_s2 #(
     input  wire                        mshr_can;                 // a free MSHR entry exists
     input  wire [MSHR_ID_W-1:0]        mshr_aid;                 // ... the entry an allocation takes, 3 bits
     input  wire                        prefetch_can_allocate;    // a prefetch may take an entry (fewer than PF_MSHR_MAX busy)
+    input  wire                        mshr_can_merge;           // the entry that holds this line can take a merged load now
+    input  wire                        mshr_hit_pf;              // ... it is an unclaimed prefetch entry
+    input  wire                        mshr_pf_claimable;        // ... and a demand may claim it now
+    input  wire                        mshr_can_store_merge;     // ... it is an unclaimed store prefetch a store may merge into now
     input  wire                        vc_hit;                   // a victim-cache slot holds this line
     input  wire [VC_ID_W-1:0]          vc_slot;                  // ... that slot, VC_ID_W = 3 bits
     input  wire [2:0]                  vc_state;                 // ... its state (VC_VALID / VC_WBPEND / VC_MOVING)
     input  wire [LINE_W-1:0]           vc_data;                  // ... its line data, 512 bits
     input  wire                        vc_dirty;                 // ... the line is dirty
+    input  wire                        vc_hit_valid;             // TIMING OPT (CB-7 R1): the hit slot is VALID (= vc_hit && vc_state == VC_VALID), from VC flops
+    input  wire                        vc_hit_wbpend;            // TIMING OPT (CB-7 R1): the hit slot is WBPEND (= vc_hit && vc_state == VC_WBPEND)
+    input  wire                        vc_shared;                // ... the line is shared (counters only)
     input  wire                        nc_can;                   // the non-cacheable queue can take a request
     // ---- S2 results (combinational, this cycle) ----
     output wire                        s2_refill;                // the refill really installs (a held token does not)
@@ -325,6 +381,8 @@ module l1d_bank_s2 #(
     output wire [GRANULES-1:0]         write_fix_by_granule;     // CB-6 (port; was a local wire): = ecc_data_fix, one copy per
                                                                  // granule (u_r's scrub select), GRANULES = 8 bits
     output wire [TAG_W-1:0]            s2_write_tag;             // the tag S2 writes: the refill's tag, or the corrected tag, 50 bits
+    output wire [TAG_HAM_W:0]          s2_fixed_tag_check;       // CB-6t: check bits of fixed_tag, from the stored check bits of
+                                                                 // the picked way (no encoder), TAG_HAM_W + 1 = 7 bits
     output wire                        s2_uniq;                  // the request needs the line in E / M (store, atomic, unique prefetch)
     output wire                        s2_amo1;                  // the request is a one-request AMO
     output wire                        s2_alloc_is_write;        // an MSHR allocation is a write (an AMO miss is fetched like a read)
@@ -343,7 +401,10 @@ module l1d_bank_s2 #(
     output reg                         m_swap;                   // ... as a swap from the victim cache (else a fetch)
     output reg                         vc_swap;                  // start the swap on victim-cache slot vc_slot
     output reg                         n_alloc;                  // queue the request in the non-cacheable unit
-    output wire                        ev_lr;                    // an LR completed (reservation set)
+    output reg                         m_merge;                  // the load merges into the MSHR entry that holds its line
+    output reg                         m_claim_pf;               // the demand claims the prefetch entry that holds its line
+    output reg                         m_store_merge;            // the store merges into the store-prefetch entry that holds its line
+    output wire                        ev_lr;                   // an LR completed (reservation set)
     output wire                        ev_sc;                    // an SC completed
     output wire                        ev_wr;                    // a write to a cacheable line completed
     output wire                        ev_amor;                  // AMO read half completed (always 0 in this version)
@@ -531,20 +592,24 @@ module l1d_bank_s2 #(
     reg  [WAY_W-1:0]   tag_fix_way;                              // its number, 2 bits
     reg  [TAG_W-1:0]   tag_err_tag;                              // its raw tag, 50 bits
     reg  [TAG_HAM_W-1:0] tag_err_synd;                           // its syndrome, 6 bits
+    reg  [TAG_HAM_W:0] tag_err_check;                            // CB-6t: its stored check bits, TAG_HAM_W + 1 = 7 bits
     wire               tag_fix_valid;                            // some valid way has a correctable tag error
     wire               tag_ue_any;                               // some valid way has an uncorrectable tag error
     integer tw;                                                  // loop variable: way
     always @* begin
         tag_fix_seen = 1'b0;
-        tag_fix_way  = {WAY_W{1'b0}};
-        tag_err_tag  = {TAG_W{1'b0}};
-        tag_err_synd = {TAG_HAM_W{1'b0}};
+        tag_fix_way  = {WAY_W{1'b0}};                                      // WAY_W = 2 bits
+        tag_err_tag  = {TAG_W{1'b0}};                                      // TAG_W = 50 bits
+        tag_err_synd = {TAG_HAM_W{1'b0}};                                  // TAG_HAM_W = 6 bits
+        tag_err_check = {(TAG_HAM_W+1){1'b0}};                             // TAG_HAM_W + 1 = 7 bits
         for (tw = 0; tw < WAYS; tw = tw + 1) begin
             tag_fix_onehot[tw] = s2_tag_ce[tw] & ~tag_fix_seen;
             tag_fix_seen       = tag_fix_seen | s2_tag_ce[tw];
             tag_fix_way        = tag_fix_way  | ({WAY_W{tag_fix_onehot[tw]}} & tw[WAY_W-1:0]);
             tag_err_tag        = tag_err_tag  | ({TAG_W{tag_fix_onehot[tw]}} & s2_tags[tw*TAG_W +: TAG_W]);
-            tag_err_synd       = tag_err_synd | ({TAG_HAM_W{tag_fix_onehot[tw]}} & s2_tag_synd[tw*TAG_HAM_W +: TAG_HAM_W]);
+            tag_err_synd       = tag_err_synd | ({TAG_HAM_W{tag_fix_onehot[tw]}} & s2_tag_synd[tw*TAG_HAM_W +: TAG_HAM_W]);   // TAG_HAM_W = 6 bits
+            tag_err_check      = tag_err_check | ({(TAG_HAM_W+1){tag_fix_onehot[tw]}} &                       // TAG_HAM_W + 1 = 7 bits
+                                                  s2_tag_stored_check[tw*(TAG_HAM_W+1) +: (TAG_HAM_W+1)]);   // CB-6t: way tw at [tw*7 +: 7], TAG_HAM_W + 1 = 7 bits
         end
     end
     assign tag_fix_valid = |s2_tag_ce;
@@ -613,9 +678,20 @@ module l1d_bank_s2 #(
                 .fix_enable (tag_fix_valid),
                 .fixed      (fixed_tag)
             );
+            // TIMING OPT (CB-6t, 2026-11-29): the check bits of the corrected tag from the STORED tag check bits, no encoder
+            // (docs/CB6_DESIGN.md 10.1, the identity of 6.4 with DATA_W = TAG_W, HAM_W = TAG_HAM_W):
+            //   fixed tag check = C_tag ^ (~flips & {po ^ ^synd, synd}),  flips = tag_fix_valid & TAG_POSITION_MASK[synd]
+            // with C_tag = tag_err_check and synd = tag_err_synd of the way u_tag_fix corrects (tag_fix_onehot), and the parity
+            // flag po = tag_fix_valid (the picked way has s2_tag_ce = correctable = parity_odd, so po = 1 whenever a tag is fixed).
+            // Example: tag data bit at position 9 flipped -> synd 9, flips -> stored bits kept; Hamming bit 3 flipped -> synd 8
+            //   (no data bit) -> C_tag ^ {1 ^ 1, 001000}: bit 3 put right.
+            assign s2_fixed_tag_check = tag_err_check ^                                         // TAG_HAM_W + 1 = 7 bits
+                   ({(TAG_HAM_W+1){~(tag_fix_valid & TAG_POSITION_MASK[tag_err_synd])}} &   // TAG_HAM_W + 1 = 7 bits
+                    {tag_fix_valid ^ (^tag_err_synd), tag_err_synd});                         // {1 bit, TAG_HAM_W = 6 bits} = 7 bits
         end else begin : g_no_ecc_fix
             assign fixed_line = line_q;
             assign fixed_tag  = tag_err_tag;
+            assign s2_fixed_tag_check = {(TAG_HAM_W+1){1'b0}};   // CB-6t: no tag check bits without ECC, 7 bits
             assign s2_fixed_check = {FIXED_CHECK_W{1'b0}};       // CB-6: no check bits without ECC, 64 bits
         end
     endgenerate
@@ -647,7 +723,11 @@ module l1d_bank_s2 #(
     reg  s3_zero;                                         // the answer data word is 0 (non-cacheable AMO)
     reg  [1:0] pf_result;                                 // the prefetch outcome (PF_FB_*)
     wire vc_line_present;                                 // the victim cache holds a usable copy (VALID or WBPEND)
-    assign vc_line_present = vc_hit && ((vc_state == VC_VALID) || (vc_state == VC_WBPEND));
+    assign vc_line_present = vc_hit_valid || vc_hit_wbpend;   // CB-7 R1: was vc_hit && (vc_state == VC_VALID || == VC_WBPEND)
+    wire s2_plain_load;                                   // a load the MSHR can answer: no store, no LR / SC / AMO, no vector access
+    assign s2_plain_load = !s2_uniq && !s2_line_op;
+    wire s2_plain_store;                                  // a store the MSHR can take as a primary: no LR / SC / AMO, no vector access
+    assign s2_plain_store = s2_store && !s2_amo && !s2_line_op;
 
     // The decision tree (see the header, first match wins). Defaults first (no response, no allocation, no action), then the branches.
     always @* begin
@@ -659,6 +739,9 @@ module l1d_bank_s2 #(
         m_swap     = 1'b0;
         vc_swap    = 1'b0;
         n_alloc    = 1'b0;
+        m_merge    = 1'b0;
+        m_claim_pf = 1'b0;
+        m_store_merge = 1'b0;
         act_valid  = 1'b0;
         act_code   = ACT_NONE;
         act_id     = {WID_W{1'b0}};
@@ -721,10 +804,19 @@ module l1d_bank_s2 #(
             end else if (s2_hit) begin
                 s3_load = 1'b1;                                    // (1) hit: load data or store ack (a UE answers too: sticky flag)
             end else if (mshr_hit) begin
-                act_valid = 1'b1;                                  // line already coming: wait for it
-                act_code  = ACT_WMSHR;
-                act_id    = mshr_hid;
-            end else if (vc_hit && vc_state == VC_VALID) begin
+                act_valid  = 1'b1;                                 // line already coming
+                m_claim_pf = mshr_pf_claimable;                    // a prefetch fetches it: from now on it is this demand's line
+                if (s2_plain_load && mshr_can_merge) begin
+                    m_merge  = 1'b1;                               // merged: the MSHR answers it, the tracker entry is freed
+                    act_code = ACT_OWNED;
+                end else if (s2_plain_store && mshr_can_store_merge) begin
+                    m_store_merge = 1'b1;                          // cache_v6: the store becomes the store prefetch's primary request:
+                    act_code      = ACT_OWNED;                     // the MSHR writes its bytes and acknowledges it; tracker entry freed
+                end else begin
+                    act_code = ACT_WMSHR;                          // wait for the install, then retry
+                    act_id   = mshr_hid;
+                end
+            end else if (vc_hit_valid) begin   // CB-7 R1: was (vc_hit && vc_state == VC_VALID)
                 if (!s2_uniq) begin
                     s3_load    = 1'b1;                             // (3) victim-cache hit answers the load
                     s3_from_vc = 1'b1;
@@ -745,7 +837,7 @@ module l1d_bank_s2 #(
                         act_code = ACT_WANY;
                     end
                 end
-            end else if (vc_hit && vc_state == VC_WBPEND) begin
+            end else if (vc_hit_wbpend) begin   // CB-7 R1: was (vc_hit && vc_state == VC_WBPEND)
                 if (!s2_uniq) begin
                     s3_load    = 1'b1;                             // load answered from the slot
                     s3_from_vc = 1'b1;
@@ -777,6 +869,36 @@ module l1d_bank_s2 #(
             end
         end
     end
+
+    // ======================================================================
+    // Events for the performance counters (read by name from l1d_perf_counters' wrapper; they drive nothing in the cache)
+    // ======================================================================
+    // Every prefetch op that reaches S2 sets exactly one of bits 0..6 or is ISSUED. Bit 7 (hint overwritten in the prefetch
+    // register, it never reaches S2) is added by the wrapper from l1d_bank_s0.
+    wire        pf_past_cache;                            // the prefetch op found its line neither in the tags nor in the victim cache
+    wire        pf_in_vc_valid, pf_in_vc_wbpend;          // ... it found it in the victim cache: VALID / writeback pending
+    wire [16:0] perf_events;                              // 17 events (the wrapper's pf_detail_probe takes 17 bits per bank)
+    assign pf_in_vc_valid  = s2_pf_op && !s2_raw_hit && vc_hit && (vc_state == VC_VALID);
+    assign pf_in_vc_wbpend = s2_pf_op && !s2_raw_hit && vc_hit && (vc_state == VC_WBPEND);
+    assign pf_past_cache   = s2_pf_op && !s2_raw_hit && !vc_line_present;
+    assign perf_events[0]  = s2_pf_op && s2_raw_hit;                                    // dropped: line in the tag array
+    assign perf_events[1]  = pf_in_vc_valid;                                            // dropped: line in the victim cache
+    assign perf_events[2]  = pf_in_vc_wbpend;                                           // dropped: line in the victim cache, writeback pending
+    assign perf_events[3]  = pf_past_cache && mshr_hit && !mshr_hit_pf;                 // dropped: a demand fetches the line
+    assign perf_events[4]  = pf_past_cache && mshr_hit && mshr_hit_pf;                  // dropped: another prefetch fetches the line
+    assign perf_events[5]  = pf_past_cache && !mshr_hit && mshr_can && !prefetch_can_allocate;   // dropped: PF_MSHR_MAX reached
+    assign perf_events[6]  = pf_past_cache && !mshr_hit && !mshr_can;                   // dropped: every MSHR entry busy
+    assign perf_events[7]  = 1'b0;                                                      // (the wrapper adds the overwritten hints)
+    assign perf_events[8]  = s2_pf_op && s2_pfu;                                        // a store (unique) prefetch reached S2
+    assign perf_events[9]  = s2_pf_op && s2_pfu && s2_raw_hit && s2_raw_hit_shared;     // ... dropped, line in the tags in state S
+    assign perf_events[10] = (pf_in_vc_valid || pf_in_vc_wbpend) && s2_pfu && vc_shared;   // ... dropped, shared line in the victim cache
+    assign perf_events[11] = m_merge && !m_claim_pf;                                    // a load merged into a demand entry
+    assign perf_events[12] = m_merge && m_claim_pf;                                     // a load merged into a prefetch entry (late prefetch)
+    assign perf_events[13] = s2_cpu && !s2_kill && s2_cache && s2_plain_load && act_valid && (act_code == ACT_WMSHR);   // a load found the entry, could not merge
+    assign perf_events[14] = m_claim_pf && !m_merge && !m_store_merge;                  // a demand claimed a prefetch entry without merging (it waits)
+    assign perf_events[15] = m_store_merge;                                             // a store merged into a store-prefetch entry (late store prefetch)
+    assign perf_events[16] = s2_cpu && !s2_kill && s2_cache && s2_plain_store && act_valid && (act_code == ACT_WMSHR) &&
+                             mshr_hit && mshr_pf_claimable;                             // a store found an unclaimed prefetch entry, could not merge
 
     // ======================================================================
     // The S2 write port: a store hit's merged line, the ECC-corrected line, the refill line; the tag (refill or fix)
@@ -1184,7 +1306,7 @@ module l1d_bank_s2 #(
         train_addr      <= s2_addr;
         train_is_store  <= s2_store;
         train_miss      <= !s2_hit;
-        train_pf_hit    <= s2_pf_hit;
+        train_pf_hit    <= s2_pf_hit || m_claim_pf;       // first use of a prefetched line, in the cache or still on its way
         train_no_train  <= s2_amo || !s2_cache || (s2_mstid != MID_LSU);
         evict_line_addr <= evict_line_now;
         pf_fb_line_addr <= s2_line;
@@ -1223,13 +1345,13 @@ module l1d_bank_s2 #(
                 end else begin
                     snp_push = 1'b1;                               // still on its way: not ours yet
                 end
-            end else if (vc_hit && vc_state == VC_VALID) begin
+            end else if (vc_hit_valid) begin   // CB-7 R1: was (vc_hit && vc_state == VC_VALID)
                 snp_push    = 1'b1;
                 snp_present = 1'b1;
                 snp_dirty   = vc_dirty;
                 snp_from_vc = 1'b1;
                 vc_snp      = 1'b1;                                // slot -> FREE, or shared + clean
-            end else if (vc_hit && vc_state == VC_WBPEND) begin
+            end else if (vc_hit_wbpend) begin   // CB-7 R1: was (vc_hit && vc_state == VC_WBPEND)
                 snp_act_code = SACT_WVC;                           // wait for the B response
                 snp_act_id   = vc_slot;
             end else if (vc_hit) begin
@@ -1328,8 +1450,10 @@ module l1d_bank_s2 #(
                              $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr, s2_way, s2_rdata,
                              ecc_data_ue ? " (DATA ECC UNCORRECTABLE)" : "");
                 else if (mshr_hit)
-                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d %0s addr=%h -> MISS, line already in MSHR %0d: entry waits (WMSHR)",
-                             $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr, mshr_hid);
+                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d %0s addr=%h -> MISS, line already in MSHR %0d: %s%s",
+                             $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr, mshr_hid,
+                             m_merge ? "load MERGED (OWNED)" : (m_store_merge ? "store MERGED into the store prefetch (OWNED)" : "entry waits (WMSHR)"),
+                             m_claim_pf ? ", prefetch entry claimed" : "");
                 else if (vc_hit)
                     $display("[%0t] L1D B%0d S2 LSU  idx=%0d %0s addr=%h -> victim-cache hit slot=%0d state=%0d: answer=%b swap=%b act=%0d",
                              $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr, vc_slot, vc_state,

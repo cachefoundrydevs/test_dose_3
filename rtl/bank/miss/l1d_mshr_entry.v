@@ -21,18 +21,43 @@
 //   E_AR       fetch: send the AXI read address                         --axi_read_addr_accepted--> E_DATA
 //   E_DATA     fetch: collect the AXI_BEATS read beats into the line buffer buf_r   --last beat--> E_MERGE
 //   E_MERGE    fetch: one cycle to merge the PRIMARY store's bytes into the line (the line becomes dirty)  --> E_RESP
-//   E_RESP     fetch: answer the primary request (load data or store ack) = "MSHR response (2)";
-//              --response_taken--> E_TOKEN   (if a read error occurred: the entry is freed without installing; mem_err is raised at the top)
+//   E_RESP     fetch: answer the primary request (load data or store ack) or a merged load = "MSHR response (2)";
+//              --response_taken--> E_SEC1 (another merged load waits), else E_TOKEN
+//              (if a read error occurred and no merged load waits: the entry is freed without installing; mem_err is raised at the top)
+//   E_SEC1     merged load: copy its beat, offset and size out of the merge list into registers  --> E_SEC2
+//   E_SEC2     merged load: its answer data and fields go into the response registers            --> E_RESP
 //   E_TOKEN    ask Priority Select for a refill slot (refill_token_request = 1)    --refill_token_granted--> E_INSTALL
 //   E_INSTALL  the pipeline installs the line (S1 chooses the victim, S2 writes the line)
 //              S1 may HOLD the token (no victim-cache room)  --refill_token_held_by_s1--> back to E_TOKEN
 //              S2 reports the install done                    --install_done_by_s2--> E_IDLE  (entry freed, waiting requests woken)
 //
 //   The entry stays busy until the line is installed. A request that misses before the install therefore finds
-//   the entry ("MSHR hit") and WAITS (seat state WMSHR) instead of fetching the line twice.
-//   A STORE that hits an MSHR entry is NOT merged into it: its seat waits for
-//   this entry's entry_freed_pulse and is retried, and then hits the installed line. Only the PRIMARY request that
-//   caused the miss is merged (state E_MERGE for a store, the load data for a load).
+//   the entry ("MSHR hit") instead of fetching the line twice.
+//
+// MSHR MERGE (cache_v6)
+//   A plain cacheable LOAD that finds the entry while the line is still on its way (E_AR or E_DATA) and a free place in the
+//   merge list (L1D_MSHR_MERGE_SLOTS, default 4) is MERGED: its port, size, master id, ROB index and offset go into the list,
+//   its tracker entry is freed (ACT_OWNED) and the entry answers it from the line buffer. The order of the answers is: the
+//   primary request first (if it has one), then the merged loads, oldest first, one answer per E_SEC1 / E_SEC2 / E_RESP round;
+//   then the line is installed. A store primary's bytes are already in the line buffer, so a merged load sees them.
+//   Everything else that finds the entry WAITS (ACT_WMSHR, seat state WMSHR), is retried after entry_freed_pulse and then
+//   hits the installed line: stores, LR / SC / AMO, vector accesses, a load when the list is full, and a load that comes
+//   after the last beat.
+//   PREFETCH ENTRY: it has no primary request. The first demand that finds it CLAIMS it (merge_claim_pf): pf_r goes to 0, so
+//   the entry no longer counts against PF_MSHR_MAX and the line is installed WITHOUT the pf bit (the line is already used).
+//   The prefetch itself goes on: the line is still fetched and installed. A claim is not taken in E_INSTALL (Stage 1 may
+//   already have read pf_r); that demand waits and its retry is the first use, as a hit on the pf bit.
+//
+// STORE MERGE INTO A STORE PREFETCH (cache_v6, L1D_MSHR_STORE_MERGE = 1)
+//   A STORE (unique) prefetch entry fetches its line unique (E) but has no primary request. The FIRST plain store that finds it
+//   while it is still unclaimed (pf_r = 1, so no load has merged yet) and early enough (entry_can_store_merge) MERGES: it
+//   becomes the entry's primary request (p_* <= the store's fields, nr_r <= 0), its tracker entry is freed (ACT_OWNED), and the
+//   entry then behaves exactly like a demand store miss: E_MERGE writes the store's bytes into the line (dirty, installed M),
+//   E_RESP sends the store acknowledge, then the loads that merged AFTER the store are answered (they see the store's bytes),
+//   then the line is installed. The merge claims the entry (pf_r <= 0), so it happens at most ONCE per entry; every later store
+//   waits for the install. Order is safe: the tracker lets a store issue only after every older same-set request has left.
+//   "Early enough" = the primary-store mask pipeline (stages A0, A1, B below) needs 4 cycles from p_off to E_MERGE:
+//   the store may merge in E_AR, or in E_DATA while beat <= AXI_BEATS - 4 (with 4 beats: before the first beat is counted).
 //
 // MESI (v2): the install state
 //   A fetch is a UNIQUE read (ARUSER[0] = 1) when its primary request needs E / M (store, LR, SC, AMO read, AMO write).
@@ -87,6 +112,12 @@
 //   entry_is_swap                        (was swap)                     the entry is a swap
 //   entry_swap_vc_slot                   (was swap_slot)                victim-cache slot of the swap
 //   entry_freed_pulse                    (was freed)                    one-cycle pulse: the entry became free
+//   merge_valid                          (cache_v6)                     a load merges into this entry (its fields are on allocate_*)
+//   merge_claim_pf                       (cache_v6)                     a demand found this prefetch entry: it is no prefetch any more
+//   entry_can_merge                      (cache_v6)                     a load may merge now (line on its way, list not full; flops)
+//   entry_pf_claimable                   (cache_v6)                     the entry is a prefetch that a demand may still claim (flops)
+//   store_merge_valid                    (cache_v6)                     a store merges into this store-prefetch entry and becomes its primary (fields on allocate_*)
+//   entry_can_store_merge                (cache_v6)                     a store may merge now (unclaimed unique prefetch, early enough; flops)
 //
 // VERILOG WORDS USED IN THIS FILE
 //   case (state) ... endcase     choose what to do for the current state
@@ -106,7 +137,9 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     response_taken, refill_token_granted, refill_token_held_by_s1, install_done_by_s2,
     entry_busy, entry_line_addr, axi_read_addr_request, axi_read_is_unique, response_request, response_packet, response_seat, refill_token_request,
     axi_read_addr_request_ctrl, response_request_ctrl, refill_token_request_ctrl,
-    line_buffer_data, install_state, line_buffer_has_data, entry_is_swap, entry_swap_vc_slot, entry_freed_pulse, entry_is_prefetch
+    line_buffer_data, install_state, line_buffer_has_data, entry_is_swap, entry_swap_vc_slot, entry_freed_pulse, entry_is_prefetch,
+    merge_valid, merge_claim_pf, entry_can_merge, entry_pf_claimable,
+    store_merge_valid, entry_can_store_merge
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
@@ -163,19 +196,30 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     output wire                        entry_is_swap;     // the entry is a swap
     output wire [VC_ID_W-1:0]          entry_swap_vc_slot;  // victim-cache slot of the swap
     output wire                        entry_freed_pulse; // one-cycle pulse: the entry became free
-    output wire                        entry_is_prefetch; // cache_v6: the entry fetches a prefetch (flop)
+    output wire                        entry_is_prefetch; // cache_v6: the entry fetches a prefetch no demand has claimed yet (flop)
+    // MSHR merge (cache_v6): the merged load's fields are the allocate_access_size / _master_id / _rob_index / _port / _byte_offset inputs
+    input  wire                        merge_valid;       // a load merges into this entry
+    input  wire                        merge_claim_pf;    // a demand found this prefetch entry
+    output wire                        entry_can_merge;   // a load may merge now
+    output wire                        entry_pf_claimable;  // a prefetch entry that a demand may still claim
+    // store merge into a store prefetch (cache_v6): the store's fields are the allocate_seat / _access_size / _master_id /
+    // _rob_index / _port / _byte_offset / _store_data inputs
+    input  wire                        store_merge_valid;     // a store merges into this entry and becomes its primary request
+    output wire                        entry_can_store_merge; // a store may merge now
 
     // state numbers of the entry (see the header)
-    localparam [2:0] E_IDLE    = 3'd0;
-    localparam [2:0] E_AR      = 3'd1;
-    localparam [2:0] E_DATA    = 3'd2;
-    localparam [2:0] E_MERGE   = 3'd3;
-    localparam [2:0] E_RESP    = 3'd4;
-    localparam [2:0] E_TOKEN   = 3'd5;
-    localparam [2:0] E_INSTALL = 3'd6;
+    localparam [3:0] E_IDLE    = 4'd0;
+    localparam [3:0] E_AR      = 4'd1;
+    localparam [3:0] E_DATA    = 4'd2;
+    localparam [3:0] E_MERGE   = 4'd3;
+    localparam [3:0] E_RESP    = 4'd4;
+    localparam [3:0] E_TOKEN   = 4'd5;
+    localparam [3:0] E_INSTALL = 4'd6;
+    localparam [3:0] E_SEC1    = 4'd7;
+    localparam [3:0] E_SEC2    = 4'd8;
 
     // ---- the memory of the entry ----
-    reg [2:0]                  state;                     // E_* state
+    reg [3:0]                  state;                     // E_* state
     reg [LINE_ADDR_W-1:0]      line_r;                    // line address the entry works on
     reg [LINE_W-1:0]           buf_r;                     // line buffer: the line being collected (fetch) or copied (swap); written to the data array at install
     reg                        dirty_r;                   // the line will be installed dirty (M)
@@ -183,7 +227,7 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     reg                        unique_r;                  // the fetch is a unique read
     reg                        swap_r;                    // the entry is a swap from the victim cache
     reg                        nr_r;                      // cache_v2_bank_pipe: no-response fetch (an AMO miss): install only, the AMO retries
-    reg                        pf_r;                      // cache_v6: the fetch is a prefetch (set at allocation)
+    reg                        pf_r;                      // cache_v6: the fetch is a prefetch (set at allocation, cleared when a demand claims it)
     wire                       nr_go;                     // = nr_r && !err_r (assigned below)
     reg [VC_ID_W-1:0]          slot_r;                    // victim-cache slot of the swap
     reg                        err_r;                     // an R beat had an error response
@@ -302,6 +346,83 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
         end
     end
 
+    // ---------- MSHR merge: the list of merged loads and their answer data (cache_v6) ----------
+    // The list is a small FIFO. It is written only while the line is on its way (E_AR, E_DATA) and read only after the last beat,
+    // so one entry never pushes and pops in the same cycle. The answer takes two register stages, like the primary load (O-9, P10):
+    //   stage A (E_SEC1, or E_MERGE when there is no primary answer): the beat that holds the load, one-hot offset, size mask
+    //   stage B (E_SEC2): the AND-OR of stage A goes into ld_r, the load's fields into p_* (they are free once the primary answered)
+    // The stage A registers load in every cycle (no enable): they are read only in the cycle after the head was valid.
+    localparam MERGE_SLOTS = `L1D_MSHR_MERGE_SLOTS;     // places of the list, default 4 (0 = merging off)
+    localparam MS_N  = (MERGE_SLOTS > 0) ? MERGE_SLOTS : 1;        // places built, at least 1 so the arrays stay legal
+    localparam MS_PW = (MS_N > 1) ? $clog2(MS_N) : 1;              // pointer bits, 2 at the default
+    localparam MS_CW = $clog2(MS_N + 1);                           // count bits, 3 at the default (0..4)
+    localparam TGT_W = PORT_W + MEM_SIZE_BITS + MASTER_ID_BITS + IDX_BITS + OFFSET_W;   // one place: 2+2+2+3+6 = 15 bits
+    localparam [MS_PW-1:0] MS_LAST = MS_N - 1;                     // highest place number
+    localparam [MS_CW-1:0] MS_FULL = MS_N;                         // count of a full list
+    reg  [TGT_W-1:0]           tgt_q [0:MS_N-1];                   // the merged loads
+    reg  [MS_PW-1:0]           tgt_wp, tgt_rp;                     // write and read place
+    reg  [MS_CW-1:0]           tgt_cnt;                            // merged loads not yet read
+    reg                        sec1_q, sec2_q;                     // = (state == E_SEC1) / (state == E_SEC2)
+    wire                       has_tgt  = (tgt_cnt != {MS_CW{1'b0}});   // a merged load waits for its answer
+    wire                       sec_take = sec1_q || (mrg_q && nr_go && has_tgt);   // stage A takes the head of the list now
+    wire [TGT_W-1:0]           tgt_head = tgt_q[tgt_rp];           // the oldest merged load
+    wire [PORT_W-1:0]          h_port;
+    wire [MEM_SIZE_BITS-1:0]   h_size;
+    wire [MASTER_ID_BITS-1:0]  h_mid;
+    wire [IDX_BITS-1:0]        h_idx;
+    wire [OFFSET_W-1:0]        h_off;
+    assign {h_port, h_size, h_mid, h_idx, h_off} = tgt_head;
+
+    always @(posedge clk) begin : merge_list_proc
+        if (rst || (!busy_r && allocate_valid)) begin
+            tgt_wp  <= {MS_PW{1'b0}};
+            tgt_rp  <= {MS_PW{1'b0}};
+            tgt_cnt <= {MS_CW{1'b0}};
+        end else begin
+            if (merge_valid) begin
+                tgt_wp  <= (tgt_wp == MS_LAST) ? {MS_PW{1'b0}} : (tgt_wp + 1'b1);
+                tgt_cnt <= tgt_cnt + 1'b1;
+            end
+            if (sec_take) begin
+                tgt_rp  <= (tgt_rp == MS_LAST) ? {MS_PW{1'b0}} : (tgt_rp + 1'b1);
+                tgt_cnt <= tgt_cnt - 1'b1;
+            end
+        end
+        if (merge_valid)
+            tgt_q[tgt_wp] <= {allocate_port, allocate_access_size, allocate_master_id, allocate_rob_index, allocate_byte_offset};
+    end // always merge_list_proc
+
+    reg [PORT_W-1:0]           sec_port_r;                     // stage A: the load's port, size, master id, ROB index
+    reg [MEM_SIZE_BITS-1:0]    sec_size_r;
+    reg [MASTER_ID_BITS-1:0]   sec_mid_r;
+    reg [IDX_BITS-1:0]         sec_idx_r;
+    reg [AXI_DATA_W-1:0]       sec_beat_r;                     // stage A: the beat that holds the load, 128 bits
+    reg [BEAT_BYTES-1:0]       sec_off_lo_r;                   // stage A: one-hot byte offset inside the beat, 16 bits
+    reg [WBYTES-1:0]           sec_szk_r;                      // stage A: byte k is inside the access, 8 bits
+    integer sa, sk;
+    always @(posedge clk) begin : merge_stage_a_proc
+        sec_port_r <= h_port;
+        sec_size_r <= h_size;
+        sec_mid_r  <= h_mid;
+        sec_idx_r  <= h_idx;
+        sec_beat_r <= buf_r[h_off[OFFSET_W-1:BEAT_OFF_W]*AXI_DATA_W +: AXI_DATA_W];
+        for (sa = 0; sa < BEAT_BYTES; sa = sa + 1)
+            sec_off_lo_r[sa] <= (h_off[BEAT_OFF_W-1:0] == sa);
+        for (sk = 0; sk < WBYTES; sk = sk + 1)
+            sec_szk_r[sk] <= (sk < (1 << h_size));
+    end // always merge_stage_a_proc
+    // stage B: the same AND-OR as load_data above, on the stage A registers
+    reg [WRITE_DATA_WIDTH-1:0] sec_load_data;
+    integer sbk, sbj;
+    always @* begin
+        for (sbk = 0; sbk < WBYTES; sbk = sbk + 1) begin
+            sec_load_data[sbk*8 +: 8] = 8'h00;
+            for (sbj = 0; sbj < BEAT_BYTES; sbj = sbj + 1)
+                if (sbj + sbk < BEAT_BYTES)
+                    sec_load_data[sbk*8 +: 8] = sec_load_data[sbk*8 +: 8] | ({8{sec_szk_r[sbk] & sec_off_lo_r[sbj]}} & sec_beat_r[(sbj+sbk)*8 +: 8]);
+        end
+    end
+
     // ---------- state machine ----------
     // ---- the state machine (clocked) ----
     always @(posedge clk) begin
@@ -364,9 +485,21 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
                         dirty_r <= 1'b1;
                     end
                     ld_r  <= (p_rd_wr == OP_WRITE) ? {WRITE_DATA_WIDTH{1'b0}} : load_data;   // buf_r is final here for a load
-                    state <= nr_go ? E_TOKEN : E_RESP;   // cache_v2_bank_pipe: no-response fetch goes straight to the install
+                    // cache_v2_bank_pipe: no-response fetch goes straight to the install; cache_v6: unless a merged load waits
+                    // (no primary store here, so buf_r is final and stage A takes the first merged load in this cycle)
+                    state <= nr_go ? (has_tgt ? E_SEC2 : E_TOKEN) : E_RESP;
                 end
-                E_RESP: if (response_taken) state <= err_r ? E_IDLE : E_TOKEN;
+                E_RESP: if (response_taken) state <= has_tgt ? E_SEC1 : (err_r ? E_IDLE : E_TOKEN);
+                E_SEC1: state <= E_SEC2;
+                E_SEC2: begin                            // the merged load becomes the answer of the next E_RESP
+                    ld_r    <= sec_load_data;
+                    p_port  <= sec_port_r;
+                    p_rd_wr <= OP_READ;
+                    p_size  <= sec_size_r;
+                    p_mid   <= sec_mid_r;
+                    p_idx   <= sec_idx_r;
+                    state   <= E_RESP;
+                end
                 E_TOKEN: if (refill_token_granted) state <= E_INSTALL;
                 E_INSTALL: begin
                     if (refill_token_held_by_s1)       state <= E_TOKEN;
@@ -374,7 +507,30 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
                 end
                 default: state <= E_IDLE;
             endcase
+            if (merge_claim_pf) pf_r <= 1'b0;            // cache_v6: a demand uses this line: it is no prefetch any more
+            // cache_v6: a store merges into this store-prefetch entry (only in E_AR / E_DATA, see entry_can_store_merge): it becomes
+            // the PRIMARY request, as if it had allocated the entry itself. From here on the entry is a demand store miss: the mask
+            // pipeline picks up p_off / p_size / p_wdata (ready 4 cycles later, before E_MERGE), E_MERGE writes the bytes and makes the
+            // line dirty, E_RESP answers the store acknowledge (nr_r = 0), the merged loads follow, then the install (state M).
+            if (store_merge_valid) begin
+                p_seat  <= allocate_seat;
+                p_rd_wr <= OP_WRITE;
+                p_size  <= allocate_access_size;
+                p_mid   <= allocate_master_id;
+                p_idx   <= allocate_rob_index;
+                p_port  <= allocate_port;
+                p_off   <= allocate_byte_offset;
+                p_wdata <= allocate_store_data;
+                nr_r    <= 1'b0;                         // the entry answers now (the store acknowledge)
+                pf_r    <= 1'b0;                         // claimed: no prefetch any more, so no second store can merge
+            end
         end
+    end
+    // a store merged into this entry since its allocation (debug check and counters only)
+    reg sm_r;
+    always @(posedge clk) begin
+        if (rst || (!busy_r && allocate_valid)) sm_r <= 1'b0;
+        else if (store_merge_valid)             sm_r <= 1'b1;
     end
 
     // ---- outputs, mostly read straight from the state ----
@@ -390,8 +546,9 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     // TIMING OPT (O-8): the three request outputs come straight from flops (a one-hot copy of the state) and not from a decode of the 3 state
     // bits (INV, OR4, AND5 = about 100 ps before the arbiters in l1d_mshr). Each flop equals (state == E_x) in every cycle:
     //   ar_q = (state == E_AR)    set by a fetch allocation, cleared by axi_read_addr_accepted
-    //   rs_q = (state == E_RESP)  set from E_MERGE (which always goes to E_RESP), cleared by response_taken
-    //   tk_q = (state == E_TOKEN) set by a swap allocation, by the end of E_RESP without error, and by a held token in E_INSTALL; cleared by refill_token_granted
+    //   rs_q = (state == E_RESP)  set from E_MERGE (with a primary answer) and from E_SEC2, cleared by response_taken
+    //   tk_q = (state == E_TOKEN) set by a swap allocation, by the end of E_RESP without error when no merged load waits, by E_MERGE of a
+    //                             no-response fetch without merged loads, and by a held token in E_INSTALL; cleared by refill_token_granted
     // TIMING OPT (P9): the next value of every flag is built from the other flags, never from a decode of `state`:
     //   dat_q  = (state == E_DATA)    set when the AXI read address is accepted, cleared by the last beat
     //   mrg_q  = (state == E_MERGE)   one cycle after the last beat (E_MERGE always goes to E_RESP)
@@ -401,25 +558,30 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     wire ar_n = (!busy_r && allocate_valid && !allocate_is_swap) || (ar_q && !axi_read_addr_accepted);
     // cache_v2_bank_pipe: a no-response fetch (nr_go) leaves E_MERGE for E_TOKEN, not E_RESP (a read error still answers)
     assign nr_go = nr_r && !err_r;
-    wire rs_n = (mrg_q && !nr_go) || (rs_q && !response_taken);
+    wire rs_n = (mrg_q && !nr_go) || (rs_q && !response_taken) || sec2_q;
+    wire sec1_n = rs_q && response_taken && has_tgt;             // cache_v6: the next merged load is prepared
+    wire sec2_n = sec1_q || (mrg_q && nr_go && has_tgt);
     // TIMING OPT (M-11): the current-state flags are exclusive. Compute
     // each state's token outcome in parallel; only its state's leaf matters.
     // TOKEN holds unless granted, RESP enters only on a non-error response,
     // and IDLE/INSTALL use the same allocation/held conditions as before.
-    wire m11_other = (!busy_r && allocate_valid && allocate_is_swap) || (mrg_q && nr_go) ||
+    wire m11_other = (!busy_r && allocate_valid && allocate_is_swap) || (mrg_q && nr_go && !has_tgt) ||
                      (inst_q && refill_token_held_by_s1);
     wire tk_n = tk_q ? !refill_token_granted :
-                (rs_q ? (response_taken && !err_r) : m11_other);
+                (rs_q ? (response_taken && !err_r && !has_tgt) : m11_other);
     // (* keep *) on both blocks: the second copies (..._arb_q) have the same inputs as the primary ones, and a plain synthesis would merge
     // them again. The primary copies feed the state logic of the entry, the _arb_ copies feed only the three arbiters of l1d_mshr (P8:
     // the worst path of l1d_mshr started at tk_q with 47 ps clock-to-q because of its fan-out of 7).
     (* keep *) always @(posedge clk) begin
         if (rst) begin
             ar_q <= 1'b0;  rs_q <= 1'b0;  tk_q <= 1'b0;  dat_q <= 1'b0;  mrg_q <= 1'b0;  inst_q <= 1'b0;
+            sec1_q <= 1'b0;  sec2_q <= 1'b0;
         end else begin
             ar_q   <= ar_n;
             rs_q   <= rs_n;
             tk_q   <= tk_n;
+            sec1_q <= sec1_n;
+            sec2_q <= sec2_n;
             dat_q  <= (ar_q && axi_read_addr_accepted) || (dat_q && !last_beat);
             mrg_q  <= last_beat;
             inst_q <= (tk_q && refill_token_granted) || (inst_q && !refill_token_held_by_s1 && !install_done_by_s2);
@@ -487,14 +649,27 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
                         unique_r ? ST_E :
                         shared_r ? ST_S : ST_E;
     // the line is in the buffer from E_MERGE on (this decides how a snoop on the line is answered)
-    assign line_buffer_has_data  = mrg_q || rs_q || tk_q || inst_q;       // (P9: the flops of E_MERGE, E_RESP, E_TOKEN, E_INSTALL)
+    assign line_buffer_has_data  = mrg_q || rs_q || sec1_q || sec2_q || tk_q || inst_q;       // (P9: the flops of E_MERGE, E_RESP, E_SEC1/2, E_TOKEN, E_INSTALL)
     assign entry_is_swap      = swap_r;
     assign entry_swap_vc_slot = slot_r;
     assign entry_is_prefetch  = pf_r;                       // cache_v6
+    assign entry_can_merge    = (MERGE_SLOTS != 0) && (ar_q || dat_q) && (tgt_cnt != MS_FULL);   // cache_v6: the line is on its way, the list has room
+    assign entry_pf_claimable = pf_r && !inst_q;            // cache_v6: Stage 1 reads pf_r only in E_INSTALL
+    // cache_v6: store merge window. The primary-store mask pipeline needs SM_LEAD = 4 cycles from the merge (p_off written) to
+    // E_MERGE: merge cycle t -> A0 at t+1 -> A1 at t+2 -> B at t+3 -> st_mask read in E_MERGE at t+4 or later.
+    //   E_AR at t                 : the first beat comes at t+1 at the earliest, E_MERGE at t+1+AXI_BEATS >= t+4        -> allowed
+    //   E_DATA at t with beat = k : AXI_BEATS-k beats are left (one may come at t), E_MERGE at t+AXI_BEATS-k              -> allowed
+    //                               when k <= AXI_BEATS-4 (with 4 beats: k = 0, no beat counted yet)
+    localparam STORE_MERGE = `L1D_MSHR_STORE_MERGE;        // 1 = a store may merge into an unclaimed store-prefetch entry
+    localparam SM_LEAD     = 4;                             // cycles the mask pipeline needs before E_MERGE
+    localparam [BEAT_W-1:0] SM_BEAT_LAST = (AXI_BEATS >= SM_LEAD) ? (AXI_BEATS - SM_LEAD) : 0;   // last beat count that still allows it
+    wire   sm_window = ar_q || ((AXI_BEATS >= SM_LEAD) && dat_q && (beat <= SM_BEAT_LAST));
+    // unclaimed (pf_r: no load merged, no demand claimed it), a unique fetch (a store prefetch), not a swap, no merged load waiting
+    assign entry_can_store_merge = (STORE_MERGE != 0) && pf_r && unique_r && !swap_r && !has_tgt && sm_window;
     assign response_seat = p_seat;
-    // the entry becomes free in the cycle when (a) it answers a read-error request, or (b) the install is done
+    // the entry becomes free in the cycle when (a) it gave the last answer after a read error (no merged load waits), or (b) the install is done
     // (CB-4b-2: "and was not held" is implied, see below)
-    assign entry_freed_pulse     = (rs_q && response_taken && err_r) ||                       // rs_q = (state == E_RESP)
+    assign entry_freed_pulse     = (rs_q && response_taken && err_r && !has_tgt) ||           // rs_q = (state == E_RESP); cache_v6 merge: !has_tgt
                        (inst_q && install_done_by_s2);                                        // inst_q = (state == E_INSTALL)
     // TIMING OPT (CB-4b-2, 2026-11-26, OPTIONAL; equal in every REACHABLE cycle, NOT Boolean-equal):
     // "&& !refill_token_held_by_s1" is dropped from the install term, so mshr_freed no longer waits for
@@ -525,7 +700,7 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     // state is visible), every R beat, protocol checks, STUCK reports.
     // ======================================================================
     function [8*7-1:0] dbg_ename;
-        input [2:0] s;
+        input [3:0] s;
         begin
             case (s)
                 E_IDLE:    dbg_ename = "IDLE";
@@ -533,6 +708,8 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
                 E_DATA:    dbg_ename = "DATA";
                 E_MERGE:   dbg_ename = "MERGE";
                 E_RESP:    dbg_ename = "RESP";
+                E_SEC1:    dbg_ename = "SEC1";
+                E_SEC2:    dbg_ename = "SEC2";
                 E_TOKEN:   dbg_ename = "TOKEN";
                 E_INSTALL: dbg_ename = "INSTALL";
                 default:   dbg_ename = "?";
@@ -540,7 +717,7 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
         end
     endfunction
 
-    reg [2:0] dbg_ps;
+    reg [3:0] dbg_ps;
     integer   dbg_age;
     initial begin dbg_ps = E_IDLE; dbg_age = 0; end
 
@@ -561,6 +738,20 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
                     $display("[%0t] L1D MSHR %m STUCK in %0s for %0d cycles  line=%h beats_received=%0d of %0d  (AR: AXI master/ARREADY; DATA: R beats with this entry's id; RESP: response FIFO place; TOKEN: Stage 0 grant; INSTALL: Stage 2)",
                              $time, dbg_ename(state), dbg_age, {line_r, {OFFSET_W{1'b0}}}, beat, AXI_BEATS);
             end
+            if (merge_valid)
+                $display("[%0t] L1D MSHR %m: load idx=%0d merged, offset=%0d, %0d merged loads were waiting%s",
+                         $time, allocate_rob_index, allocate_byte_offset, tgt_cnt, pf_r ? " (prefetch entry)" : "");
+            if (merge_valid && !entry_can_merge)
+                $display("[%0t] L1D MSHR %m ERROR a load merged while merging is closed", $time);
+            if (store_merge_valid)
+                $display("[%0t] L1D MSHR %m: store idx=%0d merged into the store prefetch of line %h, offset=%0d (%s, beat %0d)",
+                         $time, allocate_rob_index, {line_r, {OFFSET_W{1'b0}}}, allocate_byte_offset, ar_q ? "AR" : "DATA", beat);
+            if (store_merge_valid && !entry_can_store_merge)
+                $display("[%0t] L1D MSHR %m ERROR a store merged while store merging is closed", $time);
+            if (store_merge_valid && sm_r)
+                $display("[%0t] L1D MSHR %m ERROR a second store merged into the same entry", $time);
+            if (store_merge_valid && merge_valid)
+                $display("[%0t] L1D MSHR %m ERROR a load and a store merged in the same cycle", $time);
             // read beats
             if (axi_read_beat_valid) begin
                 if (state != E_DATA)

@@ -86,6 +86,13 @@
 //   s2_install_done_entry_id             (was inst_id)                  entry that was installed
 //   any_entry_busy                       (was busy_any)                 at least one entry is in use
 //   entry_freed_pulses                   (was freed)                    one bit per entry: it became free
+//   lookup_can_merge                     (cache_v6)                     the matching entry can take a merged load now
+//   lookup_entry_is_prefetch             (cache_v6)                     the matching entry is an unclaimed prefetch
+//   lookup_pf_claimable                  (cache_v6)                     ... and a demand may claim it now
+//   merge_valid                          (cache_v6)                     the load in Stage 2 merges into the matching entry (fields on allocate_*)
+//   merge_claim_pf                       (cache_v6)                     the demand in Stage 2 claims the matching prefetch entry
+//   lookup_can_store_merge               (cache_v6)                     the matching entry is a store prefetch a store may merge into now
+//   store_merge_valid                    (cache_v6)                     the store in Stage 2 merges into the matching entry (fields on allocate_*)
 //
 // VERILOG WORDS USED IN THIS FILE
 //   e_line[ar_i*LINE_ADDR_W +: LINE_ADDR_W]   the line address of entry ar_i, picked out of the wide bus of all entries
@@ -109,7 +116,9 @@ module l1d_mshr #(`L1D_PARAMS) (
     s1_install_entry_id, s1_install_state, s1_install_is_swap, s1_install_vc_slot, s1_install_is_prefetch,
     s2_install_entry_id, s2_install_entry_onehot, s2_install_line_data,
     s1_token_held_valid, s1_token_held_entry_id, s2_install_done_valid, s2_install_done_entry_id,
-    any_entry_busy, entry_freed_pulses
+    any_entry_busy, entry_freed_pulses,
+    lookup_can_merge, lookup_entry_is_prefetch, lookup_pf_claimable, merge_valid, merge_claim_pf,
+    lookup_can_store_merge, store_merge_valid
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
@@ -188,6 +197,14 @@ module l1d_mshr #(`L1D_PARAMS) (
     // status
     output wire                        any_entry_busy;    // at least one entry is in use
     output wire [N-1:0]                entry_freed_pulses;  // one bit per entry: it became free
+    // MSHR merge (cache_v6)
+    output wire                        lookup_can_merge;  // the matching entry can take a merged load now
+    output wire                        lookup_entry_is_prefetch;  // the matching entry is an unclaimed prefetch
+    output wire                        lookup_pf_claimable;  // ... and a demand may claim it now
+    input  wire                        merge_valid;       // the load in Stage 2 merges into the matching entry
+    input  wire                        merge_claim_pf;    // the demand in Stage 2 claims the matching prefetch entry
+    output wire                        lookup_can_store_merge;  // the matching entry can take a merged store now (store prefetch)
+    input  wire                        store_merge_valid; // the store in Stage 2 merges into the matching entry
 
     // ---- signals from the entries, one slot per entry (e_busy[g] belongs to entry g; wide ones are laid end to end) ----
     //   e_busy entry in use   e_ar wants to send an AXI read address   e_resp has a response   e_tok asks for a refill slot
@@ -195,6 +212,8 @@ module l1d_mshr #(`L1D_PARAMS) (
     //   e_line its line address   e_pkt/e_seat its response packet and seat   e_data its line buffer   e_slot its swap slot
     wire [N-1:0]               e_busy, e_ar, e_resp, e_tok, e_swap, e_uniq, e_hasd;
     wire [N-1:0]               e_pf;                      // cache_v6: per entry: it fetches a prefetch, N = 8 bits
+    wire [N-1:0]               e_can_merge, e_pf_claim;   // cache_v6: per entry: a load may merge; a demand may claim the prefetch, N = 8 bits
+    wire [N-1:0]               e_can_smerge;              // cache_v6: per entry: a store may merge (store prefetch), N = 8 bits
     wire [2*N-1:0]             e_ist;
     wire [N*LINE_ADDR_W-1:0]   e_line;
     wire [N*RESP_W-1:0]        e_pkt;
@@ -442,6 +461,11 @@ module l1d_mshr #(`L1D_PARAMS) (
         end
     end
     assign lookup_entry_has_data = |(lk_first & e_hasd);
+    // cache_v6: the same one-hot picks the merge and prefetch flags of the matching entry; all are read only with lookup_hit = 1
+    assign lookup_can_merge         = |(lk_first & e_can_merge);
+    assign lookup_entry_is_prefetch = |(lk_first & e_pf);
+    assign lookup_pf_claimable      = |(lk_first & e_pf_claim);
+    assign lookup_can_store_merge   = |(lk_first & e_can_smerge);
 
     // install data read by entry number: Stage 1 reads the state / swap flag / slot, Stage 2 reads the line to write
     assign s1_install_state  = e_ist[2*s1_install_entry_id +: 2];
@@ -561,7 +585,13 @@ module l1d_mshr #(`L1D_PARAMS) (
                 .entry_is_swap           (e_swap[g]),
                 .entry_swap_vc_slot      (e_slot[g*VC_ID_W +: VC_ID_W]),
                 .entry_freed_pulse       (entry_freed_pulses[g]),
-                .entry_is_prefetch       (e_pf[g])
+                .entry_is_prefetch       (e_pf[g]),
+                .merge_valid             (merge_valid && lk_first[g]),      // cache_v6: only the matching entry
+                .merge_claim_pf          (merge_claim_pf && lk_first[g]),
+                .entry_can_merge         (e_can_merge[g]),
+                .entry_pf_claimable      (e_pf_claim[g]),
+                .store_merge_valid       (store_merge_valid && lk_first[g]),   // cache_v6: only the matching entry
+                .entry_can_store_merge   (e_can_smerge[g])
             );
             // TIMING OPT (CB-4): the look-ahead match flop of entry g (proof and cycle table at "lookup").
             // The select e_busy[g] is a flop; each compare reads the S1 line (58 bits, 4 levels).
@@ -609,6 +639,14 @@ module l1d_mshr #(`L1D_PARAMS) (
             if (allocate_valid && lookup_hit && !allocate_is_swap)
                 $display("[%0t] L1D MSHR %m ERROR fetch allocated for line %h, which entry %0d already has",
                          $time, {allocate_line_addr, {OFFSET_W{1'b0}}}, lookup_entry_id);
+            if (merge_valid && !lookup_can_merge)
+                $display("[%0t] L1D MSHR %m ERROR merge for line %h, but no matching entry can take it", $time, {lookup_line_addr, {OFFSET_W{1'b0}}});
+            if (merge_valid && allocate_valid)
+                $display("[%0t] L1D MSHR %m ERROR merge and allocation in the same cycle", $time);
+            if (store_merge_valid && !lookup_can_store_merge)
+                $display("[%0t] L1D MSHR %m ERROR store merge for line %h, but no matching entry can take it", $time, {lookup_line_addr, {OFFSET_W{1'b0}}});
+            if (store_merge_valid && (allocate_valid || merge_valid))
+                $display("[%0t] L1D MSHR %m ERROR store merge together with an allocation or a load merge", $time);
             if (axi_read_beat_valid && !e_busy[axi_read_beat_sub_id])
                 $display("[%0t] L1D MSHR %m ERROR R beat for entry %0d, which is free (wrong RID from memory?)",
                          $time, axi_read_beat_sub_id);

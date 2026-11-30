@@ -145,7 +145,7 @@ module l1d_top #(
     // cache_v6: tracker, prefetch and ECC settings (l1d_defines.vh)
     parameter PC_W             = `L1D_PC_W,               // default 64: instruction PC bits (pc_cpu_N pins, tracker entries)
     parameter TRK_ALLOC_MAX    = `L1D_TRK_ALLOC_MAX,      // default 4: arrivals a bank tracker allocates in one cycle
-    parameter PF_MSHR_MAX      = `L1D_PF_MSHR_MAX,        // default 2: MSHR entries per bank a prefetch may hold
+    parameter PF_MSHR_MAX      = `L1D_PF_MSHR_MAX,        // default 3: MSHR entries per bank a prefetch may hold
     parameter HAS_ECC          = `L1D_HAS_ECC,            // default 1: SECDED on the data and tag arrays
     parameter HAS_PF           = `L1D_HAS_PF              // default 1: the prefetch unit is built
 ) (

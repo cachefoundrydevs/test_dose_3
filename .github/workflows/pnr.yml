@@ -1,6 +1,10 @@
 name: pnr
 on:
   workflow_dispatch:
+  push:
+    branches: [pftch-full]
+    paths:
+      - 'request/pnr_request.txt'
 permissions:
   contents: write
 jobs:
@@ -10,14 +14,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        top: [l1d_top, l1d_bank]
         corner: [BC, TC]
-        period: [250, 350]
-    name: l1d_bank ${{ matrix.corner }} ${{ matrix.period }} ps
+        period: [333, 500]
+    name: ${{ matrix.top }} ${{ matrix.corner }} ${{ matrix.period }} ps
     container:
       image: openroad/orfs:latest
       options: --user root
     env:
-      TOP: l1d_bank
+      TOP: ${{ matrix.top }}
       CORNER: ${{ matrix.corner }}
       PERIOD: ${{ matrix.period }}
       OUT: ${{ github.workspace }}/pnr_out
@@ -39,7 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pnr-${{ matrix.corner }}-${{ matrix.period }}
+          name: pnr-${{ matrix.top }}-${{ matrix.corner }}-${{ matrix.period }}
           path: ${{ env.OUT }}/keep
           retention-days: 30
   collect:
@@ -58,5 +63,5 @@ jobs:
           mkdir -p /tmp/res; cp RESULTS.md /tmp/res/; cp -r artifacts /tmp/res/runs
           git rev-parse HEAD > /tmp/res/commit.txt
           git config user.name ci; git config user.email ci@example.invalid
-          git checkout --orphan pnr-results; git rm -rq --cached . ; git clean -fdq
-          cp -r /tmp/res/* .; git add -A; git commit -qm "pnr results"; git push -f origin pnr-results
+          git checkout --orphan pnr-results-pftch-full; git rm -rq --cached . ; git clean -fdq
+          cp -r /tmp/res/* .; git add -A; git commit -qm "pnr results"; git push -f origin pnr-results-pftch-full

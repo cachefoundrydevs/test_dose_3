@@ -81,7 +81,15 @@
 `define L1D_SNP_BUF_DEPTH     2                           // entries of the snoop buffer of each bank (served oldest first PER LINE, see l1d_snoop_buf.v)
 `define L1D_SNP_RESP_DEPTH    2       // snoop response FIFO per bank in l1d_snoop_ctrl
 `define L1D_PF_FIFO_DEPTH     4       // UNUSED since lean S0: one prefetch register per bank
-`define L1D_PF_MSHR_MAX       2       // cache_v6: MSHR entries per bank a prefetch may hold at one time (the rest stay for demand misses)
+`ifndef L1D_PF_MSHR_MAX
+`define L1D_PF_MSHR_MAX       3       // cache_v6: MSHR entries per bank a prefetch may hold at one time (the rest stay for demand misses)
+`endif
+`ifndef L1D_MSHR_MERGE_SLOTS
+`define L1D_MSHR_MERGE_SLOTS  4       // cache_v6: loads per MSHR entry that merge and are answered from its line buffer, beside the primary request (0 = no merging)
+`endif
+`ifndef L1D_MSHR_STORE_MERGE
+`define L1D_MSHR_STORE_MERGE  1       // cache_v6: 1 = ONE plain store may merge into an unclaimed STORE (unique) prefetch MSHR entry and becomes its primary (0 = the store waits for the install)
+`endif
 `define L1D_PF_HOLD_MAX       2       // cache_v6: cycles a prefetcher's request may wait for its bank before it is dropped (SH-1)
 `define L1D_SNP_STARVE        8       // snoop grants a waiting refill token lets pass before it wins
 `define L1D_LOCK_TIMEOUT      1024    // cycles an AMO lock may wait for its AMO write

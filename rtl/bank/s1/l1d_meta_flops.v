@@ -44,6 +44,10 @@
 //                    names the testbenches and the proof look at. 1: the read takes the held flops (one-hot AND-OR) and puts
 //                    the pending write over the result (forwarding after the read); 2: the read takes states / plru / pf_bit.
 //                    The late write enables then load ~50 flops instead of fanning out to 64 sets.
+//   READ_EARLY = 1 (CB-10, needs WRITE_BEHIND = 1): the read of the held flops is done one cycle early, by next_read_set, on the
+//                    effective values (the held flops' D), into flops early_*_q; the three "pending write is for the read
+//                    set" compares are flops too. Parent rule: read_set takes next_read_set at every edge out of reset and
+//                    holds in reset (l1d_bank: s1_line <= r_line). Values equal to READ_EARLY = 0 every cycle.
 //   All modes store and read the same values for the same writes.
 //
 // WHAT KIND OF STATE MACHINE IS IT?
@@ -54,10 +58,12 @@
 //   S1, instance u_meta of l1d_bank_s1.
 //
 // PARAMETERS
-//   SETS 64, WAYS 4, INDEX_W 6, WAY_W 2, NB 3 (PLRU bits), READ_ONEHOT 0, WRITE_ONEHOT 0, PLRU_ONEHOT 0, WRITE_BEHIND 0
+//   SETS 64, WAYS 4, INDEX_W 6, WAY_W 2, NB 3 (PLRU bits), READ_ONEHOT 0, WRITE_ONEHOT 0, PLRU_ONEHOT 0, WRITE_BEHIND 0,
+//   READ_EARLY 0 (CB-10)
 //
 // PORTS
 //   read_set                     in   INDEX_W   set whose state, PLRU and pf bits are read
+//   next_read_set                in   INDEX_W   (CB-10, READ_EARLY = 1) the set read_set holds after the next edge out of reset
 //   read_way_states_flat         out  2*WAYS    state (2 bits) of every way of that set
 //   read_way_valid               out  WAYS      every way of that set holds a line (state != ST_I)
 //   read_plru_bits               out  NB        PLRU bits of that set
@@ -92,12 +98,14 @@ module l1d_meta_flops #(
     parameter READ_ONEHOT  = 0,                           // default 0: read by set number (v6); 1: one-hot set, AND-OR read
     parameter WRITE_ONEHOT = 0,                           // default 0: write by way number (v6); 1: one enable and value per way
     parameter PLRU_ONEHOT  = 0,                           // default 0: one PLRU value (v6); 1: PLRU enable and value per way
-    parameter WRITE_BEHIND = 0                            // default 0: write the storage (v6); 1/2: pending register, see header
+    parameter WRITE_BEHIND = 0,                           // default 0: write the storage (v6); 1/2: pending register, see header
+    parameter READ_EARLY   = 0                            // default 0: read by read_set in this cycle; 1 (needs WRITE_BEHIND = 1): CB-10 early read
 ) (
     input  wire               clk,                        // clock: all registers change on its rising edge
     input  wire               rst,                        // synchronous reset, active high (every line invalid, no pf bit)
     // read (Stage 1)
     input  wire [INDEX_W-1:0] read_set,                   // set whose metadata is read, 6 bits
+    input  wire [INDEX_W-1:0] next_read_set,              // CB-10 (READ_EARLY = 1): the set read_set holds after the next edge out of reset, 6 bits
     output wire [2*WAYS-1:0]  read_way_states_flat,       // state (2 bits) of every way of that set, 8 bits
     output wire [WAYS-1:0]    read_way_valid,             // every way of that set holds a line (state != ST_I), 4 bits
     output wire [NB-1:0]      read_plru_bits,             // PLRU bits of that set, 3 bits
@@ -144,10 +152,10 @@ module l1d_meta_flops #(
     reg [WAYS-1:0]    pend_pf_en;                         // ways of the pending pf write, 4 bits
     reg               pend_pf_val;                        // new pf bit
     reg [NB-1:0]      pend_plru_pick;                     // PLRU bits of the pending PLRU write (last enabled way, as PLRU_ONEHOT = 1)
-    integer           es;                                 // loop variable: set (effective values)
-    integer           ew;                                 // loop variable: way (effective values, PLRU pick)
-    integer s;                                            // loop variable: set (reset, one-hot write)
-    integer ww;                                           // loop variable: way (one-hot write)
+    integer           effective_set_idx;                  // loop variable: set (effective values)
+    integer           effective_way_idx;                  // loop variable: way (effective values, PLRU pick)
+    integer           set_idx;                            // loop variable: set (reset, one-hot write)
+    integer           write_way_idx;                      // loop variable: way (one-hot write)
 
     // ---- the set numbers decoded to one-hot vectors (used by READ_ONEHOT = 1 / WRITE_ONEHOT = 1; removed otherwise) ----
     wire [SETS-1:0] read_hot;                             // 1 at read_set, SETS = 64 bits
@@ -190,26 +198,26 @@ module l1d_meta_flops #(
     // ---- clocked part: reset makes every line invalid (ST_I = 0), clears the PLRU and pf bits; otherwise apply the writes ----
     always @(posedge clk) begin : meta_proc
         if (rst) begin
-            for (s = 0; s < SETS; s = s + 1) begin
-                states[s] <= {2*WAYS{1'b0}};     // all ways invalid (ST_I = 0)
-                plru[s]   <= {NB{1'b0}};
-                pf_bit[s] <= {WAYS{1'b0}};
+            for (set_idx = 0; set_idx < SETS; set_idx = set_idx + 1) begin
+                states[set_idx] <= {2*WAYS{1'b0}};     // all ways invalid (ST_I = 0)
+                plru[set_idx]   <= {NB{1'b0}};
+                pf_bit[set_idx] <= {WAYS{1'b0}};
             end
         end else if (WRITE_ONEHOT != 0) begin
             // every {set, way} has its own write condition: the set's one-hot bit AND the way's own enable
-            for (s = 0; s < SETS; s = s + 1) begin
-                for (ww = 0; ww < WAYS; ww = ww + 1) begin
-                    if (state_write_hot[s] && state_write_way_enable[ww])
-                        states[s][2*ww +: 2] <= state_write_way_value[2*ww +: 2];
-                    if (pf_write_hot[s] && pf_write_way_enable[ww])
-                        pf_bit[s][ww] <= pf_write_value;
+            for (set_idx = 0; set_idx < SETS; set_idx = set_idx + 1) begin
+                for (write_way_idx = 0; write_way_idx < WAYS; write_way_idx = write_way_idx + 1) begin
+                    if (state_write_hot[set_idx] && state_write_way_enable[write_way_idx])
+                        states[set_idx][2*write_way_idx +: 2] <= state_write_way_value[2*write_way_idx +: 2];
+                    if (pf_write_hot[set_idx] && pf_write_way_enable[write_way_idx])
+                        pf_bit[set_idx][write_way_idx] <= pf_write_value;
                 end
                 if (PLRU_ONEHOT != 0) begin
-                    for (ww = 0; ww < WAYS; ww = ww + 1)
-                        if (plru_write_hot[s] && plru_write_way_enable[ww])
-                            plru[s] <= plru_write_way_value[ww*NB +: NB];
-                end else if (plru_write_enable && plru_write_hot[s])
-                    plru[s] <= plru_write_value;
+                    for (write_way_idx = 0; write_way_idx < WAYS; write_way_idx = write_way_idx + 1)
+                        if (plru_write_hot[set_idx] && plru_write_way_enable[write_way_idx])
+                            plru[set_idx] <= plru_write_way_value[write_way_idx*NB +: NB];
+                end else if (plru_write_enable && plru_write_hot[set_idx])
+                    plru[set_idx] <= plru_write_value;
             end
         end else begin
             if (state_write_enable)
@@ -224,42 +232,42 @@ module l1d_meta_flops #(
     // ---- write-behind: the effective values = held flops with the pending write applied (combinational) ----
     always @* begin : pend_plru_proc
         pend_plru_pick = {NB{1'b0}};
-        for (ew = 0; ew < WAYS; ew = ew + 1)
-            if (pend_plru_en[ew])
-                pend_plru_pick = pend_plru_cand[ew*NB +: NB];
+        for (effective_way_idx = 0; effective_way_idx < WAYS; effective_way_idx = effective_way_idx + 1)
+            if (pend_plru_en[effective_way_idx])
+                pend_plru_pick = pend_plru_cand[effective_way_idx*NB +: NB];
     end
     always @* begin : effective_proc
-        for (es = 0; es < SETS; es = es + 1) begin
-            states[es] = states_held[es];
-            plru[es]   = plru_held[es];
-            pf_bit[es] = pf_held[es];
-            for (ew = 0; ew < WAYS; ew = ew + 1) begin
-                if (pend_state_hot[es] && pend_state_en[ew])
-                    states[es][2*ew +: 2] = pend_state_val[2*ew +: 2];
-                if (pend_pf_hot[es] && pend_pf_en[ew])
-                    pf_bit[es][ew] = pend_pf_val;
+        for (effective_set_idx = 0; effective_set_idx < SETS; effective_set_idx = effective_set_idx + 1) begin
+            states[effective_set_idx] = states_held[effective_set_idx];
+            plru[effective_set_idx]   = plru_held[effective_set_idx];
+            pf_bit[effective_set_idx] = pf_held[effective_set_idx];
+            for (effective_way_idx = 0; effective_way_idx < WAYS; effective_way_idx = effective_way_idx + 1) begin
+                if (pend_state_hot[effective_set_idx] && pend_state_en[effective_way_idx])
+                    states[effective_set_idx][2*effective_way_idx +: 2] = pend_state_val[2*effective_way_idx +: 2];
+                if (pend_pf_hot[effective_set_idx] && pend_pf_en[effective_way_idx])
+                    pf_bit[effective_set_idx][effective_way_idx] = pend_pf_val;
             end
-            if (pend_plru_hot[es] && (|pend_plru_en))
-                plru[es] = pend_plru_pick;
+            if (pend_plru_hot[effective_set_idx] && (|pend_plru_en))
+                plru[effective_set_idx] = pend_plru_pick;
         end
     end
     // ---- write-behind, clocked: the held flops take the effective values (the pending write goes in), the pending register
     //      takes this cycle's write; reset clears the held flops and the pending enables ----
     always @(posedge clk) begin : meta_behind_proc
         if (rst) begin
-            for (s = 0; s < SETS; s = s + 1) begin
-                states_held[s] <= {2*WAYS{1'b0}};
-                plru_held[s]   <= {NB{1'b0}};
-                pf_held[s]     <= {WAYS{1'b0}};
+            for (set_idx = 0; set_idx < SETS; set_idx = set_idx + 1) begin
+                states_held[set_idx] <= {2*WAYS{1'b0}};
+                plru_held[set_idx]   <= {NB{1'b0}};
+                pf_held[set_idx]     <= {WAYS{1'b0}};
             end
             pend_state_en <= {WAYS{1'b0}};
             pend_plru_en  <= {WAYS{1'b0}};
             pend_pf_en    <= {WAYS{1'b0}};
         end else begin
-            for (s = 0; s < SETS; s = s + 1) begin
-                states_held[s] <= states[s];
-                plru_held[s]   <= plru[s];
-                pf_held[s]     <= pf_bit[s];
+            for (set_idx = 0; set_idx < SETS; set_idx = set_idx + 1) begin
+                states_held[set_idx] <= states[set_idx];
+                plru_held[set_idx]   <= plru[set_idx];
+                pf_held[set_idx]     <= pf_bit[set_idx];
             end
             pend_state_set <= state_write_set;
             pend_state_en  <= state_write_way_enable;
@@ -275,6 +283,15 @@ module l1d_meta_flops #(
     end
     endgenerate
 
+`ifndef SYNTHESIS
+    // CB-10: READ_EARLY is used only with WRITE_BEHIND = 1 (ignored otherwise); say so in simulation
+    initial begin : read_early_parameter_check_proc
+        if ((READ_EARLY != 0) && (WRITE_BEHIND != 1))
+            $display("L1D META %m ERROR READ_EARLY needs WRITE_BEHIND = 1 (READ_EARLY = %0d, WRITE_BEHIND = %0d)",
+                     READ_EARLY, WRITE_BEHIND);
+    end // initial read_early_parameter_check_proc
+`endif
+
     // ---- asynchronous read of the chosen set ----
     generate
         if (WRITE_BEHIND == 1) begin : g_read_behind
@@ -283,36 +300,122 @@ module l1d_meta_flops #(
             reg [WAYS-1:0]   held_valid_or;               // held valid bits of the read set, 4 bits
             reg [NB-1:0]     held_plru_or;                // held PLRU bits of the read set, 3 bits
             reg [WAYS-1:0]   held_pf_or;                  // held pf bits of the read set, 4 bits
-            integer hr;                                   // loop variable: set
-            integer hv;                                   // loop variable: way
+            integer held_set_idx;                         // loop variable: set
+            integer held_way_idx;                         // loop variable: way
             always @* begin
                 held_states_or = {2*WAYS{1'b0}};
                 held_valid_or  = {WAYS{1'b0}};
                 held_plru_or   = {NB{1'b0}};
                 held_pf_or     = {WAYS{1'b0}};
-                for (hr = 0; hr < SETS; hr = hr + 1) begin
-                    held_states_or = held_states_or | ({2*WAYS{read_hot[hr]}} & states_held[hr]);
-                    held_plru_or   = held_plru_or   | ({NB{read_hot[hr]}}     & plru_held[hr]);
-                    held_pf_or     = held_pf_or     | ({WAYS{read_hot[hr]}}   & pf_held[hr]);
-                    for (hv = 0; hv < WAYS; hv = hv + 1)
-                        held_valid_or[hv] = held_valid_or[hv] | (read_hot[hr] & (|states_held[hr][2*hv +: 2]));   // != ST_I
+                for (held_set_idx = 0; held_set_idx < SETS; held_set_idx = held_set_idx + 1) begin
+                    held_states_or = held_states_or | ({2*WAYS{read_hot[held_set_idx]}} & states_held[held_set_idx]);
+                    held_plru_or   = held_plru_or   | ({NB{read_hot[held_set_idx]}}     & plru_held[held_set_idx]);
+                    held_pf_or     = held_pf_or     | ({WAYS{read_hot[held_set_idx]}}   & pf_held[held_set_idx]);
+                    for (held_way_idx = 0; held_way_idx < WAYS; held_way_idx = held_way_idx + 1)
+                        held_valid_or[held_way_idx] = held_valid_or[held_way_idx] |
+                            (read_hot[held_set_idx] & (|states_held[held_set_idx][2*held_way_idx +: 2]));   // != ST_I
                 end
             end
             wire pend_state_here;                         // the pending state write is for the read set
             wire pend_plru_here;                          // a pending PLRU write is for the read set
             wire pend_pf_here;                            // the pending pf write is for the read set
-            assign pend_state_here = (pend_state_set == read_set);
-            assign pend_plru_here  = (pend_plru_set == read_set) && (|pend_plru_en);
-            assign pend_pf_here    = (pend_pf_set == read_set);
-            genvar fv;                                    // loop variable: way
-            for (fv = 0; fv < WAYS; fv = fv + 1) begin : g_forward
-                assign read_way_states_flat[2*fv +: 2] = (pend_state_here && pend_state_en[fv]) ? pend_state_val[2*fv +: 2] :
-                                                                                                  held_states_or[2*fv +: 2];
-                assign read_way_valid[fv]  = (pend_state_here && pend_state_en[fv]) ? (|pend_state_val[2*fv +: 2]) :
-                                                                                      held_valid_or[fv];
-                assign read_pf_bits[fv]    = (pend_pf_here && pend_pf_en[fv]) ? pend_pf_val : held_pf_or[fv];
+            wire [2*WAYS-1:0] read_states_base;           // CB-10: held states of the read set (late or early read), 8 bits
+            wire [WAYS-1:0]   read_valid_base;            // CB-10: held valid bits of the read set, 4 bits
+            wire [NB-1:0]     read_plru_base;             // CB-10: held PLRU bits of the read set, 3 bits
+            wire [WAYS-1:0]   read_pf_base;               // CB-10: held pf bits of the read set, 4 bits
+            if (READ_EARLY != 0) begin : g_read_early
+                // CB-10: states_held takes the effective values (states) at every edge out of reset and 0 at a reset edge, and
+                // read_set takes next_read_set at every edge out of reset (parent rule). So the AND-OR of the held flops by
+                // read_set in this cycle equals the AND-OR of the effective values by next_read_set one cycle earlier.
+                wire [SETS-1:0]  next_read_hot;               // 1 at next_read_set, SETS = 64 bits
+                reg [2*WAYS-1:0] early_states_or;             // effective states of next_read_set, 8 bits
+                reg [WAYS-1:0]   early_valid_or;              // ... valid bits, 4 bits
+                reg [NB-1:0]     early_plru_or;               // ... PLRU bits, 3 bits
+                reg [WAYS-1:0]   early_pf_or;                 // ... pf bits, 4 bits
+                reg [2*WAYS-1:0] early_states_q;              // = held_states_or of this cycle, 8 bits
+                reg [WAYS-1:0]   early_valid_q;               // = held_valid_or, 4 bits
+                reg [NB-1:0]     early_plru_q;                // = held_plru_or, 3 bits
+                reg [WAYS-1:0]   early_pf_q;                  // = held_pf_or, 4 bits
+                reg              pend_state_here_q;           // = (pend_state_set == read_set)
+                reg              pend_plru_set_here_q;        // = (pend_plru_set == read_set)
+                reg              pend_pf_here_q;              // = (pend_pf_set == read_set)
+                integer early_set_idx;                        // loop variable: set
+                integer early_way_idx;                        // loop variable: way
+                genvar next_set_idx;                          // loop variable: set
+                for (next_set_idx = 0; next_set_idx < SETS; next_set_idx = next_set_idx + 1) begin : g_next_hot
+                    assign next_read_hot[next_set_idx] = (next_read_set == next_set_idx);
+                end
+                always @* begin : early_read_proc
+                    early_states_or = {2*WAYS{1'b0}};
+                    early_valid_or  = {WAYS{1'b0}};
+                    early_plru_or   = {NB{1'b0}};
+                    early_pf_or     = {WAYS{1'b0}};
+                    for (early_set_idx = 0; early_set_idx < SETS; early_set_idx = early_set_idx + 1) begin
+                        early_states_or = early_states_or | ({2*WAYS{next_read_hot[early_set_idx]}} & states[early_set_idx]);
+                        early_plru_or   = early_plru_or   | ({NB{next_read_hot[early_set_idx]}}     & plru[early_set_idx]);
+                        early_pf_or     = early_pf_or     | ({WAYS{next_read_hot[early_set_idx]}}   & pf_bit[early_set_idx]);
+                        for (early_way_idx = 0; early_way_idx < WAYS; early_way_idx = early_way_idx + 1)
+                            early_valid_or[early_way_idx] = early_valid_or[early_way_idx] |
+                                (next_read_hot[early_set_idx] &
+                                 (|states[early_set_idx][2*early_way_idx +: 2]));   // != ST_I
+                    end
+                end // always early_read_proc
+                always @(posedge clk) begin : early_read_flop_proc
+                    if (rst) begin
+                        early_states_q <= {2*WAYS{1'b0}};     // the held flops reset to 0
+                        early_valid_q  <= {WAYS{1'b0}};
+                        early_plru_q   <= {NB{1'b0}};
+                        early_pf_q     <= {WAYS{1'b0}};
+                        // pend_*_set and read_set hold in reset: the compare flags hold too
+                    end else begin
+                        early_states_q <= early_states_or;
+                        early_valid_q  <= early_valid_or;
+                        early_plru_q   <= early_plru_or;
+                        early_pf_q     <= early_pf_or;
+                        pend_state_here_q    <= (state_write_set == next_read_set);   // pend_state_set <= state_write_set
+                        pend_plru_set_here_q <= (plru_write_set  == next_read_set);   // pend_plru_set  <= plru_write_set
+                        pend_pf_here_q       <= (pf_write_set    == next_read_set);   // pend_pf_set    <= pf_write_set
+                    end
+                end // always early_read_flop_proc
+                assign read_states_base = early_states_q;
+                assign read_valid_base  = early_valid_q;
+                assign read_plru_base   = early_plru_q;
+                assign read_pf_base     = early_pf_q;
+                assign pend_state_here  = pend_state_here_q;
+                assign pend_plru_here   = pend_plru_set_here_q && (|pend_plru_en);
+                assign pend_pf_here     = pend_pf_here_q;
+`ifndef SYNTHESIS
+                // CB-10 always-on check: the early read equals the late read of the held flops
+                always @(posedge clk) begin : cb10_early_read_check_proc
+                    if (!rst && ((early_states_q !== held_states_or) || (early_valid_q !== held_valid_or) ||
+                                 (early_plru_q !== held_plru_or) || (early_pf_q !== held_pf_or) ||
+                                 (pend_state_here_q !== (pend_state_set == read_set)) ||
+                                 (pend_plru_set_here_q !== (pend_plru_set == read_set)) ||
+                                 (pend_pf_here_q !== (pend_pf_set == read_set))))
+                        $display("[%0t] L1D META ERROR CB-10 early read differs (set %0d)", $time, read_set);
+                end // always cb10_early_read_check_proc
+`endif
+            end else begin : g_read_late
+                assign read_states_base = held_states_or;
+                assign read_valid_base  = held_valid_or;
+                assign read_plru_base   = held_plru_or;
+                assign read_pf_base     = held_pf_or;
+                assign pend_state_here  = (pend_state_set == read_set);
+                assign pend_plru_here   = (pend_plru_set == read_set) && (|pend_plru_en);
+                assign pend_pf_here     = (pend_pf_set == read_set);
             end
-            assign read_plru_bits   = pend_plru_here ? pend_plru_pick : held_plru_or;
+            genvar forward_way_idx;                       // loop variable: way
+            for (forward_way_idx = 0; forward_way_idx < WAYS; forward_way_idx = forward_way_idx + 1) begin : g_forward
+                assign read_way_states_flat[2*forward_way_idx +: 2] =
+                    (pend_state_here && pend_state_en[forward_way_idx]) ? pend_state_val[2*forward_way_idx +: 2] :
+                                                                          read_states_base[2*forward_way_idx +: 2];
+                assign read_way_valid[forward_way_idx] =
+                    (pend_state_here && pend_state_en[forward_way_idx]) ? (|pend_state_val[2*forward_way_idx +: 2]) :
+                                                                          read_valid_base[forward_way_idx];
+                assign read_pf_bits[forward_way_idx] =
+                    (pend_pf_here && pend_pf_en[forward_way_idx]) ? pend_pf_val : read_pf_base[forward_way_idx];
+            end
+            assign read_plru_bits   = pend_plru_here ? pend_plru_pick : read_plru_base;
             assign read_inv_first   = inv_first_of(read_way_valid);
             assign read_any_invalid = !(&read_way_valid);
         end else if (READ_ONEHOT != 0) begin : g_read_onehot

@@ -23,6 +23,7 @@
 //   same cycle by the MSHR (r_held) and the reservation unit (rsv_clear_valid / rsv_clear_line).
 //   Estimated depth (not measured): tag compare 50 bits + hit + MESI next + state write about 12 levels (unchanged from the
 //   lean S0, plus 1 level for the tag-error gate); a 72-input syndrome XOR tree about 10 gate equivalents into flops (PLAN_v6 O-6).
+//   CB-10: the line states / PLRU / pf bits come from flops of u_meta (read in R, one 2:1 forward); the byte enables are an R flop.
 //
 // INSTANTIATED BY
 //   l1d_bank, instance u_s1 (one per bank).
@@ -35,6 +36,8 @@
 // PORTS (name, direction, width at the defaults, meaning)
 //   clk, rst                     in   1      clock; synchronous reset, active high
 //   s1_valid ... s1_sid, s1_kill in   regs   the S1 registers (from l1d_bank_r)
+//   s1_st_be                     in   64     (CB-10) registered store byte enables of the op (from l1d_bank_r)
+//   next_read_set                in   6      (CB-10) the set of the op in R (= s1_set after the next edge; u_meta early read)
 //   tag_words_q, s1_words        in   228/2304  registered coded tags and lines of all ways
 //   lock_valid, lock_line        in   1/58   the AMO-locked line (never chosen as a victim)
 //   q1_state, q1_swap, q1_slot   in   2/1/3  the MSHR entry being installed: its state, swap or not, its reserved VC slot
@@ -53,10 +56,12 @@
 //   vec_read_line_data           in   512    (C-20) its line: the store data of a vector store (all 64 byte enables on)
 //   s2_valid ... s2_slot         out  regs   the S2 registers (see their comments)
 //   s2_raw_hit, s2_pf_hit        out  regs   the tags hit (any CPU op, prefetch too); a demand hit used a prefetched line
-//   s2_data_synd/_fix/_ce/_ue    out  regs   ECC: per way and granule the syndrome (7 bits) and "correctable"; per way any CE / UE
+//   s2_raw_hit_shared            out  reg    the tags hit a line in state S (counter of the store prefetches dropped on it)
+//   s2_data_synd/_fix/_ce/_ue   out  regs   ECC: per way and granule the syndrome (7 bits) and "correctable"; per way any CE / UE
 //   s2_tag_synd/_fix/_ce/_ue, s2_tag_blocked  out regs  ECC of the tags: per way; the CPU request was blocked by a tag error
 //   s2_tags                      out  200    the raw tags of all ways (S2 corrects the erroneous one and writes it back)
 //   s2_stored_check              out  256    (CB-6) registered stored check bits of all ways (to l1d_bank_s2: scrub check bits)
+//   s2_tag_stored_check          out  28     (CB-6t) registered stored check bits of the tags of all ways (tag scrub check bits)
 //
 // WORKED EXAMPLE (load hit in way 2, line in state E)
 //   tag way 2 = the load's tag -> hit = 1, hit_way = 2, hit_st = E; m_ev = EV_LOAD_HIT -> state stays E, PLRU points
@@ -73,7 +78,8 @@ module l1d_bank_s1 #(
     parameter BANK_ID = 0                              // default 0: number of this bank (its bank bits in a line address)
 ) (
     clk, rst,
-    s1_valid, s1_kind, s1_seat, s1_req, s1_mid, s1_line, s1_mway, s1_mop, s1_sinv, s1_sid, s1_kill,
+    s1_valid, s1_kind, s1_seat, s1_req, s1_mid, s1_line, s1_mway, s1_mop, s1_sinv, s1_sid, s1_kill, s1_st_be,
+    next_read_set,
     tag_words_q, s1_words,
     lock_valid, lock_line,
     q1_state, q1_swap, q1_slot, q1_is_prefetch, vc_al_ok, vc_al_slot,
@@ -84,10 +90,10 @@ module l1d_bank_s1 #(
     s2_hit, s2_scfail, s2_snp_hit, s2_hand, s2_way, s2_held, s2_swap, s2_kill,
     s2_words, s2_lines, s2_st_be, s2_st_din,
     s2_wbpend, s2_vvalid, s2_vdirty, s2_vshared, s2_vline, s2_slot,
-    s2_raw_hit, s2_pf_hit,
+    s2_raw_hit, s2_pf_hit, s2_raw_hit_shared,
     s2_data_synd, s2_data_fix, s2_data_ce, s2_data_ue, s2_stored_check,
     s2_tag_synd, s2_tag_fix, s2_tag_ce, s2_tag_ue, s2_tag_blocked,
-    s2_tags, s2_way_onehot_copy, s2_mid_onehot_copy,
+    s2_tags, s2_tag_stored_check, s2_way_onehot_copy, s2_mid_onehot_copy,
     s2_kind_onehot_copy, s2_live_copy
 );
     `include "l1d_encodings.vh"
@@ -121,6 +127,8 @@ module l1d_bank_s1 #(
     input  wire                        s1_sinv;                  // snoop: 1 = invalidate
     input  wire [SNP_ID_W-1:0]         s1_sid;                   // snoop buffer entry, 1 bit
     input  wire                        s1_kill;                  // a fresh request cancelled in R
+    input  wire [LINE_BYTES-1:0]       s1_st_be;                 // CB-10: store byte enables of the op (R flop), LINE_BYTES = 64 bits
+    input  wire [INDEX_W-1:0]          next_read_set;            // CB-10: set of the op in R (r_line), INDEX_W = 6 bits
     input  wire [WAYS*TWORD_W-1:0]     tag_words_q;              // the coded tags of all ways, WAYS*TWORD_W = 228 bits
     input  wire [WAYS*DWORD_W-1:0]     s1_words;                 // the coded lines of all ways, WAYS*DWORD_W = 2304 bits
     // ---- side inputs ----
@@ -172,6 +180,7 @@ module l1d_bank_s1 #(
     output reg  [VC_ID_W-1:0]          s2_slot;                  // victim-cache slot that takes it, 3 bits
     output reg                         s2_raw_hit;               // the tags hit for a cacheable CPU op or prefetch (no state check)
     output reg                         s2_pf_hit;                // a demand hit on a line that a prefetch brought in (first use)
+    output reg                         s2_raw_hit_shared;        // the tags hit a line in state S
     output reg  [SYND_W-1:0]           s2_data_synd;             // ECC: syndromes, way w granule g at [(w*GRANULES+g)*7 +: 7], 224 bits
     output reg  [FIX_W-1:0]            s2_data_fix;              // ECC: correctable per way and granule, 32 bits
     output reg  [WAYS-1:0]             s2_data_ce;               // ECC: some granule of the way is correctable, 4 bits
@@ -185,6 +194,9 @@ module l1d_bank_s1 #(
     output reg  [WAYS-1:0]             s2_tag_ue;                // ECC: tag uncorrectable AND the way is valid, 4 bits
     output reg                         s2_tag_blocked;           // the CPU request in S2 was blocked by a tag error (scrub, re-issue)
     output reg  [WAYS*TAG_W-1:0]       s2_tags;                  // the raw tags of all ways (the tag scrub of S2 corrects one), 200 bits
+    // TIMING OPT (CB-6t, 2026-11-29): the stored check bits of every way's coded tag, registered like s2_tags; l1d_bank_s2 builds
+    // the check bits of a scrubbed tag from them (no encoder on the tag scrub write path). Width WAYS*(TAG_HAM_W+1), also without ECC
+    output reg  [WAYS*(TAG_HAM_W+1)-1:0] s2_tag_stored_check;    // CB-6t: way w at [w*7 +: 7], WAYS*(TAG_HAM_W+1) = 28 bits, registered
     output reg  [S2_WAY_COPIES*WAYS-1:0] s2_way_onehot_copy;     // CB-3: 12 one-hot copies of s2_way, copy c at [c*4 +: 4], 48 bits, registered
     output reg  [GRANULES*MSHR_ENTRIES-1:0] s2_mid_onehot_copy;  // CB-3: 8 one-hot copies of s2_mid, copy g at [g*8 +: 8], 64 bits, registered
     // CB-4c: (* keep = "true" *) on the declarations too (CB-3 review: keep on the always block alone may not stop a
@@ -266,11 +278,17 @@ module l1d_bank_s1 #(
     // tm_opt s1 iter 23: u_meta WRITE_BEHIND = 1: the per-way writes of this cycle go into u_meta's pending register (~50
     // flops) instead of the 64-set storage; the storage takes them one cycle later from flops, and every read sees them
     // (forwarding after the read). Same values on every read and in u_meta.states / plru / pf_bit, cycle by cycle.
+    // TIMING OPT (CB-10 R2, 2026-11-29): READ_EARLY = 1: u_meta reads the set of the op in R (next_read_set) one cycle
+    // early into flops; this cycle's read is those flops with the pending write forwarded (one 2:1). Exact because
+    // s1_set takes next_read_set at every edge out of reset (l1d_bank_r r_to_s1_proc) and the held storage takes
+    // the effective values at the same edge (docs/CB10_DESIGN.md 7.2; always-on check "ERROR CB-10 early read").
     l1d_meta_flops #(.SETS(SETS), .WAYS(WAYS), .INDEX_W(INDEX_W), .WAY_W(WAY_W),
-                     .READ_ONEHOT(1), .WRITE_ONEHOT(1), .PLRU_ONEHOT(1), .WRITE_BEHIND(1)) u_meta (
+                     .READ_ONEHOT(1), .WRITE_ONEHOT(1), .PLRU_ONEHOT(1), .WRITE_BEHIND(1),
+                     .READ_EARLY(1)) u_meta (                    // CB-10 R2: the read is made one cycle early
         .clk                    (clk),
         .rst                    (rst),
         .read_set               (s1_set),
+        .next_read_set          (next_read_set),                 // CB-10 R2: s1_set after the next edge
         .read_way_states_flat   (m_states),
         .read_way_valid         (m_valid),
         .read_plru_bits         (m_plru),
@@ -309,6 +327,7 @@ module l1d_bank_s1 #(
     wire [WAYS-1:0]    tag_ue;                                   // uncorrectable tag error of a valid way, 4 bits
     wire               tag_err_any;                              // some valid way of the set has a tag error
     wire [STORED_CHECK_W-1:0] s1_stored_check;                   // CB-6: the check bits of s1_words, all ways, 256 bits
+    wire [WAYS*(TAG_HAM_W+1)-1:0] s1_tag_stored_check;           // CB-6t: the check bits of tag_words_q, all ways, 28 bits
     generate
         if (HAS_ECC != 0) begin : g_ecc
             genvar ew, eg;                                       // loop variables: way, granule
@@ -337,6 +356,8 @@ module l1d_bank_s1 #(
                     .correctable   (tag_fix[ew]),
                     .uncorrectable (tag_ue_raw[ew])
                 );
+                // CB-6t: the stored check bits of way ew's tag (the same bits u_tag_syn reads), TAG_ECC_W = 7 bits
+                assign s1_tag_stored_check[ew*TAG_ECC_W +: TAG_ECC_W] = tag_words_q[ew*TWORD_W + TAG_W +: TAG_ECC_W];
             end
         end else begin : g_no_ecc
             assign data_synd  = {SYND_W{1'b0}};
@@ -348,6 +369,7 @@ module l1d_bank_s1 #(
             assign tag_fix    = {WAYS{1'b0}};
             assign tag_ue_raw = {WAYS{1'b0}};
             assign s1_stored_check = {STORED_CHECK_W{1'b0}};     // CB-6: no check bits without ECC, 256 bits
+            assign s1_tag_stored_check = {(WAYS*(TAG_HAM_W+1)){1'b0}};   // CB-6t: no tag check bits without ECC, 28 bits
         end
     endgenerate
     genvar vw;                                                   // loop variable: way
@@ -429,6 +451,21 @@ module l1d_bank_s1 #(
                 .victim_way     (plru_vict_way[hw*WAY_W +: WAY_W]),
                 .plru_bits_next (plru_cand[hw*(WAYS-1) +: WAYS-1])
             );
+        end
+    endgenerate
+    // TIMING OPT (CB-10 R2b, 2026-11-29): a kept copy of hit_onehot read only by the s2_way copies (rule T-6): the
+    // copies no longer wait for the buffer tree of hit_onehot (states, PLRU, MESI, pf picks). Same expression, so
+    // the same value for every input.
+    (* keep = "true" *) wire [WAYS-1:0] hit_onehot_copy;         // CB-10: = hit_onehot, WAYS = 4 bits
+    genvar hit_copy_way_idx;                                     // loop variable: way
+    generate
+        for (hit_copy_way_idx = 0; hit_copy_way_idx < WAYS; hit_copy_way_idx = hit_copy_way_idx + 1) begin : g_hit_onehot_copy
+            if (hit_copy_way_idx == 0) begin : g_first
+                assign hit_onehot_copy[hit_copy_way_idx] = way_tag_match[0] || !(|way_tag_match);
+            end else begin : g_rest
+                assign hit_onehot_copy[hit_copy_way_idx] = way_tag_match[hit_copy_way_idx] &&
+                                                           !(|way_tag_match[hit_copy_way_idx-1:0]);
+            end
         end
     endgenerate
     // one AND-OR per bit by a one-hot select (exactly one bit of the select is 1)
@@ -696,6 +733,7 @@ module l1d_bank_s1 #(
     // ======================================================================
     // Store bytes and per-way load words
     // ======================================================================
+    // CB-10 R1: st_be below is the reference for the always-on check only; s2_st_be loads s1_st_be (l1d_bank_r)
     reg  [LINE_BYTES-1:0] st_be;                                 // byte enables of the store, 64 bits
     wire [LINE_W-1:0]     st_wext;                               // store data zero-extended to a line, 512 bits
     wire [LINE_W-1:0]     st_din;                                // store data at its byte position, 512 bits
@@ -782,7 +820,7 @@ module l1d_bank_s1 #(
     wire [MSHR_ENTRIES-1:0] s1_mid_onehot;                       // decode of s1_mid, MSHR_ENTRIES = 8 bits
     wire [MSHR_ENTRIES-1:0] s2_mid_decoded;                      // decode of the s2_mid flop (reset leg, check), 8 bits
     assign s1_way_onehot = (s1_kind == K_REFILL) ? vict_onehot :
-                           (s1_kind == K_MAINT)  ? mway_hot : hit_onehot;   // the kind select of s1_way
+                           (s1_kind == K_MAINT)  ? mway_hot : hit_onehot_copy;   // the kind select of s1_way (CB-10 R2b)
     genvar decode_way_idx;                                       // loop variable: way
     generate
         for (decode_way_idx = 0; decode_way_idx < WAYS; decode_way_idx = decode_way_idx + 1) begin : g_way_decode
@@ -875,11 +913,12 @@ module l1d_bank_s1 #(
             s2_kill        <= s1_kill;
             s2_words       <= s1_words_ld;
             s2_lines       <= s1_lines;
-            s2_st_be       <= st_be;
+            s2_st_be       <= s1_st_be;                          // CB-10 R1: made in R (= st_be of s1_req)
             s2_st_din      <= st_din;
             s2_wbpend      <= s1_maint;
             s2_raw_hit     <= s1_lsu && s1_cache && hit;
             s2_pf_hit      <= pf_demand_hit;
+            s2_raw_hit_shared <= s1_lsu && s1_cache && hit && (hit_st == ST_S);
             s2_data_synd   <= data_synd;
             s2_data_fix    <= data_fix;
             s2_data_ce     <= data_ce;
@@ -891,6 +930,7 @@ module l1d_bank_s1 #(
             s2_tag_ue      <= tag_ue;
             s2_tag_blocked <= s1_lsu && !s1_kill && !s1_pf && tag_err_any;
             s2_tags        <= tag_q;
+            s2_tag_stored_check <= s1_tag_stored_check;          // CB-6t: same edge and same hold in reset as s2_tag_synd / s2_tags
             if (s1_maint) begin
                 s2_vvalid  <= mt_dirty;
                 s2_vdirty  <= 1'b1;
@@ -915,6 +955,12 @@ module l1d_bank_s1 #(
             $display("[%0t] L1D B%0d S1 ERROR CB-3 one-hot copy differs (way %0d: %h, entry %0d: %h)",
                      $time, BANK_ID, s2_way, s2_way_onehot_copy, s2_mid, s2_mid_onehot_copy);
     end
+    // CB-10 always-on check: the byte enables made in R equal the old S1 build of the same request
+    always @(posedge clk) begin : cb10_store_byte_enable_check_proc
+        if (!rst && s1_valid && (s1_st_be !== st_be))
+            $display("[%0t] L1D B%0d S1 ERROR CB-10 store byte enables: R %h, S1 %h (off %0d size %0d)",
+                     $time, BANK_ID, s1_st_be, st_be, s1_off, s1_size);
+    end // always cb10_store_byte_enable_check_proc
 `endif
 // ---- simulation-only trace (compiled only when L1D_DEBUG is defined): the S1 lookup of each operation ----
 `ifdef L1D_DEBUG

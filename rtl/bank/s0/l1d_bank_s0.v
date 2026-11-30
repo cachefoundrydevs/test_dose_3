@@ -617,6 +617,8 @@ module l1d_bank_s0 #(
     wire                   pf_take_new;                          // a new hint replaces the waiting one
     assign pf_take_new            = prefetch_request_valid && !pf_booked_q && (HAS_PF != 0);
     assign prefetch_request_ready = !pf_booked_q;
+    wire                   pf_overwrite_ev;                      // a waiting hint is lost: a new hint replaces it (read by the performance counters)
+    assign pf_overwrite_ev        = pf_take_new && pf_valid_q;
     wire [REQ_W-1:0]       pf_packet;                            // the hint as a request packet (a tagged load of line pf_line_q), 148 bits
     assign pf_packet = {pf_unique_q, 1'b1, 1'b0, {PORT_W{1'b0}}, {AMOOP_W{1'b0}}, 1'b0, 1'b0, 1'b0, 1'b1,
                         {MEM_SIZE_BITS{1'b0}}, {MASTER_ID_BITS{1'b0}}, {IDX_BITS{1'b0}}, {pf_line_q, OFF0}, {WRITE_DATA_WIDTH{1'b0}}};

@@ -24,11 +24,13 @@
 //                      AMO line (S3)            --> 8 encoders --+--> AND-OR per pin --> data SRAM
 //                      ECC fix line + its check bits (S2) -------+
 //                      refill / ECC fix tag (S2) --> encoder --> tag SRAM
+//                      CB-6t: the encoder takes the S2 line tag (a flop); an ECC fix tag takes s2_fixed_tag_check (u_s2)
 //
 // STAGE / CYCLE
 //   Cycle c0+1 of a hit. Inputs: the grant and set (combinational from stage G), the r_* registers, the dependency bits of the
 //   entry in R (flops of the tracker), the write data of S2 / S3 (combinational in their cycle). Outputs: only registers.
 //   Estimated depth of the R check: deps OR (2) + 6-bit set compares (3) + OR (1) + AND (1) = 7 levels into s1_kill.
+//   CB-10: + r_req -> store byte enables (about 5 levels) -> s1_st_be, beside the SRAM read.
 //
 // INSTANTIATED BY
 //   l1d_bank, instance u_r (one per bank).
@@ -53,9 +55,11 @@
 //   s2_fixed_check               in   64     (CB-6) its check bits, from the stored ones (u_s2)
 //   write_fix_by_granule         in   8      (CB-6) 1 = the S2 write is a scrub (= ecc_data_fix), per granule
 //   s2_write_tag                 in   50     the tag S2 writes (the refill's tag, or the corrected tag)
+//   s2_fixed_tag_check           in   7      (CB-6t) the check bits of the corrected tag, from the stored ones (u_s2)
 //   s3_amo_v, s3_way, s3_line    in   1/2/58 S3 AMO write: way and line
 //   s3_merged                    in   512    the AMO's merged line
 //   s1_valid ... s1_sid, s1_kill out  regs   the S1 registers (fields of the operation now in S1); s1_kill = cancelled
+//   s1_st_be                     out  64     (CB-10) registered byte enables of the op's store (from r_req; to u_s1)
 //   tag_words_q                  out  228    the coded tags of all ways (registered SRAM output), WAYS*TWORD_W = 4*57 bits
 //   s1_words                     out  2304   the coded lines of all ways (registered SRAM output), WAYS*DWORD_W = 4*576 bits
 //
@@ -79,9 +83,9 @@ module l1d_bank_r #(
     r_valid, r_kind, r_seat, r_req, r_fast, r_mid, r_line, r_mway, r_mop, r_sinv, r_sid,
     r_deps,
     s2_refill, s2_st_wr, s2_tag_fix_wr, s2_way, s2_way_onehot, s2_line,
-    s2_store_or_refill_line, fixed_line, s2_fixed_check, write_fix_by_granule, s2_write_tag,
+    s2_store_or_refill_line, fixed_line, s2_fixed_check, write_fix_by_granule, s2_write_tag, s2_fixed_tag_check,
     s3_amo_v, s3_way, s3_line, s3_merged,
-    s1_valid, s1_kind, s1_seat, s1_req, s1_mid, s1_line, s1_mway, s1_mop, s1_sinv, s1_sid, s1_kill,
+    s1_valid, s1_kind, s1_seat, s1_req, s1_mid, s1_line, s1_mway, s1_mop, s1_sinv, s1_sid, s1_kill, s1_st_be,
     tag_words_q, s1_words
 );
     `include "l1d_encodings.vh"
@@ -122,6 +126,7 @@ module l1d_bank_r #(
     input  wire [FIXED_CHECK_W-1:0]    s2_fixed_check;           // CB-6: its check bits, from the stored ones (u_s2), 64 bits
     input  wire [GRANULES-1:0]         write_fix_by_granule;     // CB-6: 1 = the S2 write is a scrub (= ecc_data_fix), per granule, 8 bits
     input  wire [TAG_W-1:0]            s2_write_tag;             // the tag S2 writes, TAG_W = 50 bits
+    input  wire [TAG_HAM_W:0]          s2_fixed_tag_check;       // CB-6t: check bits of the corrected tag (u_s2, no encoder), TAG_HAM_W + 1 = 7 bits
     input  wire                        s3_amo_v;                 // S3 holds an AMO hit: it writes its line
     input  wire [WAY_W-1:0]            s3_way;                   // its way, 2 bits
     input  wire [LINE_ADDR_W-1:0]      s3_line;                  // its line address, 58 bits
@@ -138,6 +143,8 @@ module l1d_bank_r #(
     output reg                         s1_sinv;                  // snoop: 1 = invalidate
     output reg  [SNP_ID_W-1:0]         s1_sid;                   // snoop buffer entry, 1 bit
     output reg                         s1_kill;                  // a fresh request that was cancelled in R (ghost)
+    // TIMING OPT (CB-10 R1, 2026-11-29): the store byte enables of the op, made here from r_req one cycle before S1
+    output reg  [LINE_BYTES-1:0]       s1_st_be;                 // CB-10: = old S1 st_be of s1_req, LINE_BYTES = 64 bits, registered
     output reg  [WAYS*TWORD_W-1:0]     tag_words_q;              // the coded tags of all ways, WAYS*TWORD_W = 228 bits
     output reg  [WAYS*DWORD_W-1:0]     s1_words;                 // the coded lines of all ways, WAYS*DWORD_W = 2304 bits
 
@@ -220,10 +227,17 @@ module l1d_bank_r #(
                        ({DATA_ECC_W{fix_granule_sel[encode_granule_idx]}}             & s2_fixed_check[encode_granule_idx*DATA_ECC_W +: DATA_ECC_W]) |
                        ({DATA_ECC_W{store_or_refill_granule_sel[encode_granule_idx]}} & store_or_refill_granule_check);
             end
-            l1d_ecc_enc #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_tag_enc (      // unchanged
-                .data  (s2_write_tag),
-                .check (tag_wr_check)
+            // TIMING OPT (CB-6t, 2026-11-29): the tag encoder takes the S2 line tag (flops), not s2_write_tag (after the S2 tag fix
+            // decision and the l1d_ecc_fix flip); an ECC fix tag takes the check bits u_s2 builds from the stored ones.
+            // Exact on every tag write: s2_write_tag = s2_tag_fix_wr ? fixed_tag : s2_line tag (l1d_bank_s2), and
+            // s2_fixed_tag_check = enc(fixed_tag) by the identity (docs/CB6_DESIGN.md 6.4 / 10.1; checked by "ERROR CB-6t" below).
+            // Example: a refill writes tag T of s2_line: s2_tag_fix_wr = 0 -> tag_wr_check = enc(T), as before.
+            wire [TAG_ECC_W-1:0] line_tag_check;                 // CB-6t: enc(s2_line tag), TAG_ECC_W = 7 bits
+            l1d_ecc_enc #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_tag_enc (      // CB-6t: input is the S2 line tag
+                .data  (s2_line[LA_TAG_LSB +: TAG_W]),
+                .check (line_tag_check)
             );
+            assign tag_wr_check = s2_tag_fix_wr ? s2_fixed_tag_check : line_tag_check;
             assign data_wr_word = {data_wr_check, data_wr_line};
             assign tag_wr_word  = {tag_wr_check, s2_write_tag};
         end else begin : g_no_ecc_enc
@@ -288,6 +302,44 @@ module l1d_bank_r #(
     assign r_kill   = r_fresh_cpu && (deps_hit || wl_hit || amo_hit);
 
     // ======================================================================
+    // TIMING OPT (CB-10 R1, 2026-11-29): store byte enables of the op in R
+    // ======================================================================
+    // Old (l1d_bank_s1, S1): st_be[bi] = line_op || (off <= bi < off + 2^size), an adder and a compare per byte
+    // behind the 170-200 ps fan-out chain of s1_off. Here the same value from r_req (flops of u_s0) in one-hot
+    // form: byte bi is on when the access starts k bytes below it (k = 0..7) and k < 2^size. Same value for every
+    // offset, size and line bit (all 512 patterns checked, docs/CB10_DESIGN.md 8.1); no truncation case: a byte
+    // past the line end (off + k > 63) has no bit, as before.
+    // Worked example: off = 5, size = 2 (4 bytes): onehot = bit 5, reach = 0000_1111 -> bytes 5, 6, 7, 8 on.
+    localparam MAX_ACCESS_BYTES = 1 << ((1 << MEM_SIZE_BITS) - 1);   // default 8: bytes of the widest access (size 3)
+    wire [OFFSET_W-1:0]         r_byte_offset;                   // byte offset of the op in R, OFFSET_W = 6 bits
+    wire [MEM_SIZE_BITS-1:0]    r_access_size;                   // its access size (0 = 1 byte .. 3 = 8), 2 bits
+    wire                        r_line_op;                       // a whole-line VPU access (all bytes on)
+    reg  [LINE_BYTES-1:0]       r_offset_onehot;                 // 1 at r_byte_offset, LINE_BYTES = 64 bits
+    reg  [MAX_ACCESS_BYTES-1:0] r_size_reach;                    // bit k: k < 2^size, MAX_ACCESS_BYTES = 8 bits
+    reg  [LINE_BYTES-1:0]       r_st_be;                         // the byte enables, LINE_BYTES = 64 bits
+    integer                     be_byte_idx;                     // loop variable: byte of the line
+    integer                     be_reach_idx;                    // loop variable: byte distance from the start
+    assign r_byte_offset = r_req[REQ_ADDR_LSB +: OFFSET_W];       // OFFSET_W = 6 bits from REQ_ADDR_LSB = 64
+    assign r_access_size = r_req[REQ_SIZE_LSB +: MEM_SIZE_BITS];  // MEM_SIZE_BITS = 2 bits
+    assign r_line_op     = r_req[REQ_LINE_BIT];                   // 1 bit
+    always @* begin : store_byte_enable_proc
+        // the offset as a one-hot vector (two 3-to-8 predecodes and an AND per byte)
+        for (be_byte_idx = 0; be_byte_idx < LINE_BYTES; be_byte_idx = be_byte_idx + 1)
+            r_offset_onehot[be_byte_idx] = (r_byte_offset == be_byte_idx);
+        // the size as a reach mask: 1 byte -> 0000_0001, 2 -> 0000_0011, 4 -> 0000_1111, 8 -> 1111_1111
+        for (be_reach_idx = 0; be_reach_idx < MAX_ACCESS_BYTES; be_reach_idx = be_reach_idx + 1)
+            r_size_reach[be_reach_idx] = (be_reach_idx < (1 << r_access_size));
+        // byte bi: a line op, or the access starts be_reach_idx bytes below it and reaches it
+        for (be_byte_idx = 0; be_byte_idx < LINE_BYTES; be_byte_idx = be_byte_idx + 1) begin
+            r_st_be[be_byte_idx] = r_line_op;
+            for (be_reach_idx = 0; be_reach_idx < MAX_ACCESS_BYTES; be_reach_idx = be_reach_idx + 1)
+                if (be_byte_idx >= be_reach_idx)
+                    r_st_be[be_byte_idx] = r_st_be[be_byte_idx] |
+                                           (r_offset_onehot[be_byte_idx - be_reach_idx] & r_size_reach[be_reach_idx]);
+        end
+    end // always store_byte_enable_proc
+
+    // ======================================================================
     // R -> S1 registers (the SRAM outputs are registered here: no logic between the SRAM and these flops)
     // ======================================================================
     always @(posedge clk) begin : r_to_s1_proc
@@ -298,6 +350,7 @@ module l1d_bank_r #(
             s1_kind     <= r_kind;
             s1_seat     <= r_seat;
             s1_req      <= r_req;
+            s1_st_be    <= r_st_be;                              // CB-10 R1: same edge and same hold in reset as s1_req
             s1_mid      <= r_mid;
             s1_line     <= r_line;
             s1_mway     <= r_mway;
@@ -339,6 +392,18 @@ module l1d_bank_r #(
                              $time, BANK_ID, data_wr_check, reference_line_check, data_wr_set, data_wr_way_onehot,
                              s3_amo_v, write_fix_by_granule);
             end // always cb6_write_word_check_proc
+            // CB-6t always-on check: on every tag write the written check bits equal a reference encoder of the written tag
+            wire [TAG_ECC_W-1:0] reference_tag_check;            // CB-6t check: enc(s2_write_tag), 7 bits
+            l1d_ecc_enc #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_reference_tag_ecc_enc (
+                .data  (s2_write_tag),
+                .check (reference_tag_check)
+            );
+            always @(posedge clk) begin : cb6t_tag_word_check_proc
+                if (!rst && tag_wr && (tag_wr_check !== reference_tag_check))
+                    $display("[%0t] L1D B%0d R  ERROR CB-6t tag word: check %h, reference %h (set %0d way %b fix %b)",
+                             $time, BANK_ID, tag_wr_check, reference_tag_check, s2_set, s2_way_onehot,
+                             s2_tag_fix_wr);
+            end // always cb6t_tag_word_check_proc
         end
     endgenerate
 `endif

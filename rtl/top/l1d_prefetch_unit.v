@@ -111,6 +111,25 @@ module l1d_prefetch_unit #(
     output wire [NB-1:0]             pf_req_unique;     // 4, registered
 
     // ---- wires between the blocks ----
+    // SIMULATION TEST KNOBS (defaults = normal design; set by the run script with -d):
+    //   VISHWA_PF_ENGINES  3-bit mask, bit0 stride, bit1 stream, bit2 SMS (default 7 = all on)
+    //   VISHWA_PF_STREAM_DEPTH  stream lead in lines (default 4)
+`ifdef VISHWA_PF_ENGINES
+    localparam [2:0] PF_ENGINES = `VISHWA_PF_ENGINES;
+`else
+    localparam [2:0] PF_ENGINES = 3'b111;
+`endif
+`ifdef VISHWA_PF_STREAM_DEPTH
+    localparam PF_STREAM_DEPTH = `VISHWA_PF_STREAM_DEPTH;
+`else
+    localparam PF_STREAM_DEPTH = 4;
+`endif
+    wire                   s_valid_raw;    // stride candidate before the engine mask
+    wire [NB:0]            s_valid_dp_raw;
+    wire                   t_valid_raw;    // stream candidate before the engine mask
+    wire [NB:0]            t_valid_dp_raw;
+    wire                   m_valid_raw;    // SMS candidate before the engine mask
+    wire                   m_valid_dp_raw;
     wire                   stride_clear;   // satp write (not wired: 0)
     wire                   s_valid;        // stride candidate (S3, comb.)
     wire [NB:0]            s_valid_dp;     // NB+1 = 5: same, copies for
@@ -146,6 +165,12 @@ module l1d_prefetch_unit #(
     wire                   fb_unused;      // keeps lint quiet (A2)
 
     assign stride_clear = 1'b0;
+    assign s_valid    = s_valid_raw    & PF_ENGINES[0];
+    assign s_valid_dp = s_valid_dp_raw & {(NB+1){PF_ENGINES[0]}};
+    assign t_valid    = t_valid_raw    & PF_ENGINES[1];
+    assign t_valid_dp = t_valid_dp_raw & {(NB+1){PF_ENGINES[1]}};
+    assign m_valid    = m_valid_raw    & PF_ENGINES[2];
+    assign m_valid_dp = m_valid_dp_raw & PF_ENGINES[2];
     assign fb_unused    = &{1'b0, pf_fb_line_addr, pf_fb_result};
 
     l1d_pf3_stride #(
@@ -164,8 +189,8 @@ module l1d_prefetch_unit #(
         .train_is_store (train_is_store),
         .train_pc       (train_pc),
         .train_addr     (train_addr),
-        .cand_valid     (s_valid),
-        .cand_valid_dp  (s_valid_dp),
+        .cand_valid     (s_valid_raw),
+        .cand_valid_dp  (s_valid_dp_raw),
         .cand_line      (s_line),
         .cand_bank      (s_bank),
         .cand_unique    (s_unique)
@@ -173,6 +198,7 @@ module l1d_prefetch_unit #(
 
     l1d_pf3_stream #(
         .NB         (NB),
+        .DEPTH      (PF_STREAM_DEPTH),
         .ADDR_W     (ADDR_W),
         .PA_W       (PF_PA_W),
         .LINE_BYTES (LINE_BYTES)
@@ -187,8 +213,8 @@ module l1d_prefetch_unit #(
         .train_miss     (train_miss),
         .train_pf_hit   (train_pf_hit),
         .held           (t_held),
-        .cand_valid     (t_valid),
-        .cand_valid_dp  (t_valid_dp),
+        .cand_valid     (t_valid_raw),
+        .cand_valid_dp  (t_valid_dp_raw),
         .cand_line      (t_line),
         .cand_line_scan   (t_line_scan),
         .cand_line_direct (t_line_direct),
@@ -241,10 +267,10 @@ module l1d_prefetch_unit #(
         .load_second     (load_second),
         .load_rest       (load_rest),
         .held            (m_held),
-        .cand_valid      (m_valid),
+        .cand_valid      (m_valid_raw),
         .cand_line       (m_line),
         .cand_bank       (m_bank),
-        .cand_valid_dp   (m_valid_dp),
+        .cand_valid_dp   (m_valid_dp_raw),
         .cand_line_scan  (m_line_scan),
         .cand_line_direct(m_line_direct),
         .cand_pick_scan  (m_pick_scan)

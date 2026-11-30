@@ -117,7 +117,7 @@ module l1d_top_single_port #(
     // ---- cache_v6: tracker, prefetch and ECC settings (passed to l1d_top) ----
     parameter PC_W             = `L1D_PC_W,               // default 64: instruction PC bits (the single-port core gives no PC: 0)
     parameter TRK_ALLOC_MAX    = `L1D_TRK_ALLOC_MAX,      // default 4: arrivals a bank tracker allocates in one cycle
-    parameter PF_MSHR_MAX      = `L1D_PF_MSHR_MAX,        // default 2: MSHR entries per bank a prefetch may hold
+    parameter PF_MSHR_MAX      = `L1D_PF_MSHR_MAX,        // default 3: MSHR entries per bank a prefetch may hold
     parameter HAS_ECC          = `L1D_HAS_ECC,            // default 1: SECDED on the arrays
     parameter HAS_PF           = `L1D_HAS_PF              // default 1: the prefetch unit is built (trained without PCs: stream only, O-8)
 ) (

@@ -1,4 +1,12 @@
-// ============================================================================
+    reg [4:0] t78_prev = 5'b0;
+    always @(posedge clk) begin
+        if ($time <= 2500 || ($time >= 1000 && $time <= 2500000))
+            if (({req_valid[2], port_stop[2], rsp_valid[2], snp_valid, snpr_valid} !== t78_prev) || rsp_valid[2] || req_valid[2])
+                $display("T78 %0t req2=%b stop2=%b rsp2=%b idx2=%0d rdena2=%b snpv=%b snpr=%b snpq=%b dir_hold=%b ansout=%0d outv=%b",
+                         $time, req_valid[2], port_stop[2], rsp_valid[2], rsp_idx[2*IDX_BITS +: IDX_BITS], read_enable[2],
+                         snp_valid, snp_ready, snpr_valid, direct_hold_valid, answer_count, out_v[2*NIDX +: NIDX]);
+        t78_prev <= {req_valid[2], port_stop[2], rsp_valid[2], snp_valid, snpr_valid};
+    end// ============================================================================
 // tb_spec_coh.v  -  spec test cases TC61 .. TC80: reset, flush / clean,
 //                   snoops and line states (MESI), LR / SC under snoops
 // ============================================================================

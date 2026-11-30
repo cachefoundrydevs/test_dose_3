@@ -1,0 +1,391 @@
+OpenROAD unknown 
+Features included (+) or not (-): -GPU +GUI
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 4 thread(s).
+source /OpenROAD-flow-scripts/flow/platforms/asap7/liberty_suppressions.tcl
+read_liberty /__w/test_dose_3/test_dose_3/pnr_out/work/objects/binary_libs/asap7/asap7sc7p5t_AO_RVT_FF_nldm_211120@4256548-1795469364-fbb2a041.blib
+read_liberty /__w/test_dose_3/test_dose_3/pnr_out/work/objects/binary_libs/asap7/asap7sc7p5t_INVBUF_RVT_FF_nldm_220122@69351-1795469364-fbb2a041.blib
+read_liberty /__w/test_dose_3/test_dose_3/pnr_out/work/objects/binary_libs/asap7/asap7sc7p5t_OA_RVT_FF_nldm_211120@3829689-1795469364-fbb2a041.blib
+read_liberty /__w/test_dose_3/test_dose_3/pnr_out/work/objects/binary_libs/asap7/asap7sc7p5t_SIMPLE_RVT_FF_nldm_211120@317193-1795469364-fbb2a041.blib
+read_liberty /__w/test_dose_3/test_dose_3/pnr_out/work/objects/binary_libs/asap7/asap7sc7p5t_SEQ_RVT_FF_nldm_220123@1510915-1795469364-fbb2a041.blib
+read_liberty /__w/test_dose_3/test_dose_3/pnr_out/work/objects/binary_libs/asap7/l1d_macro_data_tdp@6351-1796031508-713a3d1e.blib
+read_liberty /__w/test_dose_3/test_dose_3/pnr_out/work/objects/binary_libs/asap7/l1d_macro_tag_tdp@6341-1796031508-713a3d1e.blib
+read_db /__w/test_dose_3/test_dose_3/pnr_out/work/results/asap7/l1d_top/base/1_synth.odb
+read_sdc /__w/test_dose_3/test_dose_3/pnr_out/work/results/asap7/l1d_top/base/1_synth.sdc
+source /OpenROAD-flow-scripts/flow/platforms/asap7/setRC.tcl
+source /OpenROAD-flow-scripts/flow/platforms/asap7/openRoad/pdn/global_connect.tcl
+Took 6 seconds: source /OpenROAD-flow-scripts/flow/platforms/asap7/openRoad/pdn/global_connect.tcl
+global_connect
+
+==========================================================================
+Floorplan check_setup
+--------------------------------------------------------------------------
+number instances in verilog is 1287039
+initialize_floorplan -utilization 35 -aspect_ratio 1.0 -core_space 1.0 -site asap7sc7p5t
+[INFO IFP-0107] Defining die area using utilization: 35.00% and aspect ratio: 1.
+[WARNING IFP-0028] Core area lower left (1.000, 1.000) snapped to (1.026, 1.080).
+[INFO IFP-0001] Added 2901 rows of 14509 site asap7sc7p5t.
+[INFO IFP-0100] Die BBox:  (  0.000  0.000 ) ( 785.560 785.560 ) um
+[INFO IFP-0101] Core BBox: (  1.026  1.080 ) ( 784.512 784.350 ) um
+[INFO IFP-0102] Core area:                       613681.079 um^2
+[INFO IFP-0103] Total instances area:            214888.511 um^2
+[INFO IFP-0104] Effective utilization:                0.350
+[INFO IFP-0105] Number of instances:                1287039
+source /OpenROAD-flow-scripts/flow/platforms/asap7/openRoad/make_tracks.tcl
+source /OpenROAD-flow-scripts/flow/platforms/asap7/fastroute.tcl
+set_dont_use "*x1p*_ASAP7* *xp*_ASAP7* SDF* ICG*"
+repair_tie_fanout -separation 0 asap7sc7p5t_SIMPLE_RVT_FF_nldm_250407/TIELOx1_ASAP7_75t_R/L
+[INFO RSZ-0042] Inserted 11354 tie TIELOx1_ASAP7_75t_R instances.
+repair_tie_fanout -separation 0 asap7sc7p5t_SIMPLE_RVT_FF_nldm_250407/TIEHIx1_ASAP7_75t_R/H
+[INFO RSZ-0042] Inserted 68 tie TIEHIx1_ASAP7_75t_R instances.
+repair_timing -setup_margin 0 -hold_margin 0 -repair_tns 100 -setup -skip_last_gasp -sequence unbuffer,sizeup,swap,vt_swap -verbose
+[WARNING EST-0027] no estimated parasitics. Using wire load models.
+[INFO RSZ-0100] Repair move sequence: UnbufferMove SizeUpMove SwapPinsMove 
+[INFO RSZ-0094] Found 68844 endpoints with setup violations.
+[INFO RSZ-0099] Repairing 68844 out of 68844 (100.00%) violating endpoints...
+   Iter   | Removed | Resized | Inserted | Cloned |  Pin  |   Area   |    WNS   |    TNS     |  Viol  |  Worst
+          | Buffers |  Gates  | Buffers  |  Gates | Swaps |          |          |            | Endpts | Endpoint
+------------------------------------------------------------------------------------------------------------------------------
+       0* |       0 |       0 |        0 |      0 |     0 |    +0.0% | -154.180 | -4394904.5 |  68844 | g_bank\[0\].u_bank.u_r.u_data.g_way\[0\].u_ram.g_data.u_macro/b_wdata[520]
+      10* |       0 |       6 |        0 |      0 |     3 |    +0.0% | -145.711 | -4357446.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+      20* |       0 |      14 |        0 |      0 |     5 |    +0.0% | -144.170 | -4347950.0 |  68844 | u_merge_0.g_fifo\[3\].u_fifo.mem\[1\]\[2\]$_DFFE_PP_/D
+      30* |       0 |      22 |        0 |      0 |     7 |    +0.0% | -143.943 | -4347716.5 |  68844 | u_merge_0.g_fifo\[3\].u_fifo.mem\[2\]\[70\]$_DFFE_PP_/D
+      40* |       0 |      32 |        0 |      0 |     7 |    +0.0% | -144.653 | -4347632.5 |  68844 | u_merge_0.g_fifo\[3\].u_fifo.mem\[2\]\[31\]$_DFFE_PP_/D
+      50* |       0 |      42 |        0 |      0 |     7 |    +0.0% | -145.361 | -4347758.0 |  68844 | u_merge_0.g_fifo\[3\].u_fifo.mem\[3\]\[61\]$_DFFE_PP_/D
+      60* |       0 |      49 |        0 |      0 |    10 |    +0.0% | -141.988 | -4338997.5 |  68844 | u_merge_0.g_fifo\[0\].u_fifo.mem\[0\]\[11\]$_DFFE_PP_/D
+      70* |       0 |      58 |        0 |      0 |    11 |    +0.0% | -140.622 | -4317654.0 |  68844 | g_vpu_out.u_merge_3.g_fifo\[2\].u_fifo.mem\[1\]\[479\]$_DFFE_PP_/D
+      80* |       0 |      66 |        0 |      0 |    13 |    +0.0% | -139.900 | -4308953.5 |  68844 | g_bank\[0\].u_bank.u_r.u_data.g_way\[0\].u_ram.g_data.u_macro/b_wdata[520]
+      90* |       0 |      74 |        0 |      0 |    15 |    +0.0% | -140.077 | -4303052.0 |  68844 | g_bank\[2\].u_bank.u_r.u_data.g_way\[0\].u_ram.g_data.u_macro/b_wdata[538]
+     100* |       0 |      82 |        0 |      0 |    17 |    +0.0% | -138.866 | -4302219.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[479\]$_SDFFE_PP0P_/D
+     110* |       0 |      90 |        0 |      0 |    19 |    +0.0% | -138.294 | -4289103.0 |  68844 | g_vpu_out.u_merge_3.g_fifo\[1\].u_fifo.mem\[3\]\[562\]$_DFFE_PP_/D
+     120* |       0 |      98 |        0 |      0 |    21 |    +0.0% | -137.743 | -4288554.0 |  68844 | u_merge_0.g_fifo\[2\].u_fifo.mem\[0\]\[11\]$_DFFE_PP_/D
+     130* |       0 |     107 |        0 |      0 |    22 |    +0.0% | -137.280 | -4287356.0 |  68844 | g_bank\[0\].u_bank.u_mshr.pf_room_q$_SDFF_PP1_/D
+     140* |       0 |     117 |        0 |      0 |    22 |    +0.0% | -137.015 | -4286656.0 |  68844 | u_merge_0.g_fifo\[0\].u_fifo.mem\[0\]\[11\]$_DFFE_PP_/D
+     150* |       0 |     126 |        0 |      0 |    23 |    +0.0% | -137.317 | -4285281.0 |  68844 | u_merge_2.g_fifo\[3\].u_fifo.mem\[1\]\[52\]$_DFFE_PP_/D
+     160* |       0 |     135 |        0 |      0 |    24 |    +0.0% | -140.756 | -4280410.0 |  68844 | g_vpu_out.u_merge_3.g_fifo\[1\].u_fifo.mem\[3\]\[206\]$_DFFE_PP_/D
+     170* |       0 |     145 |        0 |      0 |    24 |    +0.0% | -142.471 | -4280042.5 |  68844 | g_vpu_out.u_merge_3.g_fifo\[1\].u_fifo.mem\[3\]\[347\]$_DFFE_PP_/D
+     180* |       0 |     155 |        0 |      0 |    24 |    +0.0% | -136.895 | -4279190.5 |  68844 | g_vpu_out.u_merge_3.g_fifo\[1\].u_fifo.mem\[3\]\[381\]$_DFFE_PP_/D
+     190* |       0 |     165 |        0 |      0 |    24 |    +0.0% | -137.478 | -4278803.0 |  68844 | g_vpu_out.u_merge_3.g_fifo\[1\].u_fifo.mem\[3\]\[524\]$_DFFE_PP_/D
+     200* |       0 |     174 |        0 |      0 |    25 |    +0.0% | -136.103 | -4243202.5 |  68844 | u_merge_0.g_fifo\[2\].u_fifo.mem\[0\]\[37\]$_DFFE_PP_/D
+     210* |       0 |     183 |        0 |      0 |    26 |    +0.0% | -137.010 | -4237653.0 |  68844 | u_merge_0.merged_response_packet\[39\]$_SDFFE_PP0P_/D
+     220* |       0 |     192 |        0 |      0 |    27 |    +0.0% | -135.390 | -4237221.0 |  68844 | g_bank\[3\].u_bank.u_r.u_data.g_way\[0\].u_ram.g_data.u_macro/b_wdata[557]
+     230* |       0 |     201 |        0 |      0 |    28 |    +0.0% | -134.995 | -4232046.0 |  68844 | u_merge_0.g_fifo\[0\].u_fifo.mem\[3\]\[43\]$_DFFE_PP_/D
+     240* |       0 |     209 |        0 |      0 |    30 |    +0.0% | -134.524 | -4231403.5 |  68844 | u_merge_0.g_fifo\[3\].u_fifo.mem\[0\]\[70\]$_DFFE_PP_/D
+     250* |       0 |     219 |        0 |      0 |    30 |    +0.0% | -134.424 | -4230205.5 |  68844 | u_merge_0.g_fifo\[3\].u_fifo.mem\[1\]\[70\]$_DFFE_PP_/D
+     260* |       0 |     229 |        0 |      0 |    30 |    +0.0% | -134.160 | -4229232.0 |  68844 | u_merge_0.g_fifo\[2\].u_fifo.mem\[0\]\[33\]$_DFFE_PP_/D
+     270* |       0 |     237 |        0 |      0 |    32 |    +0.0% | -135.062 | -4230257.0 |  68844 | g_prefetch.u_prefetch.u_stream.g_card\[4\].u_card.lead_q\[0\]$_DFF_P_/D
+     280* |       0 |     246 |        0 |      0 |    33 |    +0.0% | -133.672 | -4229337.5 |  68844 | u_merge_0.g_fifo\[1\].u_fifo.mem\[3\]\[36\]$_DFFE_PP_/D
+     290* |       0 |     255 |        0 |      0 |    34 |    +0.0% | -134.309 | -4228529.0 |  68844 | g_bank\[3\].u_bank.u_r.u_data.g_way\[0\].u_ram.g_data.u_macro/b_wdata[557]
+     300* |       0 |     264 |        0 |      0 |    35 |    +0.0% | -133.373 | -4227670.5 |  68844 | g_prefetch.u_prefetch.u_stream.g_card\[5\].u_card.behind_up_q$_DFF_P_/D
+     304* |       0 |     266 |        0 |      0 |    37 |    +0.0% | -133.245 | -4227499.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     310* |       0 |     271 |        0 |      0 |    37 |    +0.0% | -133.245 | -4227246.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     320* |       0 |     281 |        0 |      0 |    37 |    +0.0% | -133.245 | -4224475.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     330* |       0 |     291 |        0 |      0 |    37 |    +0.0% | -133.245 | -4222772.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     336* |       0 |     294 |        0 |      0 |    40 |    +0.0% | -133.245 | -4222730.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     337* |       0 |     294 |        0 |      0 |    40 |    +0.0% | -133.245 | -4222730.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     338* |       0 |     294 |        0 |      0 |    40 |    +0.0% | -133.245 | -4222730.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     340* |       0 |     295 |        0 |      0 |    40 |    +0.0% | -133.245 | -4222662.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     350* |       0 |     305 |        0 |      0 |    40 |    +0.0% | -133.245 | -4216428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     358* |       0 |     309 |        0 |      0 |    43 |    +0.0% | -133.245 | -4215176.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     360* |       0 |     310 |        0 |      0 |    43 |    +0.0% | -133.245 | -4215199.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     364* |       0 |     313 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214907.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     370* |       0 |     318 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214910.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     380* |       0 |     326 |        0 |      0 |    45 |    +0.0% | -134.242 | -4213244.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     390* |       0 |     336 |        0 |      0 |    45 |    +0.0% | -134.242 | -4212616.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     400* |       0 |     346 |        0 |      0 |    45 |    +0.0% | -134.242 | -4212364.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     410* |       0 |     355 |        0 |      0 |    46 |    +0.0% | -134.242 | -4211404.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     418* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     420* |       0 |     317 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214957.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     430* |       0 |     327 |        0 |      0 |    43 |    +0.0% | -134.242 | -4213246.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     440* |       0 |     337 |        0 |      0 |    43 |    +0.0% | -134.242 | -4212807.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     450* |       0 |     347 |        0 |      0 |    43 |    +0.0% | -134.472 | -4212492.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     460* |       0 |     357 |        0 |      0 |    43 |    +0.0% | -134.472 | -4211701.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     469* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     470* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     480* |       0 |     326 |        0 |      0 |    43 |    +0.0% | -134.242 | -4213261.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     490* |       0 |     336 |        0 |      0 |    43 |    +0.0% | -134.242 | -4213156.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     500* |       0 |     346 |        0 |      0 |    43 |    +0.0% | -134.242 | -4212447.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     510* |       0 |     356 |        0 |      0 |    43 |    +0.0% | -134.472 | -4211702.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     520* |       0 |     366 |        0 |      0 |    43 |    +0.0% | -134.472 | -4211566.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     520* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     530* |       0 |     325 |        0 |      0 |    43 |    +0.0% | -134.242 | -4213234.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     540* |       0 |     335 |        0 |      0 |    43 |    +0.0% | -134.242 | -4213217.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     550* |       0 |     345 |        0 |      0 |    43 |    +0.0% | -134.242 | -4212668.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     560* |       0 |     355 |        0 |      0 |    43 |    +0.0% | -134.472 | -4211692.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     570* |       0 |     365 |        0 |      0 |    43 |    +0.0% | -134.472 | -4211566.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     571* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     580* |       0 |     324 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214473.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     590* |       0 |     334 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214420.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     600* |       0 |     344 |        0 |      0 |    43 |    +0.0% | -134.242 | -4213957.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     610* |       0 |     354 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213793.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     620* |       0 |     364 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213679.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     622* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     630* |       0 |     323 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214480.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     640* |       0 |     333 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214468.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     650* |       0 |     343 |        0 |      0 |    43 |    +0.0% | -134.242 | -4213941.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     660* |       0 |     353 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213793.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     670* |       0 |     363 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213679.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     673* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     680* |       0 |     322 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214563.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     690* |       0 |     332 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214470.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     700* |       0 |     342 |        0 |      0 |    43 |    +0.0% | -134.242 | -4213941.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     710* |       0 |     352 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213784.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     720* |       0 |     362 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213679.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     724* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     730* |       0 |     321 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214673.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     740* |       0 |     331 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214476.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     750* |       0 |     341 |        0 |      0 |    43 |    +0.0% | -134.242 | -4213943.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     760* |       0 |     351 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213786.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     770* |       0 |     361 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213679.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     775* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     780* |       0 |     320 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214884.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     790* |       0 |     330 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214478.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     800* |       0 |     340 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214073.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     810* |       0 |     350 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213796.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     820* |       0 |     360 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213682.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     826* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     830* |       0 |     319 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214903.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     840* |       0 |     329 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214481.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     850* |       0 |     339 |        0 |      0 |    43 |    +0.0% | -134.242 | -4214086.5 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     860* |       0 |     349 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213812.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     870* |       0 |     359 |        0 |      0 |    43 |    +0.0% | -134.472 | -4213700.0 |  68844 | u_merge_2.merged_response_packet\[41\]$_SDFFE_PP0P_/D
+     877* |       0 |     316 |        0 |      0 |    43 |    +0.0% | -133.245 | -4214872.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     880* |       0 |     317 |        0 |      0 |    44 |    +0.0% | -133.245 | -4214774.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     884* |       0 |     320 |        0 |      0 |    45 |    +0.0% | -133.245 | -4214796.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     890* |       0 |     325 |        0 |      0 |    45 |    +0.0% | -133.245 | -4214588.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     900* |       0 |     335 |        0 |      0 |    45 |    +0.0% | -133.245 | -4214320.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     902* |       0 |     335 |        0 |      0 |    45 |    +0.0% | -133.245 | -4214320.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     904* |       0 |     336 |        0 |      0 |    45 |    +0.0% | -133.245 | -4214318.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     907* |       0 |     338 |        0 |      0 |    45 |    +0.0% | -133.245 | -4214304.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     910* |       0 |     339 |        0 |      0 |    46 |    +0.0% | -133.245 | -4214291.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     912* |       0 |     341 |        0 |      0 |    46 |    +0.0% | -133.245 | -4214290.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     917* |       0 |     345 |        0 |      0 |    46 |    +0.0% | -133.245 | -4214163.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     920* |       0 |     347 |        0 |      0 |    46 |    +0.0% | -133.245 | -4214244.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     922* |       0 |     349 |        0 |      0 |    46 |    +0.0% | -133.245 | -4214236.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     923* |       0 |     349 |        0 |      0 |    46 |    +0.0% | -133.245 | -4214236.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     924* |       0 |     349 |        0 |      0 |    46 |    +0.0% | -133.245 | -4214236.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     930* |       0 |     354 |        0 |      0 |    46 |    +0.0% | -133.245 | -4214034.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     930* |       0 |     354 |        0 |      0 |    46 |    +0.0% | -133.245 | -4214034.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     935* |       0 |     358 |        0 |      0 |    46 |    +0.0% | -133.245 | -4213750.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     940* |       0 |     362 |        0 |      0 |    46 |    +0.0% | -133.245 | -4213466.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     940* |       0 |     362 |        0 |      0 |    46 |    +0.0% | -133.245 | -4213466.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     944* |       0 |     365 |        0 |      0 |    46 |    +0.0% | -133.245 | -4213468.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     950* |       0 |     369 |        0 |      0 |    47 |    +0.0% | -133.245 | -4213431.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     952* |       0 |     371 |        0 |      0 |    47 |    +0.0% | -133.245 | -4213472.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     960* |       0 |     378 |        0 |      0 |    47 |    +0.0% | -133.245 | -4213265.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     970* |       0 |     387 |        0 |      0 |    48 |    +0.0% | -133.245 | -4213132.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+     980* |       0 |     396 |        0 |      0 |    49 |    +0.0% | -133.385 | -4212537.0 |  68844 | u_merge_1.merged_response_packet\[1\]$_SDFFE_PP0P_/D
+     990* |       0 |     406 |        0 |      0 |    49 |    +0.0% | -133.615 | -4212347.0 |  68844 | u_merge_1.merged_response_packet\[1\]$_SDFFE_PP0P_/D
+    1000* |       0 |     415 |        0 |      0 |    50 |    +0.0% | -133.245 | -4212234.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1010* |       0 |     425 |        0 |      0 |    50 |    +0.0% | -133.245 | -4211755.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1020* |       0 |     435 |        0 |      0 |    50 |    +0.0% | -133.245 | -4211551.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1030* |       0 |     445 |        0 |      0 |    50 |    +0.0% | -133.245 | -4211550.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1036* |       0 |     451 |        0 |      0 |    50 |    +0.0% | -133.245 | -4211522.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1040* |       0 |     453 |        0 |      0 |    51 |    +0.0% | -133.245 | -4211454.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1046* |       0 |     457 |        0 |      0 |    53 |    +0.0% | -133.245 | -4211323.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1049* |       0 |     459 |        0 |      0 |    53 |    +0.0% | -133.245 | -4211308.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1050* |       0 |     459 |        0 |      0 |    53 |    +0.0% | -133.245 | -4211308.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1050* |       0 |     459 |        0 |      0 |    53 |    +0.0% | -133.245 | -4211308.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1051* |       0 |     459 |        0 |      0 |    53 |    +0.0% | -133.245 | -4211308.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1060* |       0 |     467 |        0 |      0 |    53 |    +0.0% | -133.245 | -4211229.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1070* |       0 |     476 |        0 |      0 |    54 |    +0.0% | -133.245 | -4211500.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1080* |       0 |     486 |        0 |      0 |    54 |    +0.0% | -133.245 | -4211517.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1081* |       0 |     487 |        0 |      0 |    54 |    +0.0% | -133.245 | -4211517.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1082* |       0 |     487 |        0 |      0 |    54 |    +0.0% | -133.245 | -4211517.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1083* |       0 |     487 |        0 |      0 |    54 |    +0.0% | -133.245 | -4211517.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1090* |       0 |     492 |        0 |      0 |    55 |    +0.0% | -133.245 | -4211426.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1090* |       0 |     492 |        0 |      0 |    55 |    +0.0% | -133.245 | -4211426.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1091* |       0 |     492 |        0 |      0 |    55 |    +0.0% | -133.245 | -4211426.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1092* |       0 |     492 |        0 |      0 |    55 |    +0.0% | -133.245 | -4211426.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1093* |       0 |     492 |        0 |      0 |    55 |    +0.0% | -133.245 | -4211426.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1095* |       0 |     492 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211420.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1096* |       0 |     492 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211420.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1097* |       0 |     492 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211420.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1098* |       0 |     492 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211420.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1099* |       0 |     492 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211420.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1100* |       0 |     492 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211420.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1100* |       0 |     492 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211420.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1103* |       0 |     493 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211425.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1106* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1107* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1108* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1109* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1110* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1110* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1111* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1112* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1113* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1114* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1115* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1116* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1117* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1118* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1119* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1120* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1130* |       0 |     503 |        0 |      0 |    57 |    +0.0% | -133.465 | -4188933.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[522\]$_SDFFE_PP0P_/D
+    1140* |       0 |     513 |        0 |      0 |    57 |    +0.0% | -134.145 | -4178723.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1149* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1150* |       0 |     494 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211428.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1155* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1160* |       0 |     502 |        0 |      0 |    56 |    +0.0% | -133.491 | -4207953.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1170* |       0 |     512 |        0 |      0 |    56 |    +0.0% | -134.145 | -4186410.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1180* |       0 |     522 |        0 |      0 |    56 |    +0.0% | -135.841 | -4178986.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1184* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1190* |       0 |     503 |        0 |      0 |    56 |    +0.0% | -133.491 | -4207442.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1200* |       0 |     513 |        0 |      0 |    56 |    +0.0% | -134.145 | -4180249.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1210* |       0 |     523 |        0 |      0 |    56 |    +0.0% | -135.841 | -4178963.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1213* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1220* |       0 |     504 |        0 |      0 |    56 |    +0.0% | -134.145 | -4207942.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1230* |       0 |     514 |        0 |      0 |    56 |    +0.0% | -135.841 | -4187959.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1235* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1240* |       0 |     502 |        0 |      0 |    56 |    +0.0% | -133.491 | -4207953.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1250* |       0 |     512 |        0 |      0 |    56 |    +0.0% | -134.145 | -4186401.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1260* |       0 |     522 |        0 |      0 |    56 |    +0.0% | -135.841 | -4178974.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1264* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1270* |       0 |     503 |        0 |      0 |    56 |    +0.0% | -133.491 | -4207442.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1280* |       0 |     513 |        0 |      0 |    56 |    +0.0% | -134.145 | -4180249.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1290* |       0 |     523 |        0 |      0 |    56 |    +0.0% | -135.841 | -4178963.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1293* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1300* |       0 |     504 |        0 |      0 |    56 |    +0.0% | -133.491 | -4206523.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1300* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1310* |       0 |     507 |        0 |      0 |    56 |    +0.0% | -133.491 | -4188606.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1320* |       0 |     517 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178395.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1329* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1330* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1340* |       0 |     508 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188568.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1350* |       0 |     518 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178410.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1358* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1360* |       0 |     499 |        0 |      0 |    56 |    +0.0% | -133.491 | -4211072.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1370* |       0 |     509 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188559.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1380* |       0 |     519 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178464.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1387* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1390* |       0 |     500 |        0 |      0 |    56 |    +0.0% | -133.491 | -4211034.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1400* |       0 |     510 |        0 |      0 |    56 |    +0.0% | -134.145 | -4189564.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1409* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1410* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1420* |       0 |     508 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188568.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1430* |       0 |     518 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178391.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1438* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1440* |       0 |     499 |        0 |      0 |    56 |    +0.0% | -133.491 | -4211072.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1450* |       0 |     509 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188559.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1460* |       0 |     519 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178464.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1467* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1470* |       0 |     500 |        0 |      0 |    56 |    +0.0% | -133.491 | -4211070.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1480* |       0 |     510 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188559.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1490* |       0 |     520 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178453.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1496* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1500* |       0 |     501 |        0 |      0 |    56 |    +0.0% | -133.491 | -4210949.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1500* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1510* |       0 |     507 |        0 |      0 |    56 |    +0.0% | -133.491 | -4188606.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1520* |       0 |     517 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178395.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1529* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1530* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1540* |       0 |     508 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188568.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1550* |       0 |     518 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178391.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1558* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1560* |       0 |     499 |        0 |      0 |    56 |    +0.0% | -133.491 | -4211072.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1570* |       0 |     509 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188559.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1580* |       0 |     519 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178464.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1587* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1590* |       0 |     500 |        0 |      0 |    56 |    +0.0% | -133.491 | -4211070.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1600* |       0 |     510 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188557.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1610* |       0 |     520 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178487.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1616* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1620* |       0 |     501 |        0 |      0 |    56 |    +0.0% | -133.491 | -4210949.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1630* |       0 |     511 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188556.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1640* |       0 |     521 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178486.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1645* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1650* |       0 |     502 |        0 |      0 |    56 |    +0.0% | -133.491 | -4207953.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1660* |       0 |     512 |        0 |      0 |    56 |    +0.0% | -134.145 | -4186400.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1670* |       0 |     522 |        0 |      0 |    56 |    +0.0% | -135.841 | -4178982.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1674* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1680* |       0 |     503 |        0 |      0 |    56 |    +0.0% | -133.491 | -4207442.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1690* |       0 |     513 |        0 |      0 |    56 |    +0.0% | -134.145 | -4180248.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1700* |       0 |     523 |        0 |      0 |    56 |    +0.0% | -135.841 | -4178976.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1703* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1710* |       0 |     504 |        0 |      0 |    56 |    +0.0% | -133.491 | -4206523.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1720* |       0 |     514 |        0 |      0 |    56 |    +0.0% | -134.145 | -4180206.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1730* |       0 |     524 |        0 |      0 |    56 |    +0.0% | -133.712 | -4177923.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1732* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1740* |       0 |     505 |        0 |      0 |    56 |    +0.0% | -133.491 | -4204296.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1750* |       0 |     515 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178513.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1760* |       0 |     525 |        0 |      0 |    56 |    +0.0% | -133.712 | -4177946.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1761* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1770* |       0 |     506 |        0 |      0 |    56 |    +0.0% | -133.491 | -4196879.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1780* |       0 |     516 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178487.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1790* |       0 |     526 |        0 |      0 |    56 |    +0.0% | -133.712 | -4177948.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1790* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1800* |       0 |     507 |        0 |      0 |    56 |    +0.0% | -133.491 | -4188606.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1800* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1810* |       0 |     507 |        0 |      0 |    56 |    +0.0% | -133.491 | -4188606.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1820* |       0 |     517 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178411.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1829* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1830* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1840* |       0 |     508 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188568.8 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1850* |       0 |     518 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178410.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1858* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1860* |       0 |     499 |        0 |      0 |    56 |    +0.0% | -133.491 | -4211072.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1870* |       0 |     509 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188559.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1880* |       0 |     519 |        0 |      0 |    56 |    +0.0% | -134.145 | -4178464.2 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1887* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1890* |       0 |     500 |        0 |      0 |    56 |    +0.0% | -133.491 | -4211070.5 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[506\]$_SDFFE_PP0P_/D
+    1900* |       0 |     510 |        0 |      0 |    56 |    +0.0% | -134.145 | -4188556.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1900* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    1900* |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68844 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+    final |       0 |     498 |        0 |      0 |    56 |    +0.0% | -133.245 | -4211046.0 |  68666 | g_vpu_out.u_merge_3.merged_response_packet\[580\]$_SDFFE_PP0P_/D
+------------------------------------------------------------------------------------------------------------------------------
+[INFO RSZ-0051] Resized 498 instances: 498 up, 0 up match, 0 down, 0 VT
+[INFO RSZ-0043] Swapped pins on 56 instances.
+[WARNING RSZ-0062] Unable to repair all setup violations.
+[INFO RSZ-0505] Runtime: 121.66s
+Took 122 seconds: repair_timing -setup_margin 0 -hold_margin 0 -repair_tns 100 -setup -skip_last_gasp -sequence unbuffer,sizeup,swap,vt_swap -verbose
+Default units for flow
+ time 1ps
+ capacitance 1fF
+ resistance 1kohm
+ voltage 1v
+ current 1mA
+ power 1pW
+ distance 1um
+   Layer   | Unit Resistance | Unit Capacitance 
+           |       (kohm/um) |          (fF/um)
+------------------------------------------------
+        M1 |        7.04e-02 |         1.00e-10
+        M2 |        2.97e-02 |         1.75e-01
+        M3 |        3.13e-02 |         1.56e-01
+        M4 |        1.80e-02 |         1.78e-01
+        M5 |        1.90e-02 |         1.64e-01
+        M6 |        1.19e-02 |         1.87e-01
+        M7 |        1.25e-02 |         1.63e-01
+        M8 |        8.45e-03 |         1.04e-01
+        M9 |        8.90e-03 |         9.28e-02
+       Pad |        0.00e+00 |         0.00e+00
+------------------------------------------------
+
+   Layer   | Via Resistance 
+           |         (kohm) 
+----------------------------
+        V1 |       1.72e-02 
+        V2 |       1.72e-02 
+        V3 |       1.72e-02 
+        V4 |       1.18e-02 
+        V5 |       1.18e-02 
+        V6 |       8.20e-03 
+        V7 |       8.20e-03 
+        V8 |       6.30e-03 
+        V9 |       6.30e-03 
+----------------------------
+Report metrics stage 2, floorplan final...
+
+==========================================================================
+floorplan final report_design_area
+--------------------------------------------------------------------------
+Design area 215405 um^2 35% utilization.
+write_sdc -no_timestamp /__w/test_dose_3/test_dose_3/pnr_out/work/results/asap7/l1d_top/base/2_1_floorplan.sdc
+write_db /__w/test_dose_3/test_dose_3/pnr_out/work/results/asap7/l1d_top/base/2_1_floorplan.odb
+Elapsed time: 6:09.38[h:]min:sec. CPU time: user 654.72 sys 19.82 (182%). Peak memory: 5632080KB.
+Log                    Ext     Elapsed      CPU     CPU/ Peak Mem sha1sum
+                                     s        s  Elapsed       MB [0:10)
+2_1_floorplan          .odb        369      675     1.83     5500 19ea91edfc
+2_1_floorplan          .sdc                                       c0e84b1fce

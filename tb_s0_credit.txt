@@ -1,0 +1,15 @@
+PASS tb_s0_credit (2921 s)  [tb_s0_credit]
+coverage bank 0 (B-3): oldest READY without credit while another READY entry had one 120 cycles, a READY entry booked then 120 cycles (0 without the B-3 fix); port decode mismatches 0
+--- tail ---
+coverage: skid full P0 516 P1 584 P2 424, late sends 73, ring max 6, from ring 1026, replay max 8
+coverage: pipe conflicts 1, replay conflicts 871, replay entries held 18441, replay credit stalls 8
+monitor errors: skid 0, order 0, replay 0, stage R cancel 0
+coverage bank 0: oldest READY without credit 868 cycles, lowest arrival without credit 8 cycles; answers P0 331 P1 381 P2 368
+coverage bank 0 (B-3): oldest READY without credit while another READY entry had one 120 cycles, a READY entry booked then 120 cycles (0 without the B-3 fix); port decode mismatches 0
+  ok: coverage: the oldest READY entry of bank 0 had no response credit
+  ok: coverage: the lowest arrival of bank 0 had no response credit
+  ok: probe: the test's packet field positions agree with the RTL
+stats: 1080 requests (LD 712, ST 338, LR 0, SC 0, AMO 30), 1080 answered; max latency per port: P0 599 P1 299 P2 457 P3 0
+latency histogram (cycles 4 | 5 | 6-7 | 8-11 | 12-23 | 24-63 | 64-255 | more): 1 4 5 38 345 539 127 21
+TEST PASSED: tb_s0_credit (1080 requests, seed 1)
+tb/common/tb_ports_common.vh:728: $finish called at 53960000 (1ps)

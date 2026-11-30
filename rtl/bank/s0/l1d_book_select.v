@@ -1,20 +1,24 @@
 // ============================================================================
-// l1d_book_select.v  -  the BOOKING of one bank: who enters the pipeline NEXT cycle? (decided one cycle early, from flops)
+// l1d_book_select.v  -  the BOOKING of one bank: who enters the pipeline NEXT cycle? (decided one cycle early, mostly from flops)
 // ============================================================================
 // IN SIMPLE WORDS  (cache_v6, PLAN_v6.md section 4.1; replaces l1d_prio_select of the lean S0)
 //   The lean S0 chose the operation of cycle c IN cycle c, in one long chain (credits, same-set block, priority, grant, SRAM
 //   address). cache_v6 "books" the operation of cycle c in cycle c-1: everything that is known from flops (snoops, refill and
 //   flush/clean tokens, waiting tracker entries, the prefetch hint) is picked a cycle early, and the result is a few flops
-//   (book_valid_q, book_kind_q). In cycle c the address lane only asks "booked, or the request arriving now?".
+//   (book_valid_q, book_kind_q). Since B-3 (2026-11-30) the waiting tracker entries are offered only when their port has
+//   a booking credit, and that credit is late (it carries the fresh issue of c-1). In cycle c the address lane only asks
+//   "booked, or the request arriving now?".
 //   Only a request that ARRIVES in cycle c and finds nothing booked goes straight in (the fresh issue, l1d_req_tracker).
 //
-//   Priority (unchanged, rule R3):  snoop > refill token > flush/clean token > oldest READY entry > arrival of this cycle
-//   (that was not issued fresh) > prefetch.
+//   Priority (unchanged, rule R3):  snoop > refill token > flush/clean token > oldest READY entry (B-3: the oldest one
+//   whose port has a booking credit) > arrival of this cycle (that was not issued fresh) > prefetch.
 //
 // CONDITIONS (as l1d_prio_select, now about the NEXT cycle)
 //   - CREDITS: a snoop needs a free place in the snoop-answer FIFO; a CPU entry needs a response credit for its port
-//     (entry_credit_ok / arrival_credit_ok, computed in l1d_bank_s0 from the next free counts); a vector store needs a data
-//     place (it had one when it was allocated, so it is always 1 here).
+//     (arrival_credit_ok from l1d_bank_s0's booking credit credit_book_next; B-3, 2026-11-30: for a READY entry the credit
+//     is already inside entry_ready_valid, because the tracker offers only entries whose port has a credit, and
+//     entry_credit_ok is tied to 1 by l1d_bank_s0); a vector store needs a data place (it had one when it was allocated,
+//     so it is always 1 here).
 //   - SKIP after a refill: the refill writes line and tag in its S2, three cycles after its issue: nothing is booked and nothing
 //     issues fresh for REFILL_SKIP cycles after a refill issue (the bank passes REFILL_SKIP + 1 = 3).
 //   - AMO BUBBLE: an AMO issued this cycle writes in S3: nothing is booked and nothing issues fresh next cycle.
@@ -23,16 +27,19 @@
 //     drain in at most 3 cycles (bounded wait, rule S-1).
 //
 // STARVATION BOUND (rule S-1)
-//   A refill token loses to snoops at most SNP_STARVE (8) times in a row; then it wins over the next snoop. Entries are booked
-//   oldest first (age matrix), so every READY entry is booked after finitely many older ones; arrivals are booked only when no
-//   READY entry exists.
+//   A refill token loses to snoops at most SNP_STARVE (8) times in a row; then it wins over the next snoop. READY entries
+//   whose port has a booking credit are booked oldest first (age matrix over the credit-masked candidates, B-3), so a port
+//   that takes no answers never holds back the others. An entry waits only for older credited entries, line readers, or
+//   its own port's credit. Arrivals are booked only when no credited READY entry exists.
 //
 // STAGE / CYCLE
-//   Works in cycle c-1 for cycle c. Inputs: flops of the tracker, the snoop buffer, the MSHR, l1d_maint and the prefetch
-//   register, plus two late signals of this cycle from l1d_bank_s0 (amo_issued_now, store_in_flight_next: they include the
-//   fresh issue of this cycle, about 6 levels before this block). Outputs: flops. Estimated depth of the booking chain from
-//   the tracker flops: candidate flags 2 + priority 3 + (the age pick and the set AND-OR are in the tracker, 5) = 9 to 10
-//   levels into the book flops (PLAN_v6 path F; not the hit path).
+//   Works in cycle c-1 for cycle c. Inputs: flops of the snoop buffer, the MSHR, l1d_maint and the prefetch register, the
+//   tracker offers, plus two late signals of this cycle from l1d_bank_s0 (amo_issued_now, store_in_flight_next: they include
+//   the fresh issue of this cycle, about 6 levels before this block). The tracker offers are late too: the arrival offer
+//   from the pins, and since B-3 (2026-11-30) entry_ready_valid, which carries the booking credit credit_book_next (it
+//   carries the fresh issue). Outputs: flops. Estimated depth of the booking chain: candidate flags 2 + priority 3 + (the age
+//   pick and the set AND-OR are in the tracker, 5) = 9 to 10 levels into the book flops (PLAN_v6 path F; not the hit path);
+//   B-3 [E]: about 3 levels from the late credit to book_now_entry, about 10 to book_set_q / book_port_q (not measured).
 //
 // INSTANTIATED BY
 //   l1d_bank_s0, instance u_book (one per bank).
@@ -48,8 +55,9 @@
 //   snoop_credit_ok          in   1   the snoop answer FIFO has a free place (flops)
 //   refill_token_valid       in   1   the MSHR offers a refill token (flops)
 //   maint_token_valid        in   1   l1d_maint offers a flush/clean token (flops)
-//   entry_ready_valid        in   1   the tracker has a READY entry without dependencies (flops)
-//   entry_credit_ok          in   1   that entry's port has a response credit next cycle (flops)
+//   entry_ready_valid        in   1   the tracker has a READY entry without dependencies whose port has a credit
+//                                     (late: carries the booking credit credit_book_next, B-3)
+//   entry_credit_ok          in   1   that entry's port has a response credit next cycle (B-3: tied to 1 by l1d_bank_s0)
 //   arrival_ready_valid      in   1   an arrival of this cycle (not the fresh one) has no dependencies (late: pins + flops)
 //   arrival_credit_ok        in   1   its port has a response credit next cycle
 //   prefetch_valid           in   1   the prefetch register holds a hint (flop)
@@ -74,13 +82,14 @@ module l1d_book_select #(
     // ---- clock and reset ----
     input  wire                   clk,                    // clock: all registers change on its rising edge
     input  wire                   rst,                    // synchronous reset, active high
-    // ---- candidates (flops of their sources) ----
+    // ---- candidates (flops of their sources; the two tracker offers are late: the arrival from the pins, the entry from
+    //      the booking credit credit_book_next since B-3) ----
     input  wire                   snoop_offer_valid,      // the snoop buffer offers a snoop
     input  wire                   snoop_credit_ok,        // the snoop answer FIFO has a free place
     input  wire                   refill_token_valid,     // the MSHR offers a refill token
     input  wire                   maint_token_valid,      // l1d_maint offers a flush/clean token
-    input  wire                   entry_ready_valid,      // a READY tracker entry without dependencies exists
-    input  wire                   entry_credit_ok,        // its port has a response credit next cycle
+    input  wire                   entry_ready_valid,      // a READY tracker entry without dependencies whose port has a credit (late: carries the credit, B-3)
+    input  wire                   entry_credit_ok,        // its port has a response credit next cycle; B-3: tied to 1 by l1d_bank_s0
     input  wire                   arrival_ready_valid,    // an arrival of this cycle (not the fresh one) may be booked (late)
     input  wire                   arrival_credit_ok,      // its port has a response credit next cycle
     input  wire                   prefetch_valid,         // the prefetch register holds a hint
@@ -95,7 +104,7 @@ module l1d_book_select #(
     output wire                   book_now_snoop,         // this cycle books the snoop
     output wire                   book_now_refill,        // ... the refill token
     output wire                   book_now_maint,         // ... the flush/clean token
-    output wire                   book_now_entry,         // ... the oldest READY entry
+    output wire                   book_now_entry,         // ... the oldest READY entry whose port has a credit (B-3)
     output wire                   book_now_arrival,       // ... the arrival of this cycle
     output wire                   book_now_prefetch,      // ... the prefetch hint
     // Vivado iter 2 (new port): the prefetch decision as if no arrival is booked (early: no arrival_ready_valid in it);
@@ -104,9 +113,9 @@ module l1d_book_select #(
     // CB-5 (2026-11-26): simulation only. l1d_bank_s0 reads this port only in its `ifndef SYNTHESIS check (the old line formula,
     // book_line_no_arrival); in synthesis it has no load (book_now_any_no_arrival below has none either) and is trimmed.
     output wire                   book_now_prefetch_no_arrival, // the prefetch hint is booked unless an arrival is (CB-5: simulation check only)
-    // Vivado iter 5 (new port): CPU work may book an arrival (door open, no line reader, and not the oldest READY entry); the
-    // tracker ANDs it into its pick select so the fields of the booked arrival leave it already gated
-    output wire                   book_arrival_allowed          // cpu_go and not book_now_entry (early: no arrival signal in it)
+    // Vivado iter 5 (new port): CPU work may book an arrival (door open, no line reader, and no credited READY entry is booked);
+    // the tracker ANDs it into its pick select so the fields of the booked arrival leave it already gated
+    output wire                   book_arrival_allowed          // cpu_go and not book_now_entry (no arrival signal in it; B-3: carries the late credit through entry_ready_valid)
 );
     // ---- local constants (value at the defaults) ----
     localparam SKIP_W   = (REFILL_SKIP > 0) ? $clog2(REFILL_SKIP + 1) : 1;   // skip counter, 2 bits at REFILL_SKIP = 3
@@ -150,6 +159,8 @@ module l1d_book_select #(
     assign book_now_snoop    = door_open_next && snoop_ok;
     assign book_now_refill   = door_open_next && refill_ok;
     assign book_now_maint    = door_open_next && maint_ok;
+    // B-3 (2026-11-30): entry_ready_valid already carries the credit (the tracker offers only credited entries) and
+    // l1d_bank_s0 ties entry_credit_ok to 1, so synthesis removes this AND (logic of this file unchanged on purpose)
     assign book_now_entry    = cpu_go && entry_ready_valid && entry_credit_ok;
     assign book_arrival_allowed = cpu_go && !book_now_entry;
     assign book_now_arrival  = book_arrival_allowed && arrival_ready_valid && arrival_credit_ok;
@@ -158,7 +169,7 @@ module l1d_book_select #(
     assign book_now_prefetch_no_arrival = cpu_go && !book_now_entry && prefetch_valid;
     // T7: the two late offers as plain AND terms (no cpu_go, no priority): the entry offer (age matrix pick) and the
     // arrival offer (tracker pick) are now parallel inputs of each flop term below instead of a chain entry -> arrival
-    wire entry_offer_bookable;                            // the oldest READY entry could be booked if CPU work may go
+    wire entry_offer_bookable;                            // a credited READY entry could be booked if CPU work may go (B-3)
     wire arrival_offer_bookable;                          // the arrival could be booked if CPU work may go and no entry is
     assign entry_offer_bookable   = entry_ready_valid && entry_credit_ok;
     assign arrival_offer_bookable = arrival_ready_valid && arrival_credit_ok;

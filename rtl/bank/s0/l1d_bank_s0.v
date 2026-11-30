@@ -10,7 +10,10 @@
 //     DATA LANE      the r_* registers load the booked operation's fields (AND-OR of the tracker entries by a one-hot flop) or
 //                    the arriving request's packet; r_valid says whether they mean anything.
 //   The BOOKING for cycle c was done in cycle c-1 (l1d_book_select): snoop > refill token > flush/clean token > oldest READY
-//   tracker entry > an arrival of c-1 that could not issue fresh > prefetch, all from flops.
+//   tracker entry whose port has a booking credit (B-3) > an arrival of c-1 that could not issue fresh > prefetch. The
+//   snoop, token and prefetch candidates are flops; the arrival comes from the pins, and since B-3 (2026-11-30) the oldest
+//   READY entry reads the late booking credit credit_book_next (it carries fresh_issue), so a port that takes no answers
+//   no longer holds back the entries of the other ports.
 //   The REQUEST TRACKER (l1d_req_tracker) gives every CPU request of this bank an entry at arrival (up to 4 in one cycle), with
 //   its same-set dependencies as bits (rule T-2); a fresh request issues on trust and stage R checks its bits.
 //
@@ -79,6 +82,9 @@
 //   data lane 4 from the entry flops; credits into flops 5; booking into flops 9 to 10.
 //   CB-2a (2026-11-26): the push bound own_push_bound is about 4 levels from flops (S2 registers, MSHR / NC answer flops, merger free count);
 //   the S2 decision (s3_load) and miss_ok are no longer in the credit cone (estimate, not measured).
+//   B-3 (2026-11-30): the oldest READY pick now starts at the late credit_book_next: about 3 levels from it to book_now_entry
+//   (was 7), about 9 to book_arrival_allowed -> state_q (was 12 to 13), about 10 to book_set_q / book_port_q (was from
+//   flops only) [E, docs/B3_FIX_DESIGN.md 3.2, not measured].
 // ============================================================================
 `ifndef L1D_BANK_S0_V
 `define L1D_BANK_S0_V
@@ -321,12 +327,12 @@ module l1d_bank_s0 #(
     wire [LSU_PORTS-1:0]   fresh_port_onehot;                    // its port, 4 bits
     wire [NE-1:0]          fresh_entry_onehot;                   // its tracker entry, 8 bits
     wire                   tracker_any_pins;                     // (unused copy of any_pins_arrival)
-    wire                   oldest_ready_valid;                   // a READY entry without dependencies exists
+    wire                   oldest_ready_valid;                   // a READY entry without dependencies whose port has a booking credit exists (B-3)
     wire [NE-1:0]          oldest_ready_onehot;                  // the oldest of them, 8 bits
     wire [INDEX_W-1:0]     oldest_ready_set;                     // its set, 6 bits
     wire [LINE_ADDR_W-1:0] oldest_ready_line;                    // its line address, 58 bits
     wire [PORT_W-1:0]      oldest_ready_port;                    // its port, 2 bits
-    wire                   oldest_ready_credit_ok;               // iter 8: its port has a booking credit next cycle (from the tracker)
+    wire                   oldest_ready_credit_ok;               // iter 8: its port has a booking credit next cycle (B-3: always-on checks only)
     wire                   oldest_ready_is_write;                // it writes
     wire                   oldest_ready_is_line_op;              // whole-line VPU access
     wire                   oldest_ready_is_amo;                  // one-request AMO
@@ -547,14 +553,15 @@ module l1d_bank_s0 #(
         if (rst) credit_q <= {LSU_PORTS{1'b1}};                  // empty FIFOs, empty pipeline
         else     credit_q <= credit_next;
     end // always credit_proc
-    // the credit of the booking candidates' ports (AND-OR of the booking credits by the port number)
-    wire entry_credit_ok;                                        // the oldest READY entry's port has a credit next cycle
+    // the credit of the booking candidates' ports
+    wire entry_credit_ok;                                        // B-3: tied to 1 (the tracker offers only credited entries)
     wire arrival_credit_ok;                                      // the arrival candidate's port has a credit next cycle
-    // iter 8 (E1, under assumption A1 of the proof flow): the tracker looks up the credit of every entry's port from its flops and
-    // picks it by the age one-hot, so the 8:1 port select and the 4:1 credit select leave the path. Equal to
-    // credit_book_next[oldest_ready_port] whenever an entry is ready and the age pick is one-hot (l1d_book_select reads it only
-    // together with entry_ready_valid).
-    assign entry_credit_ok   = oldest_ready_credit_ok;
+    // B-3 (2026-11-30, user approved): the tracker offers only a READY entry whose port has a booking credit
+    // (oldest_ready_valid carries it), so the entry leg needs no second test: tied to 1, synthesis removes the AND in
+    // l1d_book_select. oldest_ready_credit_ok is read by the always-on checks only.
+    // Was: = oldest_ready_credit_ok (iter 8, E1: the tracker looked up the credit of every entry's port and picked it by
+    // the age one-hot; equal to credit_book_next[oldest_ready_port] whenever an entry was ready).
+    assign entry_credit_ok   = 1'b1;
     // tm_opt iter 3: the tracker looks up the credit of every source port early and ORs it by the pick, so the 4:1 select
     // by the late arrival_book_port leaves the path. Was credit_book_next[arrival_book_port]: equal whenever
     // arrival_book_valid = 1, and l1d_book_select reads arrival_credit_ok only together with arrival_ready_valid.
@@ -668,7 +675,9 @@ module l1d_bank_s0 #(
         .book_now_prefetch_no_arrival (book_now_prefetch_no_arrival),
         .book_arrival_allowed         (book_arrival_allowed)
     );
-    assign book_ready_onehot = {NE{book_now_entry}} & oldest_ready_onehot;   // early leg, for the in-use entry states
+    // the oldest-READY leg, for the in-use entry states. B-3: no longer from flops only (the age pick reads the late
+    // credit_book_next), but it still avoids the arrival chain (set compare -> deps -> arrival pick)
+    assign book_ready_onehot = {NE{book_now_entry}} & oldest_ready_onehot;
     // Vivado iter 5: the arrival leg comes already gated by the tracker pick (was {NE{book_now_arrival}} & arrival_book_entry_onehot)
     assign book_entry_onehot = book_ready_onehot | arrival_booked_entry_onehot;
     // the fields of the booked operation, captured at the booking edge (the address lane reads book_set_q, a flop)
@@ -919,7 +928,22 @@ module l1d_bank_s0 #(
                 $display("[%0t] L1D B%0d S0 NOTE: booked %b cancelled (source offer changed): bubble", $time, BANK_ID, book_kind_q);
         end
     end // always s0_check_proc
-`endif
+    // ---- B-3 always-on checks (rule S-4, simulation only) ----
+    // (1) Every CPU booking (entry leg or arrival leg) has the booking credit of its port in the same cycle, read from the
+    //     raw credit vector, independent of the tracker's mask: the CB-2a reservation stays intact after B-3.
+    // (2) No answer is pushed into a full response FIFO (review B3_FIX_REVIEW.md F3). l1d_fifo drops such a push
+    //     (do_push = push && !full) and its own message is compiled only with -d L1D_DEBUG, so this check makes the
+    //     overflow visible in every plain simulation. own_response_push_port is the exact push of this bank; with
+    //     free = 0 the FIFO is not empty, so the merger cannot bypass it: the answer would be lost.
+    always @(posedge clk) begin : b3_booked_credit_check_proc
+        if (!rst && (book_now_entry || book_now_arrival) && !credit_book_next[book_port_next])
+            $display("[%0t] L1D B%0d S0 CREDIT ERROR B-3: booking for port %0d without credit (credit %b)", $time,
+                     BANK_ID, book_port_next, credit_book_next);
+        if (!rst && (|(own_response_push_port & ~resp_fifo_has_room)))     // LSU_PORTS = 4 bits
+            $display("[%0t] L1D B%0d S0 CREDIT ERROR: answer for ports %b pushed into a full response FIFO (room %b): lost",
+                     $time, BANK_ID, own_response_push_port, resp_fifo_has_room);
+    end // always b3_booked_credit_check_proc
+`endif // SYNTHESIS (bank S0 checks)
 `ifdef L1D_DEBUG
     always @(posedge clk) begin : debug_issue_proc
         if (!rst) begin

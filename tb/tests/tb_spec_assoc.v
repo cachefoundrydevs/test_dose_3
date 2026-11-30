@@ -44,7 +44,9 @@
 //
 // PASSES WHEN
 //   every check holds, every answer matches the reference model, and the
-//   run prints TEST PASSED. TC36 is expected to fail until B-3 is fixed.
+//   run prints TEST PASSED. TC36 fails on an RTL tree without the B-3
+//   fix (rtl_tm_opt has it since 2026-11-30, not yet measured); its
+//   threshold is 150 answers (was 200, user decision 2026-11-30).
 // DEFINES   TC=n (one case, default all), SEED=n, TINY (small cache)
 // RUN TIME  +TC=n chooses the case without a new compile
 // ============================================================================
@@ -560,7 +562,14 @@ module tb_spec_assoc;
             end // for (hold)
             $display("  during the hold: P1 %0d answers, P2 %0d answers",
                      window_answers[1], window_answers[ST_PORT]);
-            check(window_answers[1] + window_answers[ST_PORT] >= 200,
+            // threshold 150, was 200 (user decision, 2026-11-30): with the
+            // B-3 fix about 160 answers are expected (range 150 to 185, an
+            // estimate of docs/B3_FIX_REVIEW.md 5, not simulated). P0 still
+            // holds 4 to 5 of the 8 tracker entries and P2's stores to one
+            // line form a serial chain (at most about 80 answers), so 200
+            // is out of reach even when the head-of-line block is gone.
+            // Without the B-3 fix the count is 4 (B-3 present: fails).
+            check(window_answers[1] + window_answers[ST_PORT] >= 150,
                   "TC36: P1 and P2 of the same bank kept being answered");
             read_enable[0] = 1'b1;
             quiesce(0);

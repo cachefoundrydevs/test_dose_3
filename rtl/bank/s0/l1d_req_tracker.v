@@ -12,20 +12,26 @@
 //   ORDER RULE (the old in-flight tracker, rule R4 of the lean S0, now as bits): when a customer sits down, one look at the
 //   older customers decides whom he must wait for: those on the SAME SET when he or they WRITE (store, SC, AMO, vector store).
 //   That look is a 6-bit set compare per older entry, done ONCE at arrival (rule T-2); the result is kept as dependency bits
-//   that are cleared when the older entry leaves. The pick of who goes next (the booking, l1d_book_select) reads flops only.
+//   that are cleared when the older entry leaves. The pick of who goes next (the booking, l1d_book_select) reads these
+//   flops and, since B-3 (2026-11-30), the booking credit of each port (credit_book_next of l1d_bank_s0, a LATE input:
+//   it carries fresh_issue). An entry whose port has no credit is skipped, so a port that takes no answers never holds
+//   back the entries of the other ports.
 //
 //   A fresh customer (served in his arrival cycle) is served ON TRUST, before his dependency bits are known: stage R reads
 //   them (l1d_bank_r) and cancels him if any is set; he runs on as a ghost and his entry goes back to READY at S2 (rule F-0).
 //
 //      arrival_request_N / drain_request --> rank, free pick --> entry write (packet, pc, set, write, deps)
 //      fresh_allowed_q, credit_q ---------> fresh_issue (the lowest arrival goes now)        --> l1d_bank_s0
-//      entries (flops) ---------------------> oldest READY entry with deps = 0 (age matrix)   --> l1d_book_select
+//      entries (flops) ---------------------> oldest READY entry with deps = 0 whose port has a booking credit
+//      credit_book_next (late) -------------> (age matrix over the credit-masked candidates, B-3) --> l1d_book_select
 //      stage S2 results ---------------------> entry freed / WAIT (masks) / READY again
 //
 // STAGE / CYCLE
 //   Stage G (S0). Arrivals are written at the end of their arrival cycle. fresh_issue is combinational in the arrival cycle
-//   (pins -> rank -> AND with flops, about 6 levels). The booking outputs are combinational from flops (used by
-//   l1d_book_select in cycle c-1 for cycle c).
+//   (pins -> rank -> AND with flops, about 6 levels). The booking outputs are combinational (used by l1d_book_select in
+//   cycle c-1 for cycle c): the arrival candidate from pins and flops; the oldest READY entry from the entry flops and,
+//   since B-3, from the late booking credit credit_book_next (it carries fresh_issue; about 5 levels from that credit to
+//   oldest_ready_onehot [E], not measured).
 //
 // INSTANTIATED BY
 //   l1d_bank_s0, instance u_tracker (one per bank).
@@ -56,8 +62,9 @@
 //   any_pins_arrival             out  1       some pins arrival this cycle (SRAM read enable of the address lane)
 //   arrival_allocated_N          out  1       port N's arrival got an entry (the front pushes the others into the skids)
 //   drain_allocated              out  1       the drained request got an entry (the front pops its skid)
-//   oldest_ready_valid           out  1       a READY entry with no dependency exists
+//   oldest_ready_valid           out  1       a READY entry with no dependency whose port has a booking credit exists (B-3)
 //   oldest_ready_onehot          out  8       the oldest of them (one-hot)
+//   oldest_ready_credit_ok       out  1       its port has a booking credit (B-3: always 1 with oldest_ready_valid; checks only)
 //   oldest_ready_set/_line/_port/_is_write/_is_line_op/_is_amo   out   its fields for the booking
 //   arrival_book_valid           out  1       an arrival of this cycle (not the fresh one) has no dependency: it may be booked
 //   arrival_book_entry_onehot    out  8       its entry
@@ -92,7 +99,9 @@
 //
 // ASSUMPTIONS (checked in simulation)
 //   A1 arrival_request_N and drain_request never come in the same cycle (the front sends pins arrivals only while the ring is
-//      empty); A2 at most one S2 event per cycle; A3 LSU_PORTS = 4.
+//      empty); A2 at most one S2 event per cycle; A3 LSU_PORTS = 4; A4 (B-3) the age order is total over the valid
+//      entries, so the valid built from the per-port flags (ready_credit_any) equals |oldest_ready_onehot (check (a)
+//      of b3_pick_check_proc).
 // ============================================================================
 `ifndef L1D_REQ_TRACKER_V
 `define L1D_REQ_TRACKER_V
@@ -165,13 +174,14 @@ module l1d_req_tracker #(
     output wire arrival_allocated_2;      // port 2's arrival got an entry
     output wire arrival_allocated_3;      // port 3's arrival got an entry
     output wire drain_allocated;          // the drained request got an entry
-    // ---- booking candidates (combinational from flops; read by l1d_book_select in cycle c-1) ----
-    output wire oldest_ready_valid;       // a READY entry without dependencies exists
+    // ---- booking candidates (combinational; read by l1d_book_select in cycle c-1). The oldest READY outputs come from
+    //      the entry flops and, since B-3, from the late input credit_book_next (it carries fresh_issue) ----
+    output wire oldest_ready_valid;       // a READY entry without dependencies whose port has a booking credit exists (B-3)
     output wire [TRK_ENTRIES-1:0]      oldest_ready_onehot;      // the oldest of them, 8 bits
     output wire [INDEX_W-1:0] oldest_ready_set;        // its set, INDEX_W = 6 bits
     output wire [LINE_ADDR_W-1:0] oldest_ready_line;   // its line address, LINE_ADDR_W = 58 bits
     output wire [PORT_W-1:0] oldest_ready_port;        // its port, PORT_W = 2 bits
-    output wire oldest_ready_credit_ok;   // iter 8: its port has a booking credit next cycle (read only with oldest_ready_valid)
+    output wire oldest_ready_credit_ok;   // iter 8: its port has a booking credit next cycle (B-3: always 1 with oldest_ready_valid; checks and testbenches only)
     output wire oldest_ready_is_write;    // it writes (store class)
     output wire oldest_ready_is_line_op;  // it is a whole-line VPU access
     output wire oldest_ready_is_amo;      // it is a one-request AMO
@@ -187,7 +197,7 @@ module l1d_req_tracker #(
     output wire arrival_book_credit_ok;   // the arrival candidate's port has a credit next cycle (read only with arrival_book_valid)
     // Vivado iter 5 (new ports): the pick selects the booked fields itself, so the late book_now_arrival select (fanout 108)
     // leaves the booking path. The input feeds ONLY the five new outputs below (every old output is unchanged).
-    input  wire arrival_book_allowed;     // CPU work may book an arrival this cycle (cpu_go and not the oldest READY entry), from l1d_book_select
+    input  wire arrival_book_allowed;     // CPU work may book an arrival this cycle (cpu_go and no credited READY entry booked, B-3), from l1d_book_select
     output wire arrival_book_go;          // the arrival is booked now: allowed, a candidate picked, its port has a credit
     output wire [TRK_ENTRIES-1:0]      arrival_booked_entry_onehot;  // its entry, 0 unless booked, 8 bits
     output wire [LINE_ADDR_W-1:0]      arrival_booked_line;          // its line address, 0 unless booked, 58 bits
@@ -198,7 +208,9 @@ module l1d_req_tracker #(
     // Vivado iter 1 (new port): book_now_entry & oldest_ready_onehot, the early leg of book_entry_onehot. An in-use entry
     // (valid_q = 1) can only be booked by this leg: the arrival leg books a FREE entry (free_pick). So the in-use state
     // update reads this early input and the late arrival chain (set compare -> deps -> pick) reaches only free entries.
-    input  wire [TRK_ENTRIES-1:0]      book_ready_onehot;        // oldest-READY leg of the booking, 8 bits
+    // B-3 (2026-11-30): this leg is no longer from flops only. The age pick reads the credit-masked candidates, so the leg
+    // starts at the late credit_book_next (about 5 levels from it to oldest_ready_onehot [E]); it still avoids the arrival chain.
+    input  wire [TRK_ENTRIES-1:0]      book_ready_onehot;        // oldest-READY leg of the booking (credited entries only, B-3), 8 bits
     input  wire [TRK_ENTRIES-1:0]      issue_entry_onehot;       // the booked entry issues now (flops of l1d_bank_s0)
     output wire [TRK_ENTRIES*REQ_W-1:0] entry_packet_flat;  // every entry's packet, 8*148 bits
     output wire [TRK_ENTRIES*PC_W-1:0] entry_pc_flat;            // every entry's PC, 8*64 bits
@@ -737,15 +749,50 @@ module l1d_req_tracker #(
     assign arrival_booked_is_amo        = booked_is_amo_or;
 
     // ======================================================================
-    // OLDEST READY ENTRY (for the booking): valid, READY, no dependency left; the age matrix picks the oldest
+    // OLDEST READY ENTRY (for the booking): valid, READY, no dependency left, and (B-3) its port has a booking credit;
+    // the age matrix picks the oldest of them
     // ======================================================================
-    reg  [NE-1:0] ready_cand;                                    // candidates, 8 bits
+    reg  [NE-1:0] ready_cand;                                    // READY entries without deps (flops only, no credit term), NE = 8 bits
     integer rc_entry;                                            // loop variable: entry
     always @* begin
         for (rc_entry = 0; rc_entry < NE; rc_entry = rc_entry + 1)
             ready_cand[rc_entry] = valid_q[rc_entry] & state_q[rc_entry][TRK_READY_B] & (deps_q[rc_entry] == {NE{1'b0}});
     end
-    wire [NE*NE-1:0] older_than_flat;                            // unused here (the deps carry the order), 64 bits
+    // ---- B-3 (2026-11-30, user approved, Option 1 of docs/B3_FIX_DESIGN.md): the credit mask in front of the age pick ----
+    // An entry whose port has no booking credit must not hold back the other ports. The credit is per port, so all
+    // READY entries of one port are skipped together and the age order inside a port is kept (oldest first).
+    // credit_book_next is LATE (it carries fresh_issue): it enters only the last AND-OR level of entry_port_credit and
+    // of ready_credit_any. The port decode (entry_port_onehot) and port_has_ready come from flops only.
+    // Example: entries 2 (port 0, oldest) and 5 (port 1) are READY; port 0 has no credit, port 1 has one.
+    //   Old RTL: pick entry 2, its credit is 0, nothing is booked (the B-3 block). Now: entry 2 is masked out, the pick is
+    //   entry 5 and it is booked; entry 2 waits for port 0's credit and is then booked before any younger port 0 entry.
+    reg  [NE*LSU_PORTS-1:0] entry_port_onehot;                   // bit e*LSU_PORTS + p: entry e is of port p, NE*LSU_PORTS = 32 bits
+    reg  [NE-1:0]           entry_port_credit;                   // entry e's port has a booking credit next cycle (late), NE = 8 bits
+    reg  [NE-1:0]           ready_credit_cand;                   // ready_cand AND entry_port_credit: the age-pick candidates, NE = 8 bits
+    reg  [LSU_PORTS-1:0]    port_has_ready;                      // port p has a READY entry without deps (flops only), LSU_PORTS = 4 bits
+    wire                    ready_credit_any;                    // some READY entry has a credit; drives oldest_ready_valid
+    wire                    age_any_candidate;                   // u_age's |oldest_onehot; read by the B-3 check (a) only
+    integer ready_loop_entry;                                    // loop variable: entry
+    integer ready_loop_port;                                     // loop variable: port
+    always @* begin : ready_credit_proc
+        port_has_ready = {LSU_PORTS{1'b0}};
+        for (ready_loop_entry = 0; ready_loop_entry < NE; ready_loop_entry = ready_loop_entry + 1) begin
+            entry_port_credit[ready_loop_entry] = 1'b0;
+            for (ready_loop_port = 0; ready_loop_port < LSU_PORTS; ready_loop_port = ready_loop_port + 1) begin
+                // the entry's port, decoded from its packet flops (early); the port field is PORT_W = 2 bits
+                entry_port_onehot[ready_loop_entry*LSU_PORTS + ready_loop_port] =
+                    (packet_q[ready_loop_entry][REQ_PORT_LSB +: PORT_W] == ready_loop_port);
+                // the late credit bit enters the last AND-OR only (written as AND-OR, not as a 4:1 select by the port)
+                entry_port_credit[ready_loop_entry] = entry_port_credit[ready_loop_entry] |
+                    (entry_port_onehot[ready_loop_entry*LSU_PORTS + ready_loop_port] & credit_book_next[ready_loop_port]);
+                // per-port READY flags (flops only), for the valid below
+                port_has_ready[ready_loop_port] = port_has_ready[ready_loop_port] |
+                    (ready_cand[ready_loop_entry] & entry_port_onehot[ready_loop_entry*LSU_PORTS + ready_loop_port]);
+            end
+            ready_credit_cand[ready_loop_entry] = ready_cand[ready_loop_entry] & entry_port_credit[ready_loop_entry];
+        end
+    end // always ready_credit_proc
+    wire [NE*NE-1:0] older_than_flat;                            // read by the B-3 checks only (the deps carry the order), NE*NE = 64 bits
     wire [SEAT_W-1:0] oldest_index_unused;                       // unused (one-hot is used), 3 bits
     l1d_age_matrix #(.N(NE), .IDX_W(SEAT_W), .ONEHOT_ALLOC(1), .ONEHOT_ENC(1), .MULTI_ALLOC(1), .MULTI_GROUPS(NA)) u_age (
         .clk                   (clk),
@@ -754,12 +801,17 @@ module l1d_req_tracker #(
         .allocate_index        ({SEAT_W{1'b0}}),
         .allocate_onehot       ({NE{1'b0}}),
         .allocate_group_onehot (age_groups),
-        .candidate_mask        (ready_cand),
+        .candidate_mask        (ready_credit_cand),              // B-3: was ready_cand (now only entries whose port has a credit)
         .older_than_flat       (older_than_flat),
         .oldest_onehot         (oldest_ready_onehot),
         .oldest_index          (oldest_index_unused),
-        .any_candidate         (oldest_ready_valid)
+        .any_candidate         (age_any_candidate)               // B-3: check only (was oldest_ready_valid)
     );
+    // B-3: the valid from the per-port flags, one AND-OR4 after the late credit (u_age's any_candidate is 5 levels after it).
+    // Same value as |ready_credit_cand for every input (each entry decodes to one port), and as |oldest_ready_onehot because
+    // the age order is total over the valid entries (assumption A4, checked by b3_pick_check_proc (a)).
+    assign ready_credit_any   = |(port_has_ready & credit_book_next);   // AND-OR over LSU_PORTS = 4 bits
+    assign oldest_ready_valid = ready_credit_any;
     reg  [REQ_W-1:0] or_packet;                                  // the oldest ready entry's packet, 148 bits
     integer or_entry;                                            // loop variable: entry
     always @* begin
@@ -770,17 +822,20 @@ module l1d_req_tracker #(
     assign oldest_ready_set        = or_packet[SET_IN_REQ +: INDEX_W];
     assign oldest_ready_line       = or_packet[LINE_IN_REQ +: LINE_ADDR_W];
     assign oldest_ready_port       = or_packet[REQ_PORT_LSB +: PORT_W];
-    // iter 8 (E1): the credit of the oldest READY entry's port. Each entry's port credit is looked up from its flops (early);
-    // the age one-hot picks it (one AND-OR level) instead of the 8:1 port select followed by the 4:1 credit select. Equal to
-    // credit_book_next[oldest_ready_port] when an entry is ready and the age pick is one-hot (assumption A1 of the proof flow);
-    // 0 when none is ready (l1d_book_select ignores it then).
+    // iter 8 (E1): the credit of the oldest READY entry's port. Each entry's port credit is looked up per entry (the port
+    // decode from its flops, the late credit bit last); the age one-hot picks it (one AND-OR level) instead of the 8:1 port
+    // select followed by the 4:1 credit select. Equal to credit_book_next[oldest_ready_port] when an entry is ready and the
+    // age pick is one-hot (assumption A1 of the proof flow); 0 when none is ready.
+    // B-3 (2026-11-30): 1 whenever an entry is offered (the pick lies in the credit mask), so l1d_bank_s0 no longer reads it
+    // for the booking (entry_credit_ok is tied to 1 there); it is read by the always-on checks and the testbenches only.
+    // The per-entry lookup is now entry_port_credit of ready_credit_proc (same value as the old inline
+    // credit_book_next[packet_q[e][REQ_PORT_LSB +: PORT_W]]).
     reg     oldest_credit_or;                                    // AND-OR of the per-entry credit by the age one-hot
     integer oc_entry;                                            // loop variable: entry
     always @* begin
         oldest_credit_or = 1'b0;
         for (oc_entry = 0; oc_entry < NE; oc_entry = oc_entry + 1)
-            oldest_credit_or = oldest_credit_or | (oldest_ready_onehot[oc_entry] &
-                               credit_book_next[packet_q[oc_entry][REQ_PORT_LSB +: PORT_W]]);
+            oldest_credit_or = oldest_credit_or | (oldest_ready_onehot[oc_entry] & entry_port_credit[oc_entry]);
     end
     assign oldest_ready_credit_ok  = oldest_credit_or;
     assign oldest_ready_is_write   = or_packet[REQ_RDWR_BIT];
@@ -844,16 +899,19 @@ module l1d_req_tracker #(
             alloc_cnt = alloc[ac_src] ? {rank[ac_src][2], ~rank[ac_src][2] & rank[ac_src][0],
                                          ~rank[ac_src][0] | (rank[ac_src][1] & ~rank[ac_src][2])} : alloc_cnt;
     end
-    // tm_opt iter 12 (new signals, user approved): the S2 free bit is s2_cpu_valid & s2_free_entry & (s2_seat < NE),
-    // which equals |freed_now without the OR tree after the decode. n (entries allocated now) comes as one-hot
-    // from the thermometer rank_alloc, not from the 5-deep alloc_cnt chain.
-    // CB-7 R2 (2026-11-29): the next free COUNT is no longer built here (free_count_pick, count_plus, count_minus
-    // removed); it is free_count_select_proc below, after alloc_n_onehot. This block keeps the thermometer.
+    // tm_opt iter 12 (new signals, user approved): the next free count as one parallel select.
+    // n (entries allocated now) comes as one-hot from the thermometer rank_alloc, not from the
+    // 5-deep alloc_cnt chain; the S2 free bit is s2_cpu_valid & s2_free_entry & (s2_seat < NE),
+    // which equals |freed_now without the OR tree after the decode. The values free count + 1 - n
+    // and free count - n come from the flop alone (early); the late bits only select.
+    reg  [TRK_CNT_W-1:0] free_count_pick;                        // the next free count, 4 bits
     reg                  s2_frees;                               // S2 frees an entry (= |freed_now)
     integer fc_count;                                            // loop variable: n
-    // tm_opt iter 13 (new signals, user approved): the next thermometer of the free count: both candidate
-    // thermometers (modulo 16, as the flop keeps the count) come from the flop alone (early); s2_frees and n
-    // only select, last
+    // tm_opt iter 13 (new signals, user approved): the next thermometer of the free count, built
+    // like free_count_pick: both candidate counts (modulo 16, as the flop keeps them) and their
+    // thermometers come from the flop alone (early); s2_frees and n only select, last
+    reg  [TRK_CNT_W-1:0] count_plus;                             // free_count_q + 1 - n, 4 bits
+    reg  [TRK_CNT_W-1:0] count_minus;                            // free_count_q - n, 4 bits
     reg  [NE:0]          free_room_next;                         // thermometer of free_count_next, 9 bits
     // tm_opt iter 14 (new signals, user approved): the next thermometer WITHOUT adders. Bit i of
     // thermometer(fc - n) is (i + n < fc), i.e. bit i + n of thermometer(fc): a shift by the
@@ -866,9 +924,12 @@ module l1d_req_tracker #(
     reg  [NE:0]          room_minus;                             // thermometer of free_count_q - n, 9 bits
     always @* begin
         s2_frees        = s2_cpu_valid && s2_free_entry && (s2_seat < NE);
+        free_count_pick = {TRK_CNT_W{1'b0}};
         free_room_next  = {(NE+1){1'b0}};
         room_now        = ~({(NE+1){1'b1}} << free_count_q);   // decode of the flop, early
         for (fc_count = 0; fc_count <= NA; fc_count = fc_count + 1) begin
+            count_plus  = free_count_q + 1 - fc_count;
+            count_minus = free_count_q - fc_count;
             // fc - n: below 0 (fc < n) wraps to 16 - .. >= 12: all ones; else shift right by n
             if ((fc_count > 0) && !room_now[(fc_count > 0) ? fc_count - 1 : 0])
                 room_minus = {(NE+1){1'b1}};
@@ -885,6 +946,7 @@ module l1d_req_tracker #(
                 room_plus = room_now >> ((fc_count > 0) ? fc_count - 1 : 0);
             if (((fc_count == 0)  || rank_alloc[(fc_count > 0) ? fc_count - 1 : 0]) &&
                 ((fc_count == NA) || !rank_alloc[(fc_count < NA) ? fc_count : 0])) begin
+                free_count_pick = free_count_pick | (s2_frees ? count_plus : count_minus);
                 free_room_next  = free_room_next | (s2_frees ? room_plus : room_minus);
             end
         end
@@ -899,11 +961,12 @@ module l1d_req_tracker #(
             free_room_dup_q <= free_room_next;
         end
     end
-    wire [TRK_CNT_W-1:0] free_count_next;                        // the next free count, TRK_CNT_W = 4 bits
+    wire [TRK_CNT_W-1:0] free_count_next;                        // 4 bits
     // tm_opt iter 3: the late alloc_cnt (0..7, RANK_W = 3 bits) only selects one of the 8 values free count + freed - k,
     // which are built early from the flop and the S2 pins (same modulo-16 values as the subtract it replaces)
-    // tm_opt iter 12: a parallel select (same values for every n = 0 .. NA that can occur; alloc_cnt stays for the
-    // debug text and the CB-7 check only). CB-7 R2: assigned in free_count_select_proc below (after alloc_n_onehot).
+    // tm_opt iter 12: the parallel select above (same values for every n = 0 .. NA that can occur;
+    // alloc_cnt stays for the debug text only)
+    assign free_count_next = free_count_pick;
 
     // ======================================================================
     // tm_opt iter 11 (new signals and register, user approved): THE FREE PICK OF THE NEXT CYCLE
@@ -1021,49 +1084,6 @@ module l1d_req_tracker #(
                 end
         free_pick_next = s2_free_entry ? free_pick_if_freed : free_pick_if_kept;   // the late S2 decision, last 2:1
     end
-    // TIMING OPT (CB-7 R2, 2026-11-29): the next free count with the late s2_frees in the LAST AND-OR only.
-    // Before: s2_frees ? free_count_q + 1 - n : free_count_q - n. Two subtractions with the shared operand n under one select;
-    // synthesis moved the select in front of ONE subtractor (cb6 chain: s2_frees -> XNOR -> HA -> carry -> free_count_q, about 160 ps).
-    // Now the six values free_count_q + 1 - j (j = 0 .. NA + 1, modulo 16 as the flop counts) come from the flop alone. n (one-hot,
-    // alloc_n_onehot) picks two of them by AND-OR, and s2_frees picks between those two last. There is no select between arithmetic cells.
-    //   count_if_freed = free_count_q + 1 - n = count_after_free[n]
-    //   count_if_kept  = free_count_q - n     = count_after_free[n + 1]
-    // Worked example: free_count_q = 5, n = 2 allocated, S2 frees one: count_if_freed = 5 + 1 - 2 = 4, count_if_kept = 3 -> 4.
-    localparam CA_N = NA + 2;                                       // default 6: number of offsets j = 0 .. NA + 1
-    reg  [CA_N*TRK_CNT_W-1:0] count_after_free;                     // value j at [j*4 +: 4] = free_count_q + 1 - j, CA_N*TRK_CNT_W = 24 bits
-    (* keep = "true" *) reg [TRK_CNT_W-1:0] count_if_freed;         // free_count_q + 1 - n, TRK_CNT_W = 4 bits
-    (* keep = "true" *) reg [TRK_CNT_W-1:0] count_if_kept;          // free_count_q - n, TRK_CNT_W = 4 bits
-    integer offset_index;                                           // loop variable: offset j
-    integer pick_count;                                             // loop variable: n
-    always @* begin : free_count_select_proc
-        for (offset_index = 0; offset_index < CA_N; offset_index = offset_index + 1)
-            count_after_free[offset_index*TRK_CNT_W +: TRK_CNT_W] = free_count_q + 1 - offset_index;   // constant offset of the flop
-        count_if_freed = {TRK_CNT_W{1'b0}};
-        count_if_kept  = {TRK_CNT_W{1'b0}};
-        for (pick_count = 0; pick_count <= NA; pick_count = pick_count + 1) begin
-            // AND-OR, not "if": an if would become $mux cells in front of the arithmetic again
-            count_if_freed = count_if_freed | ({TRK_CNT_W{alloc_n_onehot[pick_count]}} &
-                                               count_after_free[pick_count*TRK_CNT_W +: TRK_CNT_W]);
-            count_if_kept  = count_if_kept  | ({TRK_CNT_W{alloc_n_onehot[pick_count]}} &
-                                               count_after_free[(pick_count+1)*TRK_CNT_W +: TRK_CNT_W]);
-        end
-    end
-    assign free_count_next = ({TRK_CNT_W{s2_frees}} & count_if_freed) | ({TRK_CNT_W{~s2_frees}} & count_if_kept);
-`ifndef SYNTHESIS
-    // CB-7 R2 always-on check: the next free count equals free_count_q + s2_frees - n (modulo 16, as the flop counts),
-    // with n from the debug chain alloc_cnt (the same n as alloc_n_onehot). The reference is held at the counter width
-    // first, so the wrap cases compare modulo 16 and not at 32 bits.
-    reg  [TRK_CNT_W-1:0] cb7_reference_count;                       // CB-7 check: the reference next count, TRK_CNT_W = 4 bits
-    always @* begin : cb7_free_count_reference_proc
-        cb7_reference_count = free_count_q + (s2_frees ? 1 : 0) - alloc_cnt;
-    end
-    always @(posedge clk) begin : cb7_free_count_check_proc
-        if (!rst && (free_count_next !== cb7_reference_count))
-            $display("[%0t] L1D TRACKER bank %0d ERROR CB-7 free count: next %0d, reference %0d (count %0d, frees %b, n %0d)",
-                     $time, BANK_ID, free_count_next, cb7_reference_count, free_count_q, s2_frees, alloc_cnt);
-    end
-`endif
-
     // the registered pick; at reset no entry is valid, so pick k is entry k
     integer fq_pick;                                             // loop variable: rank k
     always @(posedge clk) begin : free_pick_proc
@@ -1165,7 +1185,7 @@ module l1d_req_tracker #(
     assign tracker_empty = ~|valid_q;
 
     // ======================================================================
-    // SIMULATION CHECKS (always on): the assumptions of the header and the invariants of the allocation
+    // SIMULATION CHECKS (always on): the assumptions of the header, the invariants of the allocation and (B-3) of the pick
     // ======================================================================
 `ifndef SYNTHESIS
     integer chk_src;                                             // loop variable: source
@@ -1197,7 +1217,52 @@ module l1d_req_tracker #(
                 $display("[%0t] L1D TRACKER ERROR bank %0d: an entry is booked and issued in one cycle", $time, BANK_ID);
         end
     end
-`endif
+    // ---- B-3 always-on checks (rule S-4): credited pick, its credit, no head-of-line block, exactness vs the old pick ----
+    // The reference is built apart from ready_credit_proc: the OLD pick (the oldest of ready_cand by the age matrix rows,
+    // as the RTL before B-3 picked) and the credit of each entry's port by an inline 4:1 lookup.
+    //   (a) oldest_ready_valid equals u_age's any_candidate (= |oldest_ready_onehot): the age order is total (A4)
+    //   (b) an offered entry has a credit (the iter 8 lookup oldest_credit_or)
+    //   (c) no head-of-line block: an entry is offered exactly when some READY entry has a credit
+    //   (d) exact, case (ii) of B3_FIX_DESIGN.md section 5: when the old pick has a credit, the new pick is the old pick
+    reg  [NE-1:0] b3_old_pick_onehot;                            // old RTL pick: oldest of ready_cand, NE = 8 bits
+    reg  [NE-1:0] b3_raw_entry_credit;                           // credit_book_next by each entry's port (reference), NE = 8 bits
+    reg           b3_head_blocked;                               // the old pick exists and has no credit (the B-3 case)
+    integer b3_entry;                                            // loop variable: candidate entry
+    integer b3_other;                                            // loop variable: another entry, maybe older than b3_entry
+    always @* begin : b3_reference_pick_proc
+        for (b3_entry = 0; b3_entry < NE; b3_entry = b3_entry + 1) begin
+            b3_raw_entry_credit[b3_entry] = credit_book_next[packet_q[b3_entry][REQ_PORT_LSB +: PORT_W]];
+            b3_old_pick_onehot[b3_entry]  = ready_cand[b3_entry];
+            // older_than_flat[b*NE + a] = 1: entry b is older than entry a (l1d_age_matrix), NE*NE = 64 bits
+            for (b3_other = 0; b3_other < NE; b3_other = b3_other + 1)
+                if ((b3_other != b3_entry) && ready_cand[b3_other] && older_than_flat[b3_other*NE + b3_entry])
+                    b3_old_pick_onehot[b3_entry] = 1'b0;
+        end
+        b3_head_blocked = |(b3_old_pick_onehot & ~b3_raw_entry_credit);
+    end // always b3_reference_pick_proc
+    always @(posedge clk) begin : b3_pick_check_proc
+        if (!rst) begin
+            if (oldest_ready_valid !== age_any_candidate)                        // (a) total age order
+                $display("[%0t] L1D TRACKER ERROR B-3 bank %0d: offer valid %b but age pick %b (age order not total)",
+                         $time, BANK_ID, oldest_ready_valid, oldest_ready_onehot);
+            if (oldest_ready_valid && !oldest_ready_credit_ok)                   // (b) the offer has a credit
+                $display("[%0t] L1D TRACKER ERROR B-3 bank %0d: entry %b offered without credit (credit %b)",
+                         $time, BANK_ID, oldest_ready_onehot, credit_book_next);
+            if ((|(ready_cand & b3_raw_entry_credit)) !== oldest_ready_valid)    // (c) no head-of-line block
+                $display("[%0t] L1D TRACKER ERROR B-3 bank %0d: credited READY entries %b, offer valid %b",
+                         $time, BANK_ID, ready_cand & b3_raw_entry_credit, oldest_ready_valid);
+            if ((|b3_old_pick_onehot) && !b3_head_blocked &&
+                (oldest_ready_onehot !== b3_old_pick_onehot))                    // (d) exact in case (ii)
+                $display("[%0t] L1D TRACKER ERROR B-3 bank %0d: pick %b, but the old pick %b has a credit",
+                         $time, BANK_ID, oldest_ready_onehot, b3_old_pick_onehot);
+`ifdef L1D_DEBUG
+            if (b3_head_blocked && oldest_ready_valid)                           // case (iv): the fix acts
+                $display("[%0t] L1D TRACKER bank %0d: B-3 old pick %b has no credit, entry %b offered instead",
+                         $time, BANK_ID, b3_old_pick_onehot, oldest_ready_onehot);
+`endif // L1D_DEBUG (B-3 note)
+        end
+    end // always b3_pick_check_proc
+`endif // SYNTHESIS (tracker checks)
 `ifdef L1D_DEBUG
     always @(posedge clk) begin
         if (!rst) begin

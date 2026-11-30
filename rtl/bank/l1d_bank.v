@@ -35,7 +35,7 @@
 //   timed alone (TOP=<module> in flow/run_pnr.sh) and a GR-1 gap can be named per stage.
 //     u_s0       l1d_bank_s0       stage G: request tracker, booking, address lane, decision lane, credits, G -> R
 //     u_r        l1d_bank_r        stage R: tag / data SRAMs (coded words), ECC encoders of the write port (store / refill line and
-//                                  AMO line; scrub check bits from u_s2, CB-6; tag scrub check bits from u_s2, CB-6t), R check, R -> S1
+//                                  AMO line; scrub check bits from u_s2, CB-6), R check, R -> S1
 //     u_s1       l1d_bank_s1       stage S1: tag compare, MESI / PLRU / pf bits, victim choice, SC check, syndromes, S1 -> S2
 //     u_s2       l1d_bank_s2       stage S2: decisions, ECC scrub, prefetch decision, training / eviction / feedback, S2 -> S3
 //     u_s3       l1d_bank_s3       S3 AMO merge, response arbiter (pipeline / MSHR / NC), memory channels
@@ -335,7 +335,6 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     wire [WAYS-1:0]         s2_tag_ce;                    // per way: tag correctable and valid, 4 bits
     wire [WAYS-1:0]         s2_tag_ue;                    // per way: tag uncorrectable and valid, 4 bits
     wire [STORED_CHECK_W-1:0] s2_stored_check;            // CB-6: stored check bits of all ways (u_s1 -> u_s2), 256 bits
-    wire [WAYS*(TAG_HAM_W+1)-1:0] s2_tag_stored_check;    // CB-6t: stored tag check bits of all ways (u_s1 -> u_s2), 28 bits
     // ---- from u_s2 (stage S2) ----
     wire                    s2_refill;                    // the refill installs (line + tag write) this cycle
     wire                    s2_maint;                     // a flush/clean token is in S2
@@ -346,7 +345,6 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     wire [LINE_W-1:0]       s2_store_or_refill_line;      // CB-6: the S2 store / refill line to encode (u_s2 -> u_r), 512 bits
     wire [LINE_W-1:0]       fixed_line;                   // CB-6: the corrected line of a scrub (u_s2 -> u_r), 512 bits
     wire [FIXED_CHECK_W-1:0] s2_fixed_check;              // CB-6: its check bits, from the stored ones (u_s2 -> u_r), 64 bits
-    wire [TAG_HAM_W:0]      s2_fixed_tag_check;           // CB-6t: check bits of the corrected tag (u_s2 -> u_r), 7 bits
     wire [GRANULES-1:0]     write_fix_by_granule;         // CB-6: 1 = the S2 write is a scrub, per granule (u_s2 -> u_r), 8 bits
     wire [TAG_W-1:0]        s2_write_tag;                 // the tag S2 writes, TAG_W = 50 bits
     wire                    s2_uniq;                      // the request needs the line in E / M
@@ -427,7 +425,6 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     wire                    vc_hit, vc_dirty, vc_shared;  // lookup of s2_line: hit; the line is dirty; shared
     wire [VC_ID_W-1:0]      vc_slot;                      // the hit slot, 3 bits
     wire [2:0]              vc_state;                     // its state (VC_VALID / VC_WBPEND / VC_MOVING)
-    wire                    vc_hit_valid, vc_hit_wbpend;  // CB-7 R1: the hit slot is VALID / WBPEND (VC outcome flops)
     wire [LINE_W-1:0]       vc_data;                      // its line, 512 bits
     wire                    vc_al_ok;                     // a slot is free for a victim
     wire [VC_ID_W-1:0]      vc_al_slot;                   // its number, 3 bits
@@ -572,7 +569,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_line (s2_line),
         .s2_store_or_refill_line (s2_store_or_refill_line), .fixed_line (fixed_line),                   // CB-6
         .s2_fixed_check (s2_fixed_check), .write_fix_by_granule (write_fix_by_granule),                 // CB-6
-        .s2_write_tag (s2_write_tag), .s2_fixed_tag_check (s2_fixed_tag_check),                       // CB-6t
+        .s2_write_tag (s2_write_tag),
         .s3_amo_v (s3_amo_v), .s3_way (s3_way), .s3_line (s3_line), .s3_merged (s3_merged),
         .s1_valid (s1_valid), .s1_kind (s1_kind), .s1_seat (s1_seat), .s1_req (s1_req), .s1_mid (s1_mid),
         .s1_line (s1_line), .s1_mway (s1_mway), .s1_mop (s1_mop), .s1_sinv (s1_sinv), .s1_sid (s1_sid),
@@ -603,7 +600,6 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_stored_check (s2_stored_check),                                                   // CB-6
         .s2_tag_synd (s2_tag_synd), .s2_tag_fix (), .s2_tag_ce (s2_tag_ce), .s2_tag_ue (s2_tag_ue),
         .s2_tag_blocked (s2_tag_blocked), .s2_tags (s2_tags),
-        .s2_tag_stored_check (s2_tag_stored_check),                                           // CB-6t
         .s2_way_onehot_copy (s2_way_onehot_copy), .s2_mid_onehot_copy (s2_mid_onehot_copy),  // CB-3
         .s2_kind_onehot_copy (s2_kind_onehot_copy), .s2_live_copy (s2_live_copy)             // CB-4c
     );
@@ -623,19 +619,17 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_data_synd (s2_data_synd), .s2_data_fix (s2_data_fix), .s2_data_ce (s2_data_ce), .s2_data_ue (s2_data_ue),
         .s2_stored_check (s2_stored_check),                                                   // CB-6
         .s2_tag_synd (s2_tag_synd), .s2_tag_ce (s2_tag_ce), .s2_tag_ue (s2_tag_ue),
-        .s2_tag_stored_check (s2_tag_stored_check),                                           // CB-6t
         .s2_seat_trained (s2_seat_trained), .s2_seat_pc (s2_seat_pc),
         .q2_data (q2_data),
         .mshr_hit (mshr_hit), .mshr_hid (mshr_hid), .mshr_hasd (mshr_hasd), .mshr_can (mshr_can), .mshr_aid (mshr_aid),
         .prefetch_can_allocate (pf_can_alloc),
         .vc_hit (vc_hit), .vc_slot (vc_slot), .vc_state (vc_state), .vc_data (vc_data), .vc_dirty (vc_dirty),
-        .vc_hit_valid (vc_hit_valid), .vc_hit_wbpend (vc_hit_wbpend),                         // CB-7 R1
         .nc_can (nc_can),
         .s2_refill (s2_refill), .s2_maint (s2_maint), .s2_st_wr (s2_st_wr), .s2_tag_fix_wr (s2_tag_fix_wr),
         .s2_write_way (s2_write_way), .s2_write_way_onehot (s2_write_way_onehot),            // CB-3
         .s2_store_or_refill_line (s2_store_or_refill_line), .fixed_line (fixed_line),                   // CB-6
         .s2_fixed_check (s2_fixed_check), .write_fix_by_granule (write_fix_by_granule),                 // CB-6
-        .s2_write_tag (s2_write_tag), .s2_fixed_tag_check (s2_fixed_tag_check),                       // CB-6t
+        .s2_write_tag (s2_write_tag),
         .s2_uniq (s2_uniq), .s2_amo1 (s2_amo1), .s2_alloc_is_write (s2_alloc_is_write),
         .s2_alloc_no_response (s2_alloc_no_response), .s2_alloc_is_prefetch (s2_alloc_is_prefetch),
         .s2_line_answer (s2_line_answer), .vec_release_valid (vec_release_valid), .vec_release_slot (vec_release_slot),
@@ -835,8 +829,6 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .lookup_line_data            (vc_data),
         .lookup_dirty                (vc_dirty),
         .lookup_shared               (vc_shared),
-        .lookup_hit_valid            (vc_hit_valid),        // TIMING OPT (CB-7 R1): the lowest matching slot is VALID
-        .lookup_hit_wbpend           (vc_hit_wbpend),       // TIMING OPT (CB-7 R1): the lowest matching slot is WBPEND
         .victim_slot_available       (vc_al_ok),
         .victim_slot_index           (vc_al_slot),
         .insert_valid                (vc_ins),

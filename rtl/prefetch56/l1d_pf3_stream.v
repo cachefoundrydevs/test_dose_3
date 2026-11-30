@@ -23,12 +23,9 @@
 //       offer flops: one flag per card (direct offer), the direct line
 //       picked by the hit vector (one-hot, early) and put together from
 //       one late bit (event line or kept ahead), the scan offer; the
-//       offer's line + 1 and - 1 are registered too (key window; for
-//       the direct offer both forms, event and kept, plus the late bit)
+//       offer's line + 1 and - 1 are registered too (key window)
 //   S3  offer = OR of the flags (cand_*, from flops; a duplicate flag
-//       drops its line here); the direct key's line +/- 1 is picked
-//       here from two flops by direct_from_event_q (CB-9);
-//       l1d_pf3_rank sends
+//       drops its line here); l1d_pf3_rank sends
 //       it (output register pf_req_*); the recent keys take the offer at
 //       the end of S3. The cards of the event now in S2 check only the
 //       recent keys: an S2 offer is made only when S3 is empty, so the
@@ -87,21 +84,12 @@
 //
 // LOGIC LEVELS (T-9, estimates): S1 fold 2 + card compare 4 + lane AND-OR
 //   2 = 8; S2 card about 9 -> per card offer flag; direct line: hit 1 +
-//   16-input AND-OR 4 (parallel); late bit: kept AND-OR 3
-//   (u_direct_event_or) + 2:1 1, fan-out 7; scan pick (round
+//   16-input AND-OR 4 (parallel), late bit OR 3 + 2:1 1; scan pick (round
 //   robin over 16) about 6; victim (one-hot classes, lowest card of the
 //   lowest class) about 7 + alloc AND 1; S3 offer OR of 17 flags 3,
 //   built OV_N = 11 times (rank control, rank data x 5, slot free, 4 key
 //   loads); the key
 //   window is flops only (the S3 offer is never in it when it counts).
-//
-// TIMING OPT (CB-9 R2, docs/CB9_DESIGN.md): d_evp (= OR of card_hit &
-//   card_devp) is its own kept AND-OR, u_direct_event_or, so it does not
-//   share the cards' ev_hit AND; only d_line (6 bits) waits for it in S2.
-//   The direct key's line +/- 1 is registered in both forms
-//   (direct_lp1_* / direct_lm1_*, event and kept) with d_evp
-//   (direct_from_event_q) and picked in S3; d_lp1_q / d_lm1_q are gone.
-//   Exact: offer_lp1 / offer_lm1 equal the old ones in every cycle.
 //
 // ASSUMPTIONS (V-9.2): A1 one record per cycle (lowest lane). A2 sizes
 //   powers of two, CONF_ON <= CONF_MAX, CONF_ON >= 1. A3 a prefetch is a
@@ -309,23 +297,17 @@ module l1d_pf3_stream #(
     reg  [TAG_W-1:0]         s_tag;          // 12 bits
     reg                      s_store;        // store stream
     reg  [LIP_W-1:0]         d_line;         // 6 bits: hit card's line
-    wire                     d_evp;          // it comes from the event line
-                                             //   (CB-9: u_direct_event_or)
+    reg                      d_evp;          // it comes from the event line
     reg                      d_up;           // the event steps up
     reg  [LIP_W-1:0]         d_kp;           // 6 bits: kept-ahead line
     reg  [LIP_W-1:0]         d_kp_p1;        // 6 bits: + 1
     reg  [LIP_W-1:0]         d_kp_m1;        // 6 bits: - 1
+    reg  [LIP_W-1:0]         d_lp1;          // 6 bits: its line + 1
+    reg  [LIP_W-1:0]         d_lm1;          // 6 bits: its line - 1
     reg  [LIP_W-1:0]         s_lp1;          // 6 bits: scan line + 1
     reg  [LIP_W-1:0]         s_lm1;          // 6 bits: scan line - 1
-    // CB-9: the direct key's line +/- 1 in both forms (S2 -> S3 flops);
-    // S3 picks by direct_from_event_q (the old S2 select, one flop later)
-    reg  [LIP_W-1:0]         direct_lp1_event; // LIP_W = 6 bits: event form + 1
-    reg  [LIP_W-1:0]         direct_lm1_event; // LIP_W = 6 bits: event form - 1
-    reg                      direct_from_event_q; // d_evp (flop)
-    reg  [LIP_W-1:0]         direct_lp1_event_q;  // LIP_W = 6 bits
-    reg  [LIP_W-1:0]         direct_lp1_kept_q;   // LIP_W = 6 bits
-    reg  [LIP_W-1:0]         direct_lm1_event_q;  // LIP_W = 6 bits
-    reg  [LIP_W-1:0]         direct_lm1_kept_q;   // LIP_W = 6 bits
+    reg  [LIP_W-1:0]         d_lp1_q;        // 6 bits (flop)
+    reg  [LIP_W-1:0]         d_lm1_q;        // 6 bits (flop)
     reg  [LIP_W-1:0]         s_lp1_q;        // 6 bits (flop)
     reg  [LIP_W-1:0]         s_lm1_q;        // 6 bits (flop)
     reg                      d_store;        // hit card's store bit
@@ -485,13 +467,8 @@ module l1d_pf3_stream #(
     // the keys' line +/- 1 (6-bit wrap, as the cards' ahead +/- 1): the
     // cards compare their stored ahead line with these instead of adding
     // 1 to ahead first; the offer's come ready-made from the card (flops)
-    // CB-9: the direct key's +/- 1 select moved behind the S2 flops
-    assign offer_lp1 = sgo_cp[3] ? s_lp1_q
-                     : (direct_from_event_q ? direct_lp1_event_q
-                                            : direct_lp1_kept_q);
-    assign offer_lm1 = sgo_cp[3] ? s_lm1_q
-                     : (direct_from_event_q ? direct_lm1_event_q
-                                            : direct_lm1_kept_q);
+    assign offer_lp1 = sgo_cp[3] ? s_lp1_q : d_lp1_q;
+    assign offer_lm1 = sgo_cp[3] ? s_lm1_q : d_lm1_q;
 
     genvar key_g; // window key
     generate
@@ -655,15 +632,6 @@ module l1d_pf3_stream #(
         end // for class_idx
     end // always victim_proc
 
-    // ---- S2 (CB-9): d_evp = OR of card_hit & card_devp as its own
-    //      kept block, so it does not share the cards' ev_hit AND (which
-    //      also drives the ahead / lead selects) ----
-    l1d_pf3_keep_or #(.N (NC)) u_direct_event_or (
-        .go   (card_hit),
-        .drop (~card_devp),
-        .out  (d_evp)
-    );
-
     // ---- S2: offers. A new offer only when the place is free (no offer
     //      in S3 and none held by the rank) ----
     assign slot_free = ~offer_cp[NB+2] & ~held;
@@ -678,6 +646,7 @@ module l1d_pf3_stream #(
         s_page  = {PAGE_NUM_W{1'b0}};
         s_tag   = {TAG_W{1'b0}};
         s_store = 1'b0;
+        d_evp   = 1'b0;
         d_up    = 1'b0;
         d_kp    = {LIP_W{1'b0}};
         d_kp_p1 = {LIP_W{1'b0}};
@@ -701,6 +670,7 @@ module l1d_pf3_stream #(
                       & card_tag[card_idx*TAG_W +: TAG_W]);
             s_store = s_store | (sel_q[card_idx] & card_store[card_idx]);
             // direct: the event's card (hit vector, one-hot and early)
+            d_evp   = d_evp | (card_hit[card_idx] & card_devp[card_idx]);
             d_up    = d_up | (card_hit[card_idx] & card_dup[card_idx]);
             d_kp    = d_kp | ({LIP_W{card_hit[card_idx]}}
                       & card_dline[card_idx*LIP_W +: LIP_W]);
@@ -713,10 +683,16 @@ module l1d_pf3_stream #(
         // the direct line: from the event line (+/- 1 by the step) or the
         // hit card's kept ahead; the late d_evp picks last (one bit OR of
         // 16 instead of a 6-bit select in every card)
-        direct_lp1_event = d_up ? e1_line_p2 : e1_line;
-        direct_lm1_event = d_up ? e1_line    : e1_line_m2;
-        // only the 6-bit line waits for d_evp here (fan-out 6 + 1)
-        d_line = d_evp ? (d_up ? e1_line_p1 : e1_line_m1) : d_kp;
+        if (d_evp) begin
+            d_line = d_up ? e1_line_p1 : e1_line_m1;
+            d_lp1  = d_up ? e1_line_p2 : e1_line;
+            d_lm1  = d_up ? e1_line    : e1_line_m2;
+        end
+        else begin
+            d_line = d_kp;
+            d_lp1  = d_kp_p1;
+            d_lm1  = d_kp_m1;
+        end // else (kept ahead)
     end // always offer_sel_proc
 
     // ---- scan pick for the next cycle (round robin, from flops) ----
@@ -769,11 +745,8 @@ module l1d_pf3_stream #(
         end // rst
         // offer data, loaded every cycle (used only with a flag)
         d_line_q  <= d_line;
-        direct_from_event_q <= d_evp;
-        direct_lp1_event_q  <= direct_lp1_event;
-        direct_lp1_kept_q   <= d_kp_p1;
-        direct_lm1_event_q  <= direct_lm1_event;
-        direct_lm1_kept_q   <= d_kp_m1;
+        d_lp1_q   <= d_lp1;
+        d_lm1_q   <= d_lm1;
         s_lp1_q   <= s_lp1;
         s_lm1_q   <= s_lm1;
         d_store_q <= d_store;

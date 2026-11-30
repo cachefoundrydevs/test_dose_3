@@ -11,8 +11,7 @@
 //   request of a newly confirmed stream (direct candidate) in S2, so
 //   that request reaches the unit's output three cycles after training.
 //   Later requests of the card come from the scan of l1d_pf3_stream.
-//   A card chosen to be allocated only notes it (alloc_q, a flop kept
-//   in 4 copies) and
+//   A card chosen to be allocated only notes it (alloc_q, a flop kept in 3 copies) and
 //   is written in the next cycle from the parent's flops of that event
 //   (p_*); meanwhile every read of the card goes through a "view" that
 //   already shows the new contents (2:1 select by alloc_q), so the late
@@ -96,24 +95,9 @@
 //
 // LOGIC LEVELS (T-9, estimate): S1 compare 4 (+ lane select 2 in the
 //   register mux, + view select 1); S2: ahead compares 4 from flops (in
-//   parallel: done, key +/- 1 duplicates), compare select 1, rule
+//   parallel: behind, done, key +/- 1 duplicates), compare select 1, rule
 //   3, line / duplicate select 2, write select 1 = about 10; alloc_en ->
-//   alloc_q (1 flop). CB-9: the behind compares are flops (behind_up_q,
-//   behind_dn_q, kept with lead_q = ahead - last), so ev_path is about
-//   4 levels from flops (compare select 1 + rule 2 + OR 1); the lead
-//   next is 2:1 selects like go_pick (ev_hit last).
-//
-// TIMING OPT (CB-9 R1, docs/CB9_DESIGN.md): the S2 behind compares
-//   (ahead_q <= last_q, ahead_q >= last_q) left the ev_path cone: the
-//   card keeps lead_q = ahead_q - last_q (LEAD_W = 7 bits, signed) and
-//   the two results behind_up_q / behind_dn_q as flops, written every
-//   cycle with ahead_q (u_lead_sel, ev_hit last). A fourth alloc_q copy
-//   (AQ_N = 4) drives lead_view. No port, stage or cycle changed.
-//
-// INVARIANT I-LEAD (CB-9): on a valid card outside the allocation view
-//   lead_q = ahead_q - last_q (signed, no wrap), behind_up_q = (ahead_q
-//   <= last_q), behind_dn_q = (ahead_q >= last_q); checked under
-//   L1D_DEBUG ("ERROR lead != ahead - last").
+//   alloc_q (1 flop).
 //
 // ASSUMPTIONS (V-9.2): A1 alloc_en and hit are never 1 together (a hit
 //   on a card with alloc_q updates the view). A2 the
@@ -214,7 +198,7 @@ module l1d_pf3_stream_card #(
     localparam [CONF_W-1:0] CONF_ONE   = 1;         // 1
     localparam [LIP_W-1:0]  LIP_ONE    = 1;         // 1
     localparam [LIP_W-1:0]  LIP_TWO    = 2;         // 2
-    localparam AQ_N = 4;                            // 4 copies of alloc_q
+    localparam AQ_N = 3;                            // 3 copies of alloc_q
     localparam NCLS = CONF_MAX + 2;                 // 5 victim classes
     localparam [NCLS-1:0] CLASS_FREE = 1;           // 5 bits: free card
     localparam [NCLS-1:0] CLASS_NEW  = 2;           // 5 bits: valid, conf 0
@@ -222,13 +206,6 @@ module l1d_pf3_stream_card #(
     localparam [WIDE_W-1:0] STEP_LEAD = DEPTH + 1;  // 5: target of last +/- 1
     localparam [WIDE_W-1:0] LAST_WIDE = (1 << LIP_W) - 1; // 63
     localparam [LIP_W-1:0]  LAST_LINE = (1 << LIP_W) - 1; // 63
-    // CB-9: the signed lead ahead - last (both 0..63, no wrap: -63..+63)
-    localparam LEAD_W = LIP_W + 1;                  // 7 bits: signed lead
-    localparam [LEAD_W-1:0] LEAD_ZERO  = 0;         // LEAD_W = 7 bits: 0
-    localparam [LEAD_W-1:0] LEAD_ONE   = 1;         // LEAD_W = 7 bits: +1
-    localparam [LEAD_W-1:0] LEAD_MINUS_ONE = {LEAD_W{1'b1}}; // 7 bits: -1
-    // the lead state: {behind up, behind down, lead}
-    localparam LEAD_STATE_W = LEAD_W + 2;           // 9 bits
 
     // ---- the card (flops) ----
     reg                   valid_q;   // card in use
@@ -259,14 +236,8 @@ module l1d_pf3_stream_card #(
     wire [LIP_W-1:0]      v_tdn;     // 6 bits: view of tdn_q
     reg                   store_q;   // store stream
     reg                   pend_q;    // lines still to ask
-    // CB-9: lead = ahead - last (signed, LEAD_W = 7 bits), written with
-    // ahead_q and last_q every cycle; valid on a valid card outside the
-    // allocation view (invariant I-LEAD, checked under L1D_DEBUG)
-    reg  [LEAD_W-1:0]     lead_q;      // LEAD_W = 7 bits: ahead_q - last_q
-    reg                   behind_up_q; // ahead_q <= last_q (lead <= 0)
-    reg                   behind_dn_q; // ahead_q >= last_q (lead >= 0)
     // allocated by the event before: AQ_N copies (rule T-6)
-    wire [AQ_N-1:0]       alloc_cp;  // AQ_N = 4 copies
+    wire [AQ_N-1:0]       alloc_cp;  // AQ_N = 3 copies
     wire                  alloc_d;   // next value: allocate, not while off
     // ---- view: the card as written (alloc_q: the new contents) ----
     wire                  v_valid;   // card in use
@@ -347,34 +318,6 @@ module l1d_pf3_stream_card #(
     reg                   own_dup_p1;   // {card tag, ahead + 1} was sent
     reg                   own_dup_m1;   // {card tag, ahead - 1} was sent
     reg                   s_dup_r;      // scan candidate duplicate
-    // CB-9: the lead state next (see the lead block in S2); each
-    // lead_state_* is LEAD_STATE_W = 9 bits {ahead <= last, ahead >= last,
-    // lead}
-    wire [LEAD_W-1:0]       lead_view;       // LEAD_W = 7 bits: lead as written
-                                             //   (allocation view: 0)
-    wire [LEAD_W-1:0]       lead_plus_one;   // LEAD_W = 7 bits: lead_view + 1
-    wire [LEAD_W-1:0]       lead_minus_one;  // LEAD_W = 7 bits: lead_view - 1
-    wire                    lead_negative;   // lead_view < 0
-    wire                    lead_is_zero;    // lead_view == 0
-    wire                    lead_is_one;     // lead_view == +1
-    wire                    lead_is_minus_one; // lead_view == -1
-    wire [LEAD_STATE_W-1:0] lead_state_same;  // LEAD_STATE_W = 9 bits: lead_view
-    wire [LEAD_STATE_W-1:0] lead_state_up;    // LEAD_STATE_W = 9 bits: lead_view + 1
-    wire [LEAD_STATE_W-1:0] lead_state_down;  // LEAD_STATE_W = 9 bits: lead_view - 1
-    wire [LEAD_STATE_W-1:0] lead_state_ahead; // LEAD_STATE_W = 9 bits: ahead +/- 1
-                                              //   by dir_q, last kept
-    wire [LEAD_STATE_W-1:0] lead_state_kept_go;   // LEAD_STATE_W = 9 bits: hit, kept,
-                                                  //   a line goes
-    wire [LEAD_STATE_W-1:0] lead_state_kept_stay; // LEAD_STATE_W = 9 bits: hit, kept,
-                                                  //   no line
-    wire [LEAD_STATE_W-1:0] lead_state_if_go;    // LEAD_STATE_W = 9 bits: not ev_hit,
-                                                 //   slot_go = 1
-    wire [LEAD_STATE_W-1:0] lead_state_if_stop;  // LEAD_STATE_W = 9 bits: not ev_hit,
-                                                 //   slot_go = 0
-    wire [LEAD_STATE_W-1:0] lead_state_if_other; // LEAD_STATE_W = 9 bits: not ev_hit
-    wire [LEAD_STATE_W-1:0] lead_state_if_event; // LEAD_STATE_W = 9 bits: ev_hit
-    wire [LEAD_STATE_W-1:0] lead_state_next;     // LEAD_STATE_W = 9 bits: picked by
-                                                 //   ev_hit (to flops)
 
     // ======================================================================
     // S1: compare the lanes with this card, keep the picked lane's result
@@ -392,7 +335,7 @@ module l1d_pf3_stream_card #(
         end // for copy_g
     endgenerate
     // copy 0: identity and last line (S1 compares, hit), 1: step rule
-    // state, 2: page, store bit, pending, 3 (CB-9): the lead view
+    // state, 2: page, store bit, pending
     assign v_valid   = valid_q | alloc_cp[0];
     assign v_tag     = alloc_cp[0] ? p_tag      : tag_q;
     assign v_page    = alloc_cp[2] ? p_page     : page_q;
@@ -463,9 +406,8 @@ module l1d_pf3_stream_card #(
     // "behind" is used only on a step (c_up: line = last + 1, c_dn: line =
     // last - 1, no wrap), so ahead < line is ahead <= last and ahead > line
     // is ahead >= last: two card flops, not the event copy (rule T-9)
-    // CB-9: both compares come from flops (lead flags, I-LEAD)
-    assign behind_up = behind_up_q;
-    assign behind_dn = behind_dn_q;
+    assign behind_up = (ahead_q <= last_q);
+    assign behind_dn = (ahead_q >= last_q);
 
     assign conf_unset   = (v_conf == {CONF_W{1'b0}});
     assign step_up      = c_up & (conf_unset | v_dir);
@@ -612,64 +554,6 @@ module l1d_pf3_stream_card #(
     );
 
     // ======================================================================
-    // CB-9: the lead state next {behind up, behind down, ahead - last},
-    // built like go_pick: three candidates from the lead flop (view, +1,
-    // -1) with their flags, the same early selects, ev_hit last
-    // ======================================================================
-    assign lead_view         = alloc_cp[3] ? LEAD_ZERO : lead_q;
-    assign lead_plus_one     = lead_view + LEAD_ONE;
-    assign lead_minus_one    = lead_view - LEAD_ONE;
-    assign lead_negative     = lead_view[LEAD_W-1];
-    assign lead_is_zero      = (lead_view == LEAD_ZERO);
-    assign lead_is_one       = (lead_view == LEAD_ONE);
-    assign lead_is_minus_one = (lead_view == LEAD_MINUS_ONE);
-    // the flags of each candidate from the view's bits (no adder in
-    // front): x + 1 <= 0 is x < 0, x + 1 >= 0 is x >= -1,
-    // x - 1 <= 0 is x <= 1, x - 1 >= 0 is x >= 1
-    assign lead_state_same = {lead_negative | lead_is_zero,
-                              ~lead_negative,
-                              lead_view};
-    assign lead_state_up   = {lead_negative,
-                              ~lead_negative | lead_is_minus_one,
-                              lead_plus_one};
-    assign lead_state_down = {lead_negative | lead_is_zero | lead_is_one,
-                              ~lead_negative & ~lead_is_zero,
-                              lead_minus_one};
-    // ahead +/- 1 by dir_q, last kept (scan line; same line kept)
-    assign lead_state_ahead = dir_q ? lead_state_up : lead_state_down;
-    // kept branch (hit, not ev_path): last = event line = last + 0 / +1
-    // / -1 (c_same / c_up / c_dn)
-    //   a line goes: ahead moves with last on a step (lead unchanged),
-    //                ahead +/- 1 by dir_q on the same line
-    //   no line:     ahead stays: lead - 1 on a step up, + 1 down
-    assign lead_state_kept_go   = c_same ? lead_state_ahead
-                                         : lead_state_same;
-    assign lead_state_kept_stay = c_up ? lead_state_down
-                                       : (c_dn ? lead_state_up
-                                               : lead_state_same);
-    // the same selects as oth_go / go_oth, slot_go after hit
-    assign lead_state_if_go     = hit ? (mk_kp ? lead_state_kept_go
-                                               : lead_state_kept_stay)
-                                      : (scan_go ? lead_state_ahead
-                                                 : lead_state_same);
-    assign lead_state_if_stop   = hit ? lead_state_kept_stay
-                                      : lead_state_same;
-    assign lead_state_if_other  = slot_go ? lead_state_if_go
-                                          : lead_state_if_stop;
-    // event branch: ahead = event line +/- 1 (a line goes) or the event
-    // line, last = event line: lead +1 / -1 / 0 (as go_ev)
-    assign lead_state_if_event  = (slot_go & mk_ev)
-                                  ? (c_up ? {1'b0, 1'b1, LEAD_ONE}
-                                          : {1'b1, 1'b0, LEAD_MINUS_ONE})
-                                  : {1'b1, 1'b1, LEAD_ZERO};
-    l1d_pf3_mux2 #(.W (LEAD_STATE_W)) u_lead_sel (
-        .sel (ev_hit),
-        .in1 (lead_state_if_event),
-        .in0 (lead_state_if_other),
-        .out (lead_state_next)
-    );
-
-    // ======================================================================
     // the card's flops: training update (wins), scan write, allocation
     // ======================================================================
     // next victim class: an allocation now -> valid, confidence 0 (class
@@ -739,10 +623,6 @@ module l1d_pf3_stream_card #(
             tdn_q     <= v_tdn;
         end // else (scan / hold / allocation)
         ahead_q <= go_pick[LIP_W-1:0];
-        // CB-9: the lead state, written with ahead_q (same selects)
-        lead_q      <= lead_state_next[LEAD_W-1:0];
-        behind_dn_q <= lead_state_next[LEAD_W];
-        behind_up_q <= lead_state_next[LEAD_W+1];
     end // always card_data_proc
 
     assign pend_out  = v_pend;
@@ -802,14 +682,6 @@ module l1d_pf3_stream_card #(
         end
         if (!rst && chk_step && (c_up ? kept_done_up : kept_done_dn) != chk_kdone) begin
             $display("[%0t] L1D PF3_STREAM_CARD ERROR kept done flop != event",
-                     $time);
-        end
-        // CB-9: I-LEAD: lead and flags equal the compares of the flops
-        if (!rst && valid_q && !alloc_cp[3]
-            && ((lead_q !== ({1'b0, ahead_q} - {1'b0, last_q}))
-                || (behind_up_q !== (ahead_q <= last_q))
-                || (behind_dn_q !== (ahead_q >= last_q)))) begin
-            $display("[%0t] L1D PF3_STREAM_CARD ERROR lead != ahead - last",
                      $time);
         end
         if (!rst && !flush && (go_pick != chk_pick)) begin

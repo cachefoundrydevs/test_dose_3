@@ -22,7 +22,9 @@ python3 "$HERE/gen_macros.py" "$OUT/macros" "$TECH" || exit 1
 
 FILES=""
 while read -r f; do
+    f=$(printf '%s' "$f" | tr -d '[:cntrl:]'); f=${f%%#*}; f=$(echo "$f" | xargs)   # no CR, no comment, no blanks (rtl.f may start with a # comment line)
     [[ -z "$f" || "$f" == -* || "$f" == rtl/common/l1d_sram_tdp.v ]] && continue
+    [[ -f "$ROOT/$f" ]] || { echo "run_pnr: file in filelists/rtl.f not found: $f"; exit 1; }
     FILES="$FILES $ROOT/$f"
 done < "$ROOT/filelists/rtl.f"
 FILES="$FILES $HERE/l1d_sram_tdp_asap7.v"

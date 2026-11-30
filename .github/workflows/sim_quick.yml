@@ -54,7 +54,7 @@ jobs:
             if grep -q "TEST PASSED" logs/run.log && ! grep -q "L1D.*ERROR" logs/run.log; then res=PASS; why="$(( $(date +%s) - start )) s"; else why="no TEST PASSED / ERROR / timeout after $(( $(date +%s) - start )) s"; fi
           fi
           mkdir -p out; echo "$res $name ($why)  [$TEST_LINE]" > out/result.txt
-          { grep -E "ERROR|expected|FAIL|mismatch" logs/run.log | grep -v "NOTE" | head -60; echo "--- tail ---"; } >> out/result.txt 2>/dev/null; tail -n 12 logs/run.log >> out/result.txt 2>/dev/null || head -30 logs/compile.log >> out/result.txt
+          { grep -E "ERROR|expected|FAIL|mismatch|^T78" logs/run.log | grep -v "NOTE" | head -400; echo "--- tail ---"; } >> out/result.txt 2>/dev/null; tail -n 12 logs/run.log >> out/result.txt 2>/dev/null || head -30 logs/compile.log >> out/result.txt
           cat out/result.txt
           echo "$name" | tr -c 'A-Za-z0-9_\n' '_' > out/name.txt
       - uses: actions/upload-artifact@v4

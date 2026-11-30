@@ -615,6 +615,13 @@ module tb_spec_coh;
         end
     endtask
 
+`ifdef TC78TRACE
+    // DEBUG ONLY (test repo branch): one line per cycle in a time window, port 2 pins, the snoop pins, the answers of port 2
+    always @(posedge clk) if (($time >= 1000 && $time <= 1700) || ($time >= 1000000 && $time <= 1700000))
+        $display("T78 %0t req2=%b stop2=%b rsp2=%b idx2=%0d rdena2=%b snpv=%b snpr=%b snpq=%b dir_hold=%b ansout=%0d",
+                 $time, req_valid[2], port_stop[2], rsp_valid[2], rsp_idx[2*IDX_BITS +: IDX_BITS], read_enable[2],
+                 snp_valid, snp_ready, snpr_valid, direct_hold_valid, answer_count);
+`endif
     // ---- TC78 (A-8): store and read snoop of one line close together:
     //      the snoop data is the line before or after the store, never a
     //      mix, and the store is never lost ----

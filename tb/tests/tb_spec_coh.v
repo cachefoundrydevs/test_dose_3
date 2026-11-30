@@ -2,9 +2,9 @@
     always @(posedge clk) begin
         if ($time <= 2500 || ($time >= 1000 && $time <= 2500000))
             if (({req_valid[2], port_stop[2], rsp_valid[2], snp_valid, snpr_valid} !== t78_prev) || rsp_valid[2] || req_valid[2])
-                $display("T78 %0t req2=%b stop2=%b rsp2=%b idx2=%0d rdena2=%b snpv=%b snpr=%b snpq=%b dir_hold=%b ansout=%0d outv=%b",
+                $display("T78 %0t req2=%b stop2=%b rsp2=%b idx2=%0d rdena2=%b snpv=%b snpr=%b snpq=%b dir_hold=%b ansout=%0d outv=%b%b%b%b",
                          $time, req_valid[2], port_stop[2], rsp_valid[2], rsp_idx[2*IDX_BITS +: IDX_BITS], read_enable[2],
-                         snp_valid, snp_ready, snpr_valid, direct_hold_valid, answer_count, out_v[2*NIDX +: NIDX]);
+                         snp_valid, snp_ready, snpr_valid, direct_hold_valid, answer_count, out_v[2*NIDX+3], out_v[2*NIDX+2], out_v[2*NIDX+1], out_v[2*NIDX+0]);
         t78_prev <= {req_valid[2], port_stop[2], rsp_valid[2], snp_valid, snpr_valid};
     end// ============================================================================
 // tb_spec_coh.v  -  spec test cases TC61 .. TC80: reset, flush / clean,
@@ -629,9 +629,9 @@ module tb_spec_coh;
     always @(posedge clk) begin
         if ($time <= 2500 || ($time >= 1000 && $time <= 2500000))
             if (({req_valid[2], port_stop[2], rsp_valid[2], snp_valid, snpr_valid} !== t78_prev) || rsp_valid[2] || req_valid[2])
-                $display("T78 %0t req2=%b stop2=%b rsp2=%b idx2=%0d snpv=%b snpq=%b dir_hold=%b ansout=%0d outv=%b",
+                $display("T78 %0t req2=%b stop2=%b rsp2=%b idx2=%0d snpv=%b snpq=%b dir_hold=%b ansout=%0d outv=%b%b%b%b",
                          $time, req_valid[2], port_stop[2], rsp_valid[2], rsp_idx[2*IDX_BITS +: IDX_BITS],
-                         snp_valid, snpr_valid, direct_hold_valid, answer_count, out_v[2*NIDX +: NIDX]);
+                         snp_valid, snpr_valid, direct_hold_valid, answer_count, out_v[2*NIDX+3], out_v[2*NIDX+2], out_v[2*NIDX+1], out_v[2*NIDX+0]);
         t78_prev <= {req_valid[2], port_stop[2], rsp_valid[2], snp_valid, snpr_valid};
     end
 `endif

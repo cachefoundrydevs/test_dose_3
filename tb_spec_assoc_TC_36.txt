@@ -1,0 +1,17 @@
+FAIL tb_spec_assoc_TC_36 (no TEST PASSED / ERROR / timeout after 150 s)  [tb_spec_assoc -d TC=36]
+ERROR: TC36: P1 and P2 of the same bank kept being answered
+CASE TC36 FAIL (1 errors)
+TEST FAILED: tb_spec_assoc (1 errors)
+--- tail ---
+SLOW 7565000: port 1 idx 1 kind 0 @0000000000076d98 took 404 cycles (sent at cycle 352)
+SLOW 7605000: port 2 idx 1 kind 1 @0000000000076e88 took 414 cycles (sent at cycle 346)
+SLOW 7655000: port 2 idx 2 kind 1 @0000000000076e90 took 418 cycles (sent at cycle 347)
+SLOW 7705000: port 2 idx 3 kind 1 @0000000000076e90 took 419 cycles (sent at cycle 351)
+SLOW 7755000: port 2 idx 4 kind 1 @0000000000076e80 took 418 cycles (sent at cycle 357)
+CASE TC36 FAIL (1 errors)
+spec cases: 1 run, 0 passed, 1 failed
+  failed: TC36
+stats: 21 requests (LD 16, ST 5, LR 0, SC 0, AMO 0), 21 answered; max latency per port: P0 408 P1 409 P2 419 P3 0
+latency histogram (cycles 4 | 5 | 6-7 | 8-11 | 12-23 | 24-63 | 64-255 | more): 2 0 0 1 0 3 0 15
+TEST FAILED: tb_spec_assoc (1 errors)
+tb/common/tb_ports_common.vh:728: $finish called at 7760000 (1ps)

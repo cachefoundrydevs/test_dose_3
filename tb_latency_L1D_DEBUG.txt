@@ -1,0 +1,46 @@
+PASS tb_latency_L1D_DEBUG (491 s)  [tb_latency -d L1D_DEBUG]
+  RESULT load miss: latency 27 cycles (expected 27) OK
+  RESULT load hit: latency 4 cycles (expected 4) OK
+  RESULT store hit: latency 4 cycles (expected 4) OK
+  RESULT store miss: latency 27 cycles (expected 27) OK
+  RESULT load A: latency 4 cycles (expected 4) OK
+  RESULT load B (same line): latency 4 cycles (expected 4) OK
+  RESULT load: latency 4 cycles (expected 4) OK
+  RESULT store behind load: latency 9 cycles (expected 9) OK
+  RESULT primary miss: latency 27 cycles (expected 27) OK
+  RESULT secondary miss (waits for install): latency 36 cycles (expected 36) OK
+  RESULT victim-cache load hit: latency 4 cycles (expected 4) OK
+  RESULT victim-cache store hit: latency 14 cycles (expected 14) OK
+  RESULT NC load: latency 21 cycles (expected 21) OK
+  RESULT NC store: latency 17 cycles (expected 17) OK
+  RESULT 12: load 0: latency 4 cycles (expected 4) OK
+  RESULT 12: load 3: latency 4 cycles (expected 4) OK
+  RESULT 12: load 4: latency 4 cycles (expected 4) OK
+  RESULT 12: load 7: latency 4 cycles (expected 4) OK
+  RESULT 13: load: latency 4 cycles (expected 4) OK
+  RESULT 13: load: latency 4 cycles (expected 4) OK
+  RESULT 13: load: latency 4 cycles (expected 4) OK
+  RESULT 13: load: latency 4 cycles (expected 4) OK
+  RESULT 13: load: latency 4 cycles (expected 4) OK
+  RESULT 13: load: latency 4 cycles (expected 4) OK
+  RESULT 13: load: latency 4 cycles (expected 4) OK
+  RESULT 13: load: latency 4 cycles (expected 4) OK
+  RESULT 15: miss: latency 27 cycles (expected 27) OK
+  RESULT 15: hit behind refill token: latency 4 cycles (expected 4) OK
+  RESULT 16: store hit: latency 4 cycles (expected 4) OK
+  RESULT : load hit, other line, during the write: latency 4 cycles (expected 4) OK
+  RESULT 17: store hit: latency 4 cycles (expected 4) OK
+  RESULT  of the stored bytes (blocked one cycle): latency 9 cycles (expected 9) OK
+--- tail ---
+[0] L1D B0 S3 RESP from pipeline  seat=1 idx=1     LD data=000045185a5a0000 (resp_free=2925)
+[0] L1D MERGE bank 0 -> output  idx=1     LD (visible next cycle)
+    c0+11  S2  response built (  data array)
+    c0+11  S2  answer pushed to the merger (pipeline), seat 1 freed
+    c0+12  OUT response idx 1 (load data)
+[0] L1D TOP  DONE  port 0 idx=1 LD C  addr=0000000000004518 latency=9 cycles
+  RESULT 17: store hit: latency 4 cycles (expected 4) OK
+  RESULT  of the stored bytes (blocked one cycle): latency 9 cycles (expected 9) OK
+  RESULT 17: load returns the store's data 000045185a5a0000 OK
+
+TEST PASSED
+tb/tests/tb_latency.v:477: $finish called at 15700000 (1ps)

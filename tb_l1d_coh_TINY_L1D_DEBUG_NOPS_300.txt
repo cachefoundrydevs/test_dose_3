@@ -1,0 +1,19 @@
+PASS tb_l1d_coh_TINY_L1D_DEBUG_NOPS_300 (3596 s)  [tb_l1d_coh -d TINY -d L1D_DEBUG -d "NOPS=300"]
+[0] L1D B0 S2 LSU  idx=6 SC addr=0000000000000120 -> FAIL (answer 1)
+[0] L1D B1 S2 LSU  idx=1 SC addr=0000000000000068 -> FAIL (answer 1)
+[0] L1D B0 S2 LSU  idx=7 SC addr=0000000000000c28 -> FAIL (answer 1)
+[0] L1D B2 S2 LSU  idx=3 SC addr=0000000000000090 -> FAIL (answer 1)
+[0] L1D B3 S2 LSU  idx=3 SC addr=00000000000015f0 -> FAIL (answer 1)
+--- tail ---
+[0] L1D TRACKER bank 3: entry 5 freed (free next = 8)
+[0] L1D B3 S2 LSU  idx=1 LD   addr=00000000000019f8 -> HIT way=0 data=b2dfe1632e4b94b1                         
+[0] L1D B3 S2 TRAIN port=0 pc=0000000000000000 addr=00000000000019f8 LD miss=0 pf_hit=0           
+[0] L1D B3 S3 RESP from pipeline  seat=5 idx=1     LD data=b2dfe1632e4b94b1 (resp_free=170)
+[0] L1D MERGE bank 3 -> output  idx=1     LD (visible next cycle)
+[0] L1D MSHR tb_l1d_coh.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 2 of 4 last=0 err=0 data=6588aff2193c43668dd0f71a21446b8e
+[0] L1D TOP  DONE  port 0 idx=1 LD C  addr=00000000000019f8 latency=16 cycles
+[0] L1D MSHR tb_l1d_coh.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 3 of 4 last=1 err=0 data=35587f82a9cc13365d6087aaf1143b5e
+events: snoop tag hits 62 (M handed over 26), snoop on VC slot 18, snoop waits install 3 / writeback 2, snoop vs MSHR still fetching 33
+        S installs 50, upgrades 11, cycles with a snoop buffered while a lock holds snoops 0, refill victim moved off the locked line 0
+TEST PASSED: tb_l1d_coh (748 requests, 247 snoops, mode A, seed 1)
+tb/tests/tb_l1d_coh.v:679: $finish called at 61500000 (1ps)

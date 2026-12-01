@@ -1,0 +1,1142 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+
+-- Executing script file `proof/elab_gold.ys' --
+
+1. Executing Verilog-2005 frontend: rtl/common/l1d_age_matrix.v
+Parsing Verilog input from `rtl/common/l1d_age_matrix.v' to AST representation.
+Warning: Encountered `translate_off' comment! Such legacy hot comments are supported by Yosys, but are not part of any formal language specification. Using a portable and standards-compliant construct such as `ifdef is recommended!
+Generating RTLIL representation for module `\l1d_age_matrix'.
+Successfully finished Verilog frontend.
+
+2. Executing Verilog-2005 frontend: rtl/common/l1d_pri_enc.v
+Parsing Verilog input from `rtl/common/l1d_pri_enc.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pri_enc'.
+Successfully finished Verilog frontend.
+
+3. Executing Verilog-2005 frontend: golden/l1d_victim_cache.v
+Parsing Verilog input from `golden/l1d_victim_cache.v' to AST representation.
+Generating RTLIL representation for module `\l1d_victim_cache'.
+Successfully finished Verilog frontend.
+
+4. Executing HIERARCHY pass (managing design hierarchy).
+
+4.1. Analyzing design hierarchy..
+Top module:  \l1d_victim_cache
+Used module:     \l1d_age_matrix
+Used module:         \l1d_pri_enc
+Parameter \N = 8
+Parameter \IDX_W = 3
+
+4.2. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pri_enc'.
+Parameter \N = 8
+Parameter \IDX_W = 3
+Generating RTLIL representation for module `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc'.
+Parameter \N = 8
+Parameter \IDX_W = 3
+
+4.3. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_age_matrix'.
+Parameter \N = 8
+Parameter \IDX_W = 3
+Generating RTLIL representation for module `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix'.
+
+4.4. Analyzing design hierarchy..
+Top module:  \l1d_victim_cache
+Used module:     $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix
+Used module:         \l1d_pri_enc
+Parameter \N = 8
+Parameter \IDX_W = 3
+Found cached RTLIL representation for module `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc'.
+
+4.5. Analyzing design hierarchy..
+Top module:  \l1d_victim_cache
+Used module:     $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix
+Used module:         $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc
+
+4.6. Analyzing design hierarchy..
+Top module:  \l1d_victim_cache
+Used module:     $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix
+Used module:         $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc
+Removing unused module `\l1d_pri_enc'.
+Removing unused module `\l1d_age_matrix'.
+Removed 2 unused modules.
+
+5. Executing PROC pass (convert processes to netlists).
+
+5.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 2 empty switches in `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+Cleaned up 2 empty switches.
+
+5.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Marked 1 switch rules as full_case in process $proc$golden/l1d_victim_cache.v:256$1404 in module l1d_victim_cache.
+Marked 1 switch rules as full_case in process $proc$golden/l1d_victim_cache.v:256$1388 in module l1d_victim_cache.
+Marked 1 switch rules as full_case in process $proc$golden/l1d_victim_cache.v:256$1372 in module l1d_victim_cache.
+Marked 1 switch rules as full_case in process $proc$golden/l1d_victim_cache.v:256$1356 in module l1d_victim_cache.
+Marked 8 switch rules as full_case in process $proc$golden/l1d_victim_cache.v:178$1320 in module l1d_victim_cache.
+Marked 8 switch rules as full_case in process $proc$golden/l1d_victim_cache.v:138$1239 in module l1d_victim_cache.
+Marked 11 switch rules as full_case in process $proc$golden/l1d_victim_cache.v:268$937 in module l1d_victim_cache.
+Marked 16 switch rules as full_case in process $proc$golden/l1d_victim_cache.v:208$622 in module l1d_victim_cache.
+Marked 8 switch rules as full_case in process $proc$golden/l1d_victim_cache.v:92$367 in module l1d_victim_cache.
+Marked 64 switch rules as full_case in process $proc$rtl/common/l1d_age_matrix.v:146$1779 in module $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.
+Marked 17 switch rules as full_case in process $proc$rtl/common/l1d_age_matrix.v:114$1618 in module $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.
+Marked 32 switch rules as full_case in process $proc$rtl/common/l1d_age_matrix.v:98$1591 in module $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.
+Marked 8 switch rules as full_case in process $proc$rtl/common/l1d_pri_enc.v:52$1581 in module $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.
+Removed a total of 0 dead cases.
+
+5.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 26 redundant assignments.
+Promoted 305 assignments to connections.
+
+5.4. Executing PROC_INIT pass (extract init attributes).
+
+5.5. Executing PROC_ARST pass (detect async resets in processes).
+
+5.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~178 debug messages>
+
+5.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1579'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1577'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1575'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1573'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1571'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1569'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1567'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1565'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1563'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1561'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1559'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1557'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1555'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1553'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1552'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1551'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1550'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1549'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1548'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1547'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1546'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1545'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1544'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1543'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1542'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1541'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1540'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1539'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1538'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1537'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1535'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1533'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1531'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1529'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1527'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1525'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1523'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1521'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1519'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1517'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1515'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1513'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1511'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1509'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1508'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1507'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1506'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1505'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1504'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1503'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1502'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1501'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1500'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1499'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1498'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1497'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1496'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1495'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1494'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1493'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1491'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1489'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1487'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1485'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1483'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1481'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1479'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1477'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1475'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1473'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1471'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1469'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1467'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1465'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1464'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1463'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1462'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1461'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1460'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1459'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1458'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1457'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1456'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1455'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1454'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1453'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1452'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1451'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1450'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1449'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1447'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1445'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1443'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1441'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1439'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1437'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1435'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1433'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1431'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1429'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1427'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1425'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1423'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1421'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1420'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1419'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1418'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1417'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1416'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1415'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1414'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1413'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1412'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1411'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1410'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1409'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1408'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1407'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1406'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1405'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1404'.
+     1/2: $0\use_c[3][7:0]
+     2/2: $0\lka_c[3][7:0]
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1388'.
+     1/2: $0\use_c[2][7:0]
+     2/2: $0\lka_c[2][7:0]
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1372'.
+     1/2: $0\use_c[1][7:0]
+     2/2: $0\lka_c[1][7:0]
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1356'.
+     1/2: $0\use_c[0][7:0]
+     2/2: $0\lka_c[0][7:0]
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:178$1320'.
+     1/8: $8\enc_oh$func$golden/l1d_victim_cache.v:178$359.$result[2:0]$1339
+     2/8: $7\enc_oh$func$golden/l1d_victim_cache.v:178$359.$result[2:0]$1337
+     3/8: $6\enc_oh$func$golden/l1d_victim_cache.v:178$359.$result[2:0]$1335
+     4/8: $5\enc_oh$func$golden/l1d_victim_cache.v:178$359.$result[2:0]$1333
+     5/8: $4\enc_oh$func$golden/l1d_victim_cache.v:178$359.$result[2:0]$1331
+     6/8: $3\enc_oh$func$golden/l1d_victim_cache.v:178$359.$result[2:0]$1329
+     7/8: $2\enc_oh$func$golden/l1d_victim_cache.v:178$359.$result[2:0]$1327
+     8/8: $1\enc_oh$func$golden/l1d_victim_cache.v:178$359.$result[2:0]$1325
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:169$1290'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:168$1260'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:138$1239'.
+     1/8: $8\enc_oh$func$golden/l1d_victim_cache.v:138$356.$result[2:0]$1258
+     2/8: $7\enc_oh$func$golden/l1d_victim_cache.v:138$356.$result[2:0]$1256
+     3/8: $6\enc_oh$func$golden/l1d_victim_cache.v:138$356.$result[2:0]$1254
+     4/8: $5\enc_oh$func$golden/l1d_victim_cache.v:138$356.$result[2:0]$1252
+     5/8: $4\enc_oh$func$golden/l1d_victim_cache.v:138$356.$result[2:0]$1250
+     6/8: $3\enc_oh$func$golden/l1d_victim_cache.v:138$356.$result[2:0]$1248
+     7/8: $2\enc_oh$func$golden/l1d_victim_cache.v:138$356.$result[2:0]$1246
+     8/8: $1\enc_oh$func$golden/l1d_victim_cache.v:138$356.$result[2:0]$1244
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:137$1209'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+     1/89: $2$mem2reg_wr$\dmem$golden/l1d_victim_cache.v:308$365_ADDR[2:0]$989
+     2/89: $2$mem2reg_wr$\dmem$golden/l1d_victim_cache.v:308$365_DATA[511:0]$990
+     3/89: $2$mem2reg_wr$\shr$golden/l1d_victim_cache.v:307$364_ADDR[2:0]$987
+     4/89: $2$mem2reg_wr$\shr$golden/l1d_victim_cache.v:307$364_DATA[0:0]$988
+     5/89: $2$mem2reg_wr$\dty$golden/l1d_victim_cache.v:306$363_ADDR[2:0]$985
+     6/89: $2$mem2reg_wr$\dty$golden/l1d_victim_cache.v:306$363_DATA[0:0]$986
+     7/89: $2$mem2reg_wr$\la$golden/l1d_victim_cache.v:305$362_ADDR[2:0]$983
+     8/89: $2$mem2reg_wr$\la$golden/l1d_victim_cache.v:305$362_DATA[57:0]$984
+     9/89: $2$mem2reg_wr$\dty$golden/l1d_victim_cache.v:302$361_ADDR[2:0]$981
+    10/89: $2$mem2reg_wr$\dty$golden/l1d_victim_cache.v:302$361_DATA[0:0]$982
+    11/89: $2$mem2reg_wr$\shr$golden/l1d_victim_cache.v:301$360_ADDR[2:0]$979
+    12/89: $2$mem2reg_wr$\shr$golden/l1d_victim_cache.v:301$360_DATA[0:0]$980
+    13/89: $2$lookahead\slot_freed_pulses$936[7:0]$967
+    14/89: $2$bitselwrite$pos$golden/l1d_victim_cache.v:291$354[2:0]$966
+    15/89: $0\use_q[7:0] [7]
+    16/89: $0\use_q[7:0] [6]
+    17/89: $0\use_q[7:0] [5]
+    18/89: $0\use_q[7:0] [4]
+    19/89: $0\use_q[7:0] [3]
+    20/89: $0\use_q[7:0] [2]
+    21/89: $0\use_q[7:0] [1]
+    22/89: $0\use_q[7:0] [0]
+    23/89: $1\s[31:0]
+    24/89: $0\iss[7][0:0]
+    25/89: $0\st[7][1:0]
+    26/89: $0\iss[6][0:0]
+    27/89: $0\st[6][1:0]
+    28/89: $0\iss[5][0:0]
+    29/89: $0\st[5][1:0]
+    30/89: $0\iss[4][0:0]
+    31/89: $0\st[4][1:0]
+    32/89: $0\iss[3][0:0]
+    33/89: $0\st[3][1:0]
+    34/89: $0\iss[2][0:0]
+    35/89: $0\st[2][1:0]
+    36/89: $0\iss[1][0:0]
+    37/89: $0\st[1][1:0]
+    38/89: $0\iss[0][0:0]
+    39/89: $0\st[0][1:0]
+    40/89: $1$lookahead\slot_freed_pulses$936[7:0]$965
+    41/89: $0\lk_addr_q[7:0]
+    42/89: $1$mem2reg_wr$\dmem$golden/l1d_victim_cache.v:308$365_DATA[511:0]$964
+    43/89: $1$mem2reg_wr$\dmem$golden/l1d_victim_cache.v:308$365_ADDR[2:0]$963
+    44/89: $1$mem2reg_wr$\shr$golden/l1d_victim_cache.v:307$364_DATA[0:0]$962
+    45/89: $1$mem2reg_wr$\shr$golden/l1d_victim_cache.v:307$364_ADDR[2:0]$961
+    46/89: $1$mem2reg_wr$\dty$golden/l1d_victim_cache.v:306$363_DATA[0:0]$960
+    47/89: $1$mem2reg_wr$\dty$golden/l1d_victim_cache.v:306$363_ADDR[2:0]$959
+    48/89: $1$mem2reg_wr$\la$golden/l1d_victim_cache.v:305$362_DATA[57:0]$958
+    49/89: $1$mem2reg_wr$\la$golden/l1d_victim_cache.v:305$362_ADDR[2:0]$957
+    50/89: $1$mem2reg_wr$\dty$golden/l1d_victim_cache.v:302$361_DATA[0:0]$956
+    51/89: $1$mem2reg_wr$\dty$golden/l1d_victim_cache.v:302$361_ADDR[2:0]$955
+    52/89: $1$mem2reg_wr$\shr$golden/l1d_victim_cache.v:301$360_DATA[0:0]$954
+    53/89: $1$mem2reg_wr$\shr$golden/l1d_victim_cache.v:301$360_ADDR[2:0]$953
+    54/89: $1$bitselwrite$pos$golden/l1d_victim_cache.v:291$354[2:0]$952
+    55/89: $0\dmem[7][511:0]
+    56/89: $0\dmem[6][511:0]
+    57/89: $0\dmem[5][511:0]
+    58/89: $0\dmem[4][511:0]
+    59/89: $0\dmem[3][511:0]
+    60/89: $0\dmem[2][511:0]
+    61/89: $0\dmem[1][511:0]
+    62/89: $0\dmem[0][511:0]
+    63/89: $0\shr[7][0:0]
+    64/89: $0\shr[6][0:0]
+    65/89: $0\shr[5][0:0]
+    66/89: $0\shr[4][0:0]
+    67/89: $0\shr[3][0:0]
+    68/89: $0\shr[2][0:0]
+    69/89: $0\shr[1][0:0]
+    70/89: $0\shr[0][0:0]
+    71/89: $0\dty[7][0:0]
+    72/89: $0\dty[6][0:0]
+    73/89: $0\dty[5][0:0]
+    74/89: $0\dty[4][0:0]
+    75/89: $0\dty[3][0:0]
+    76/89: $0\dty[2][0:0]
+    77/89: $0\dty[1][0:0]
+    78/89: $0\dty[0][0:0]
+    79/89: $0\la[7][57:0]
+    80/89: $0\la[6][57:0]
+    81/89: $0\la[5][57:0]
+    82/89: $0\la[4][57:0]
+    83/89: $0\la[3][57:0]
+    84/89: $0\la[2][57:0]
+    85/89: $0\la[1][57:0]
+    86/89: $0\la[0][57:0]
+    87/89: $0\wb_oh[7:0]
+    88/89: $0\wb_slot[2:0]
+    89/89: $0\wb_act[0:0]
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:230$927'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+     1/16: $16\st_base[2:0]
+     2/16: $15\st_base[2:0]
+     3/16: $14\st_base[2:0]
+     4/16: $13\st_base[2:0]
+     5/16: $12\st_base[2:0]
+     6/16: $11\st_base[2:0]
+     7/16: $10\st_base[2:0]
+     8/16: $9\st_base[2:0]
+     9/16: $8\st_base[2:0]
+    10/16: $7\st_base[2:0]
+    11/16: $6\st_base[2:0]
+    12/16: $5\st_base[2:0]
+    13/16: $4\st_base[2:0]
+    14/16: $3\st_base[2:0]
+    15/16: $2\st_base[2:0]
+    16/16: $1\st_base[2:0]
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:190$588'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:182$491'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:105$412'.
+Creating decoders for process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:92$367'.
+     1/8: $8\lk_idx[2:0]
+     2/8: $7\lk_idx[2:0]
+     3/8: $6\lk_idx[2:0]
+     4/8: $5\lk_idx[2:0]
+     5/8: $4\lk_idx[2:0]
+     6/8: $3\lk_idx[2:0]
+     7/8: $2\lk_idx[2:0]
+     8/8: $1\lk_idx[2:0]
+Creating decoders for process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$1779'.
+     1/64: $64\oldest_onehot[7:7]
+     2/64: $63\oldest_onehot[7:7]
+     3/64: $62\oldest_onehot[7:7]
+     4/64: $61\oldest_onehot[7:7]
+     5/64: $60\oldest_onehot[7:7]
+     6/64: $59\oldest_onehot[7:7]
+     7/64: $58\oldest_onehot[7:7]
+     8/64: $57\oldest_onehot[7:7]
+     9/64: $56\oldest_onehot[6:6]
+    10/64: $55\oldest_onehot[6:6]
+    11/64: $54\oldest_onehot[6:6]
+    12/64: $53\oldest_onehot[6:6]
+    13/64: $52\oldest_onehot[6:6]
+    14/64: $51\oldest_onehot[6:6]
+    15/64: $50\oldest_onehot[6:6]
+    16/64: $49\oldest_onehot[6:6]
+    17/64: $48\oldest_onehot[5:5]
+    18/64: $47\oldest_onehot[5:5]
+    19/64: $46\oldest_onehot[5:5]
+    20/64: $45\oldest_onehot[5:5]
+    21/64: $44\oldest_onehot[5:5]
+    22/64: $43\oldest_onehot[5:5]
+    23/64: $42\oldest_onehot[5:5]
+    24/64: $41\oldest_onehot[5:5]
+    25/64: $40\oldest_onehot[4:4]
+    26/64: $39\oldest_onehot[4:4]
+    27/64: $38\oldest_onehot[4:4]
+    28/64: $37\oldest_onehot[4:4]
+    29/64: $36\oldest_onehot[4:4]
+    30/64: $35\oldest_onehot[4:4]
+    31/64: $34\oldest_onehot[4:4]
+    32/64: $33\oldest_onehot[4:4]
+    33/64: $32\oldest_onehot[3:3]
+    34/64: $31\oldest_onehot[3:3]
+    35/64: $30\oldest_onehot[3:3]
+    36/64: $29\oldest_onehot[3:3]
+    37/64: $28\oldest_onehot[3:3]
+    38/64: $27\oldest_onehot[3:3]
+    39/64: $26\oldest_onehot[3:3]
+    40/64: $25\oldest_onehot[3:3]
+    41/64: $24\oldest_onehot[2:2]
+    42/64: $23\oldest_onehot[2:2]
+    43/64: $22\oldest_onehot[2:2]
+    44/64: $21\oldest_onehot[2:2]
+    45/64: $20\oldest_onehot[2:2]
+    46/64: $19\oldest_onehot[2:2]
+    47/64: $18\oldest_onehot[2:2]
+    48/64: $17\oldest_onehot[2:2]
+    49/64: $16\oldest_onehot[1:1]
+    50/64: $15\oldest_onehot[1:1]
+    51/64: $14\oldest_onehot[1:1]
+    52/64: $13\oldest_onehot[1:1]
+    53/64: $12\oldest_onehot[1:1]
+    54/64: $11\oldest_onehot[1:1]
+    55/64: $10\oldest_onehot[1:1]
+    56/64: $9\oldest_onehot[1:1]
+    57/64: $8\oldest_onehot[0:0]
+    58/64: $7\oldest_onehot[0:0]
+    59/64: $6\oldest_onehot[0:0]
+    60/64: $5\oldest_onehot[0:0]
+    61/64: $4\oldest_onehot[0:0]
+    62/64: $3\oldest_onehot[0:0]
+    63/64: $2\oldest_onehot[0:0]
+    64/64: $1\oldest_onehot[0:0]
+Creating decoders for process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+     1/83: $5$lookahead\older[7]$1617[7:0]$1771
+     2/83: $5$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1590[2:0]$1770
+     3/83: $4$lookahead\older[7]$1617[7:0]$1768
+     4/83: $4$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1590[2:0]$1767
+     5/83: $5$lookahead\older[6]$1616[7:0]$1759
+     6/83: $5$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1589[2:0]$1758
+     7/83: $4$lookahead\older[6]$1616[7:0]$1756
+     8/83: $4$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1589[2:0]$1755
+     9/83: $5$lookahead\older[5]$1615[7:0]$1747
+    10/83: $5$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1588[2:0]$1746
+    11/83: $4$lookahead\older[5]$1615[7:0]$1744
+    12/83: $4$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1588[2:0]$1743
+    13/83: $5$lookahead\older[4]$1614[7:0]$1735
+    14/83: $5$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1587[2:0]$1734
+    15/83: $4$lookahead\older[4]$1614[7:0]$1732
+    16/83: $4$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1587[2:0]$1731
+    17/83: $5$lookahead\older[3]$1613[7:0]$1723
+    18/83: $5$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1586[2:0]$1722
+    19/83: $4$lookahead\older[3]$1613[7:0]$1720
+    20/83: $4$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1586[2:0]$1719
+    21/83: $5$lookahead\older[2]$1612[7:0]$1711
+    22/83: $5$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1585[2:0]$1710
+    23/83: $4$lookahead\older[2]$1612[7:0]$1708
+    24/83: $4$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1585[2:0]$1707
+    25/83: $5$lookahead\older[1]$1611[7:0]$1699
+    26/83: $5$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1584[2:0]$1698
+    27/83: $4$lookahead\older[1]$1611[7:0]$1696
+    28/83: $4$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1584[2:0]$1695
+    29/83: $5$lookahead\older[0]$1610[7:0]$1687
+    30/83: $5$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1583[2:0]$1686
+    31/83: $4$lookahead\older[0]$1610[7:0]$1684
+    32/83: $4$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1583[2:0]$1683
+    33/83: $3\i[31:0]
+    34/83: $3$lookahead\older[7]$1617[7:0]$1682
+    35/83: $3$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1590[2:0]$1674
+    36/83: $3$lookahead\older[6]$1616[7:0]$1681
+    37/83: $3$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1589[2:0]$1673
+    38/83: $3$lookahead\older[5]$1615[7:0]$1680
+    39/83: $3$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1588[2:0]$1672
+    40/83: $3$lookahead\older[4]$1614[7:0]$1679
+    41/83: $3$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1587[2:0]$1671
+    42/83: $3$lookahead\older[3]$1613[7:0]$1678
+    43/83: $3$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1586[2:0]$1670
+    44/83: $3$lookahead\older[2]$1612[7:0]$1677
+    45/83: $3$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1585[2:0]$1669
+    46/83: $3$lookahead\older[1]$1611[7:0]$1676
+    47/83: $3$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1584[2:0]$1668
+    48/83: $3$lookahead\older[0]$1610[7:0]$1675
+    49/83: $3$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1583[2:0]$1667
+    50/83: $2$lookahead\older[7]$1617[7:0]$1666
+    51/83: $2$lookahead\older[6]$1616[7:0]$1665
+    52/83: $2$lookahead\older[5]$1615[7:0]$1664
+    53/83: $2$lookahead\older[4]$1614[7:0]$1663
+    54/83: $2$lookahead\older[3]$1613[7:0]$1662
+    55/83: $2$lookahead\older[2]$1612[7:0]$1661
+    56/83: $2$lookahead\older[1]$1611[7:0]$1660
+    57/83: $2$lookahead\older[0]$1610[7:0]$1659
+    58/83: $2$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1590[2:0]$1658
+    59/83: $2$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1589[2:0]$1657
+    60/83: $2$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1588[2:0]$1656
+    61/83: $2$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1587[2:0]$1655
+    62/83: $2$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1586[2:0]$1654
+    63/83: $2$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1585[2:0]$1653
+    64/83: $2$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1584[2:0]$1652
+    65/83: $2$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1583[2:0]$1651
+    66/83: $2\i[31:0]
+    67/83: $1\i[31:0]
+    68/83: $1$lookahead\older[7]$1617[7:0]$1650
+    69/83: $1$lookahead\older[6]$1616[7:0]$1649
+    70/83: $1$lookahead\older[5]$1615[7:0]$1648
+    71/83: $1$lookahead\older[4]$1614[7:0]$1647
+    72/83: $1$lookahead\older[3]$1613[7:0]$1646
+    73/83: $1$lookahead\older[2]$1612[7:0]$1645
+    74/83: $1$lookahead\older[1]$1611[7:0]$1644
+    75/83: $1$lookahead\older[0]$1610[7:0]$1643
+    76/83: $1$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1590[2:0]$1642
+    77/83: $1$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1589[2:0]$1641
+    78/83: $1$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1588[2:0]$1640
+    79/83: $1$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1587[2:0]$1639
+    80/83: $1$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1586[2:0]$1638
+    81/83: $1$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1585[2:0]$1637
+    82/83: $1$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1584[2:0]$1636
+    83/83: $1$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1583[2:0]$1635
+Creating decoders for process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+     1/32: $4\multi_row_next[7][7:0]
+     2/32: $3\multi_row_next[7][7:0]
+     3/32: $2\multi_row_next[7][7:0]
+     4/32: $1\multi_row_next[7][7:0]
+     5/32: $4\multi_row_next[6][7:0]
+     6/32: $3\multi_row_next[6][7:0]
+     7/32: $2\multi_row_next[6][7:0]
+     8/32: $1\multi_row_next[6][7:0]
+     9/32: $4\multi_row_next[5][7:0]
+    10/32: $3\multi_row_next[5][7:0]
+    11/32: $2\multi_row_next[5][7:0]
+    12/32: $1\multi_row_next[5][7:0]
+    13/32: $4\multi_row_next[4][7:0]
+    14/32: $3\multi_row_next[4][7:0]
+    15/32: $2\multi_row_next[4][7:0]
+    16/32: $1\multi_row_next[4][7:0]
+    17/32: $4\multi_row_next[3][7:0]
+    18/32: $3\multi_row_next[3][7:0]
+    19/32: $2\multi_row_next[3][7:0]
+    20/32: $1\multi_row_next[3][7:0]
+    21/32: $4\multi_row_next[2][7:0]
+    22/32: $3\multi_row_next[2][7:0]
+    23/32: $2\multi_row_next[2][7:0]
+    24/32: $1\multi_row_next[2][7:0]
+    25/32: $4\multi_row_next[1][7:0]
+    26/32: $3\multi_row_next[1][7:0]
+    27/32: $2\multi_row_next[1][7:0]
+    28/32: $1\multi_row_next[1][7:0]
+    29/32: $4\multi_row_next[0][7:0]
+    30/32: $3\multi_row_next[0][7:0]
+    31/32: $2\multi_row_next[0][7:0]
+    32/32: $1\multi_row_next[0][7:0]
+Creating decoders for process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.$proc$rtl/common/l1d_pri_enc.v:52$1581'.
+     1/8: $8\lowest_set_index[2:0]
+     2/8: $7\lowest_set_index[2:0]
+     3/8: $6\lowest_set_index[2:0]
+     4/8: $5\lowest_set_index[2:0]
+     5/8: $4\lowest_set_index[2:0]
+     6/8: $3\lowest_set_index[2:0]
+     7/8: $2\lowest_set_index[2:0]
+     8/8: $1\lowest_set_index[2:0]
+
+5.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[14]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1579'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[14]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1577'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[13]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1575'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[13]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1573'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[12]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1571'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[12]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1569'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[11]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1567'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[11]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1565'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[10]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1563'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[10]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1561'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[9]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1559'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[9]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1557'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[8]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1555'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[8]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1553'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[7]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1552'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[7]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1551'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[6]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1550'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[6]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1549'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[5]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1548'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[5]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1547'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[4]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1546'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[4]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1545'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[3]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1544'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[3]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1543'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[2]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1542'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[2]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1541'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[1]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1540'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[1]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1539'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].ta[0]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1538'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[3].tv[0]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1537'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[14]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1535'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[14]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1533'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[13]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1531'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[13]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1529'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[12]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1527'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[12]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1525'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[11]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1523'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[11]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1521'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[10]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1519'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[10]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1517'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[9]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1515'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[9]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1513'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[8]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1511'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[8]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1509'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[7]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1508'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[7]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1507'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[6]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1506'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[6]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1505'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[5]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1504'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[5]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1503'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[4]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1502'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[4]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1501'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[3]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1500'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[3]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1499'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[2]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1498'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[2]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1497'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[1]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1496'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[1]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1495'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].ta[0]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1494'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[2].tv[0]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1493'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[14]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1491'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[14]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1489'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[13]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1487'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[13]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1485'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[12]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1483'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[12]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1481'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[11]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1479'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[11]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1477'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[10]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1475'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[10]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1473'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[9]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1471'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[9]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1469'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[8]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1467'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[8]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1465'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[7]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1464'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[7]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1463'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[6]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1462'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[6]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1461'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[5]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1460'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[5]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1459'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[4]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1458'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[4]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1457'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[3]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1456'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[3]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1455'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[2]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1454'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[2]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1453'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[1]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1452'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[1]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1451'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].ta[0]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1450'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[1].tv[0]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1449'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[14]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1447'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[14]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1445'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[13]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1443'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[13]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1441'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[12]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1439'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[12]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1437'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[11]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1435'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[11]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1433'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[10]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1431'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[10]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1429'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[9]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1427'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[9]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1425'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[8]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1423'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[8]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1421'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[7]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1420'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[7]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1419'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[6]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1418'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[6]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1417'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[5]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1416'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[5]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1415'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[4]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1414'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[4]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1413'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[3]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1412'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[3]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1411'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[2]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1410'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[2]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1409'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[1]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1408'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[1]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1407'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].ta[0]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1406'.
+No latch inferred for signal `\l1d_victim_cache.\g_lkd[0].tv[0]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1405'.
+No latch inferred for signal `\l1d_victim_cache.\enc_oh$func$golden/l1d_victim_cache.v:178$353.$result' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:178$1320'.
+No latch inferred for signal `\l1d_victim_cache.\lowest_oh$func$golden/l1d_victim_cache.v:169$352.$result' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:169$1290'.
+No latch inferred for signal `\l1d_victim_cache.\lowest_oh$func$golden/l1d_victim_cache.v:168$351.$result' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:168$1260'.
+No latch inferred for signal `\l1d_victim_cache.\enc_oh$func$golden/l1d_victim_cache.v:138$350.$result' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:138$1239'.
+No latch inferred for signal `\l1d_victim_cache.\lowest_oh$func$golden/l1d_victim_cache.v:137$349.$result' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:137$1209'.
+No latch inferred for signal `\l1d_victim_cache.\use_n' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:230$927'.
+No latch inferred for signal `\l1d_victim_cache.\un' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:230$927'.
+No latch inferred for signal `\l1d_victim_cache.\match_n' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\iss_n' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_base' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_ovr' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_o' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\ovr' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\wbe' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\h_swp' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\h_snp' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\h_rel' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\h_ins' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\m_ln' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\h_hand' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\sn' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_n[0]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_n[1]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_n[2]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_n[3]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_n[4]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_n[5]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_n[6]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\st_n[7]' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+No latch inferred for signal `\l1d_victim_cache.\wb_la' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:190$588'.
+No latch inferred for signal `\l1d_victim_cache.\wb_data' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:190$588'.
+No latch inferred for signal `\l1d_victim_cache.\w' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:190$588'.
+No latch inferred for signal `\l1d_victim_cache.\wb_set' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:182$491'.
+No latch inferred for signal `\l1d_victim_cache.\v' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:182$491'.
+No latch inferred for signal `\l1d_victim_cache.\q' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:105$412'.
+No latch inferred for signal `\l1d_victim_cache.\lk_st' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:105$412'.
+No latch inferred for signal `\l1d_victim_cache.\lk_dty' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:105$412'.
+No latch inferred for signal `\l1d_victim_cache.\lk_shr' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:105$412'.
+No latch inferred for signal `\l1d_victim_cache.\lk_first' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:92$367'.
+No latch inferred for signal `\l1d_victim_cache.\lk_seen' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:92$367'.
+No latch inferred for signal `\l1d_victim_cache.\lk_idx' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:92$367'.
+No latch inferred for signal `\l1d_victim_cache.\q' from process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:92$367'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\a' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$1779'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\b' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$1779'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\oldest_onehot' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$1779'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_all' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\grp' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\later_grp' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\row_idx' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_later[0]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_later[1]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_later[2]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_later[3]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_row_next[0]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_row_next[1]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_row_next[2]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_row_next[3]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_row_next[4]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_row_next[5]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_row_next[6]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\multi_row_next[7]' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.\i' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.$proc$rtl/common/l1d_pri_enc.v:52$1581'.
+No latch inferred for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.\lowest_set_index' from process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.$proc$rtl/common/l1d_pri_enc.v:52$1581'.
+
+5.9. Executing PROC_DFF pass (convert process syncs to FFs).
+Creating register for signal `\l1d_victim_cache.\lka_c[3]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1404'.
+  created $dff cell `$procdff$3561' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\use_c[3]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1404'.
+  created $dff cell `$procdff$3562' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\lka_c[2]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1388'.
+  created $dff cell `$procdff$3563' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\use_c[2]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1388'.
+  created $dff cell `$procdff$3564' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\lka_c[1]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1372'.
+  created $dff cell `$procdff$3565' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\use_c[1]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1372'.
+  created $dff cell `$procdff$3566' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\lka_c[0]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1356'.
+  created $dff cell `$procdff$3567' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\use_c[0]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1356'.
+  created $dff cell `$procdff$3568' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\slot_freed_pulses' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3569' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\use_q' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3570' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\lk_addr_q' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3571' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\wb_act' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3572' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\wb_slot' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3573' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\wb_oh' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3574' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\s' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3575' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$bitselwrite$pos$golden/l1d_victim_cache.v:291$354' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3576' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\st[0]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3577' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\st[1]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3578' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\st[2]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3579' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\st[3]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3580' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\st[4]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3581' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\st[5]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3582' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\st[6]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3583' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\st[7]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3584' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\la[0]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3585' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\la[1]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3586' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\la[2]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3587' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\la[3]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3588' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\la[4]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3589' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\la[5]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3590' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\la[6]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3591' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\la[7]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3592' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dty[0]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3593' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dty[1]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3594' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dty[2]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3595' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dty[3]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3596' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dty[4]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3597' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dty[5]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3598' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dty[6]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3599' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dty[7]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3600' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\shr[0]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3601' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\shr[1]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3602' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\shr[2]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3603' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\shr[3]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3604' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\shr[4]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3605' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\shr[5]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3606' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\shr[6]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3607' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\shr[7]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3608' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\iss[0]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3609' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\iss[1]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3610' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\iss[2]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3611' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\iss[3]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3612' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\iss[4]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3613' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\iss[5]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3614' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\iss[6]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3615' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\iss[7]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3616' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dmem[0]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3617' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dmem[1]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3618' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dmem[2]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3619' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dmem[3]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3620' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dmem[4]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3621' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dmem[5]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3622' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dmem[6]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3623' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.\dmem[7]' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3624' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\shr$golden/l1d_victim_cache.v:301$360_ADDR' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3625' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\shr$golden/l1d_victim_cache.v:301$360_DATA' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3626' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\dty$golden/l1d_victim_cache.v:302$361_ADDR' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3627' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\dty$golden/l1d_victim_cache.v:302$361_DATA' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3628' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\la$golden/l1d_victim_cache.v:305$362_ADDR' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3629' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\la$golden/l1d_victim_cache.v:305$362_DATA' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3630' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\dty$golden/l1d_victim_cache.v:306$363_ADDR' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3631' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\dty$golden/l1d_victim_cache.v:306$363_DATA' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3632' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\shr$golden/l1d_victim_cache.v:307$364_ADDR' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3633' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\shr$golden/l1d_victim_cache.v:307$364_DATA' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3634' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\dmem$golden/l1d_victim_cache.v:308$365_ADDR' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3635' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$mem2reg_wr$\dmem$golden/l1d_victim_cache.v:308$365_DATA' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3636' with positive edge clock.
+Creating register for signal `\l1d_victim_cache.$lookahead\slot_freed_pulses$936' using process `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+  created $dff cell `$procdff$3637' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\i' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3638' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\older[0]' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3639' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\older[1]' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3640' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\older[2]' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3641' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\older[3]' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3642' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\older[4]' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3643' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\older[5]' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3644' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\older[6]' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3645' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.\older[7]' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3646' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1583' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3647' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1584' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3648' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1585' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3649' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1586' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3650' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1587' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3651' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1588' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3652' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1589' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3653' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$bitselwrite$pos$rtl/common/l1d_age_matrix.v:128$1590' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3654' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$lookahead\older[0]$1610' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3655' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$lookahead\older[1]$1611' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3656' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$lookahead\older[2]$1612' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3657' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$lookahead\older[3]$1613' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3658' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$lookahead\older[4]$1614' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3659' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$lookahead\older[5]$1615' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3660' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$lookahead\older[6]$1616' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3661' with positive edge clock.
+Creating register for signal `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$lookahead\older[7]$1617' using process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+  created $dff cell `$procdff$3662' with positive edge clock.
+
+5.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+5.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1579'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1577'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1575'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1573'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1571'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1569'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1567'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1565'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1563'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1561'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1559'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1557'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1555'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1553'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1552'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1551'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1550'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1549'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1548'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1547'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1546'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1545'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1544'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1543'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1542'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1541'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1540'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1539'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1538'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1537'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1535'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1533'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1531'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1529'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1527'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1525'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1523'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1521'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1519'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1517'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1515'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1513'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1511'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1509'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1508'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1507'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1506'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1505'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1504'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1503'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1502'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1501'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1500'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1499'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1498'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1497'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1496'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1495'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1494'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1493'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1491'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1489'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1487'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1485'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1483'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1481'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1479'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1477'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1475'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1473'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1471'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1469'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1467'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1465'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1464'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1463'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1462'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1461'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1460'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1459'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1458'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1457'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1456'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1455'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1454'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1453'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1452'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1451'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1450'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1449'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1447'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1445'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1443'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1441'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1439'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1437'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1435'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1433'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1431'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1429'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1427'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1425'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:252$1423'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:251$1421'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1420'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1419'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1418'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1417'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1416'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1415'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1414'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1413'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1412'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1411'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1410'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1409'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1408'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1407'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:244$1406'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:243$1405'.
+Found and cleaned up 1 empty switch in `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1404'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1404'.
+Found and cleaned up 1 empty switch in `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1388'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1388'.
+Found and cleaned up 1 empty switch in `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1372'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1372'.
+Found and cleaned up 1 empty switch in `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1356'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:256$1356'.
+Found and cleaned up 8 empty switches in `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:178$1320'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:178$1320'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:169$1290'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:168$1260'.
+Found and cleaned up 8 empty switches in `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:138$1239'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:138$1239'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:137$1209'.
+Found and cleaned up 13 empty switches in `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:268$937'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:230$927'.
+Found and cleaned up 16 empty switches in `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:208$622'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:190$588'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:182$491'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:105$412'.
+Found and cleaned up 8 empty switches in `\l1d_victim_cache.$proc$golden/l1d_victim_cache.v:92$367'.
+Removing empty process `l1d_victim_cache.$proc$golden/l1d_victim_cache.v:92$367'.
+Found and cleaned up 64 empty switches in `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$1779'.
+Removing empty process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$1779'.
+Found and cleaned up 17 empty switches in `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+Removing empty process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$1618'.
+Found and cleaned up 32 empty switches in `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+Removing empty process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$1591'.
+Found and cleaned up 8 empty switches in `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.$proc$rtl/common/l1d_pri_enc.v:52$1581'.
+Removing empty process `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.$proc$rtl/common/l1d_pri_enc.v:52$1581'.
+Cleaned up 178 empty switches.
+
+5.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module l1d_victim_cache.
+<suppressed ~113 debug messages>
+Optimizing module $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.
+<suppressed ~85 debug messages>
+Optimizing module $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.
+
+6. Executing FLATTEN pass (flatten design).
+Deleting now unused module $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_age_matrix.
+Deleting now unused module $paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc.
+<suppressed ~2 debug messages>
+
+7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \l1d_victim_cache..
+Removed 205 unused cells and 1687 unused wires.
+<suppressed ~229 debug messages>
+Renaming module \l1d_victim_cache to \gold.
+
+8. Executing RTLIL backend.
+Output filename: proof/gold.il
+
+Warnings: 1 unique messages, 1 total
+End of script. Logfile hash: 1097d91df4, time: 0.21s, user: 0.19s, system: 0.02s, MEM: 48.63 MB peak
+Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+Time spent: 30% 4x read_verilog (0 sec), 28% 1x opt_clean (0 sec), ...

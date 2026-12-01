@@ -1,0 +1,7 @@
+read_verilog -DSYNTHESIS -mem2reg -Irtl/include  rtl/common/l1d_age_matrix.v rtl/common/l1d_pri_enc.v rtl/bank/miss/l1d_victim_cache.v
+hierarchy -top l1d_victim_cache
+proc
+flatten
+opt_clean
+rename l1d_victim_cache gate
+write_rtlil proof/gate.il

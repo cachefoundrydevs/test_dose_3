@@ -1,0 +1,7 @@
+read_verilog -DSYNTHESIS -mem2reg -Irtl/include  rtl/prefetch56/l1d_pf3_keep_or.v rtl/prefetch56/l1d_pf3_mux2.v rtl/prefetch56/l1d_pf3_mux4oh.v rtl/prefetch56/l1d_pf3_rank_low.v golden/l1d_pf3_rank.v
+hierarchy -top l1d_pf3_rank
+proc
+flatten
+opt_clean
+rename l1d_pf3_rank gold
+write_rtlil proof/gold.il

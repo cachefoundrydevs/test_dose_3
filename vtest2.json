@@ -1,0 +1,132 @@
+{
+   "maxCycle" : 207,
+   "note" : "RTL run on GitHub (Icarus Verilog, pins only): the cycle each request was presented and the cycle its answer came back are real RTL values. The stages inside the cache are not recorded in this version, so each request shows one \"in the cache\" step.",
+   "requests" : [
+      {
+         "addr" : "0x00001000",
+         "bank" : 0,
+         "color" : 1,
+         "id" : "R1",
+         "kind" : "LD",
+         "label" : "Read, port 0, bank 0 (RTL)",
+         "lat" : 27,
+         "op" : "R",
+         "port" : 0,
+         "result" : "miss",
+         "set" : 16,
+         "steps" : [
+            {
+               "at" : "TRK",
+               "c" : 1,
+               "t" : "Presented on port 0 of the RTL. The stages inside the cache are not recorded in this version."
+            },
+            {
+               "at" : "OUT",
+               "c" : 28,
+               "t" : "Answer at the pins after 27 cycles (RTL), data 0x79a4c3ee15305f7a."
+            }
+         ]
+      },
+      {
+         "addr" : "0x00001000",
+         "bank" : 0,
+         "color" : 5,
+         "id" : "N1",
+         "kind" : "SNP",
+         "label" : "Snoop (RTL)",
+         "lat" : 7,
+         "op" : "SNP-R",
+         "port" : 0,
+         "result" : "hit",
+         "set" : 16,
+         "steps" : [
+            {
+               "at" : "G:snp.IN",
+               "c" : 60,
+               "t" : "Snoop request read presented to the RTL."
+            },
+            {
+               "at" : "G:snp.OUT",
+               "c" : 67,
+               "t" : "Snoop response (RTL): present 1, dirty 0."
+            }
+         ]
+      },
+      {
+         "addr" : "0x00001000",
+         "bank" : 0,
+         "color" : 3,
+         "id" : "R2",
+         "kind" : "ST",
+         "label" : "Write, port 2, bank 0 (RTL)",
+         "lat" : 27,
+         "op" : "W",
+         "port" : 2,
+         "result" : "miss",
+         "set" : 16,
+         "steps" : [
+            {
+               "at" : "TRK",
+               "c" : 100,
+               "t" : "Presented on port 2 of the RTL. The stages inside the cache are not recorded in this version."
+            },
+            {
+               "at" : "OUT",
+               "c" : 127,
+               "t" : "Write acknowledged at the pins after 27 cycles (RTL)."
+            }
+         ]
+      },
+      {
+         "addr" : "0x00001000",
+         "bank" : 0,
+         "color" : 3,
+         "id" : "R3",
+         "kind" : "ST",
+         "label" : "Write, port 2, bank 0 (RTL)",
+         "lat" : 4,
+         "op" : "W",
+         "port" : 2,
+         "result" : "hit",
+         "set" : 16,
+         "steps" : [
+            {
+               "at" : "TRK",
+               "c" : 160,
+               "t" : "Presented on port 2 of the RTL. The stages inside the cache are not recorded in this version."
+            },
+            {
+               "at" : "OUT",
+               "c" : 164,
+               "t" : "Write acknowledged at the pins after 4 cycles (RTL)."
+            }
+         ]
+      },
+      {
+         "addr" : "0x00001000",
+         "bank" : 0,
+         "color" : 1,
+         "id" : "R4",
+         "kind" : "LD",
+         "label" : "Read, port 0, bank 0 (RTL)",
+         "lat" : 4,
+         "op" : "R",
+         "port" : 0,
+         "result" : "hit",
+         "set" : 16,
+         "steps" : [
+            {
+               "at" : "TRK",
+               "c" : 200,
+               "t" : "Presented on port 0 of the RTL. The stages inside the cache are not recorded in this version."
+            },
+            {
+               "at" : "OUT",
+               "c" : 204,
+               "t" : "Answer at the pins after 4 cycles (RTL), data 0x0000000000000022."
+            }
+         ]
+      }
+   ],
+   "title" : "RTL run"
+}

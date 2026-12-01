@@ -1,0 +1,265 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+
+-- Executing script file `proof/elab_gold.ys' --
+
+1. Executing Verilog-2005 frontend: rtl/prefetch56/l1d_pf3_rep.v
+Parsing Verilog input from `rtl/prefetch56/l1d_pf3_rep.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_rep'.
+Successfully finished Verilog frontend.
+
+2. Executing Verilog-2005 frontend: rtl/prefetch56/l1d_pf3_mux2.v
+Parsing Verilog input from `rtl/prefetch56/l1d_pf3_mux2.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_mux2'.
+Successfully finished Verilog frontend.
+
+3. Executing Verilog-2005 frontend: golden/l1d_pf3_stream_card.v
+Parsing Verilog input from `golden/l1d_pf3_stream_card.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_stream_card'.
+Successfully finished Verilog frontend.
+
+4. Executing HIERARCHY pass (managing design hierarchy).
+
+4.1. Analyzing design hierarchy..
+Top module:  \l1d_pf3_stream_card
+Used module:     \l1d_pf3_rep
+Used module:     \l1d_pf3_mux2
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+
+4.2. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Generating RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 9
+
+4.3. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_mux2'.
+Parameter \W = 9
+Generating RTLIL representation for module `$paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001'.
+Parameter \W = 7
+
+4.4. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_mux2'.
+Parameter \W = 7
+Generating RTLIL representation for module `$paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111'.
+
+4.5. Analyzing design hierarchy..
+Top module:  \l1d_pf3_stream_card
+Used module:     $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep
+Used module:     $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001
+Used module:     $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111
+
+4.6. Analyzing design hierarchy..
+Top module:  \l1d_pf3_stream_card
+Used module:     $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep
+Used module:     $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001
+Used module:     $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111
+Removing unused module `\l1d_pf3_mux2'.
+Removing unused module `\l1d_pf3_rep'.
+Removed 2 unused modules.
+
+5. Executing PROC pass (convert processes to netlists).
+
+5.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+5.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Marked 1 switch rules as full_case in process $proc$rtl/prefetch56/l1d_pf3_rep.v:56$272 in module $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.
+Marked 1 switch rules as full_case in process $proc$golden/l1d_pf3_stream_card.v:451$270 in module l1d_pf3_stream_card.
+Marked 2 switch rules as full_case in process $proc$golden/l1d_pf3_stream_card.v:436$269 in module l1d_pf3_stream_card.
+Marked 2 switch rules as full_case in process $proc$golden/l1d_pf3_stream_card.v:425$268 in module l1d_pf3_stream_card.
+Marked 3 switch rules as full_case in process $proc$golden/l1d_pf3_stream_card.v:280$82 in module l1d_pf3_stream_card.
+Removed a total of 0 dead cases.
+
+5.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 11 redundant assignments.
+Promoted 54 assignments to connections.
+
+5.4. Executing PROC_INIT pass (extract init attributes).
+
+5.5. Executing PROC_ARST pass (detect async resets in processes).
+
+5.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~10 debug messages>
+
+5.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$272'.
+     1/1: $0\q[0:0]
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+     1/8: $0\tdn_q[5:0]
+     2/8: $0\tup_q[5:0]
+     3/8: $0\tgt_q[5:0]
+     4/8: $0\conf_q[1:0]
+     5/8: $0\dir_q[0:0]
+     6/8: $0\last_p1_q[6:0]
+     7/8: $0\last_q[5:0]
+     8/8: $0\page_q[43:0]
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$269'.
+     1/2: $0\pend_q[0:0]
+     2/2: $0\valid_q[0:0]
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:425$268'.
+     1/1: $0\class_q[4:0]
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$253'.
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:352$199'.
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$95'.
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$82'.
+     1/9: $3\new_tgt[5:0]
+     2/9: $3\new_dir[0:0]
+     3/9: $3\new_conf[1:0]
+     4/9: $2\new_tgt[5:0]
+     5/9: $2\new_dir[0:0]
+     6/9: $2\new_conf[1:0]
+     7/9: $1\new_tgt[5:0]
+     8/9: $1\new_dir[0:0]
+     9/9: $1\new_conf[1:0]
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$57'.
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$36'.
+Creating decoders for process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+
+5.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+No latch inferred for signal `\l1d_pf3_stream_card.\class_nx' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$253'.
+No latch inferred for signal `\l1d_pf3_stream_card.\conf_nx' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$253'.
+No latch inferred for signal `\l1d_pf3_stream_card.\class_conf' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$253'.
+No latch inferred for signal `\l1d_pf3_stream_card.\class_next_proc.class_idx' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$253'.
+No latch inferred for signal `\l1d_pf3_stream_card.\s_dup_r' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:352$199'.
+No latch inferred for signal `\l1d_pf3_stream_card.\ah_dup_p1' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$95'.
+No latch inferred for signal `\l1d_pf3_stream_card.\ah_dup_m1' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$95'.
+No latch inferred for signal `\l1d_pf3_stream_card.\own_dup_p1' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$95'.
+No latch inferred for signal `\l1d_pf3_stream_card.\own_dup_m1' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$95'.
+No latch inferred for signal `\l1d_pf3_stream_card.\dup_proc.key_idx' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$95'.
+No latch inferred for signal `\l1d_pf3_stream_card.\new_conf' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$82'.
+No latch inferred for signal `\l1d_pf3_stream_card.\new_dir' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$82'.
+No latch inferred for signal `\l1d_pf3_stream_card.\new_tgt' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$82'.
+No latch inferred for signal `\l1d_pf3_stream_card.\lane_hit' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$36'.
+No latch inferred for signal `\l1d_pf3_stream_card.\lane_same' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$36'.
+No latch inferred for signal `\l1d_pf3_stream_card.\lane_up' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$36'.
+No latch inferred for signal `\l1d_pf3_stream_card.\lane_dn' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$36'.
+No latch inferred for signal `\l1d_pf3_stream_card.\s1_cmp_proc.lane_idx' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$36'.
+No latch inferred for signal `\l1d_pf3_stream_card.\ev_tup' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+No latch inferred for signal `\l1d_pf3_stream_card.\ev_tdn' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+No latch inferred for signal `\l1d_pf3_stream_card.\p_tup' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+No latch inferred for signal `\l1d_pf3_stream_card.\p_tdn' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+No latch inferred for signal `\l1d_pf3_stream_card.\step_tgt_proc.ev_wide' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+No latch inferred for signal `\l1d_pf3_stream_card.\step_tgt_proc.p_wide' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+No latch inferred for signal `\l1d_pf3_stream_card.\step_tgt_proc.ev_sum' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+No latch inferred for signal `\l1d_pf3_stream_card.\step_tgt_proc.p_sum' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+No latch inferred for signal `\l1d_pf3_stream_card.\step_tgt_proc.ev_dif' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+No latch inferred for signal `\l1d_pf3_stream_card.\step_tgt_proc.p_dif' from process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+
+5.9. Executing PROC_DFF pass (convert process syncs to FFs).
+Creating register for signal `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.\q' using process `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$272'.
+  created $dff cell `$procdff$374' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\tag_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$375' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\page_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$376' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\last_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$377' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\last_p1_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$378' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\dir_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$379' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\conf_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$380' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\ahead_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$381' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\tgt_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$382' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\tup_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$383' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\tdn_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$384' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\store_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$385' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\lead_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$386' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\behind_up_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$387' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\behind_dn_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+  created $dff cell `$procdff$388' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\valid_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$269'.
+  created $dff cell `$procdff$389' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\pend_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$269'.
+  created $dff cell `$procdff$390' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\class_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:425$268'.
+  created $dff cell `$procdff$391' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\s1_hit_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$57'.
+  created $dff cell `$procdff$392' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\s1_same_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$57'.
+  created $dff cell `$procdff$393' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\s1_up_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$57'.
+  created $dff cell `$procdff$394' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream_card.\s1_dn_q' using process `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$57'.
+  created $dff cell `$procdff$395' with positive edge clock.
+
+5.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+5.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 2 empty switches in `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$272'.
+Removing empty process `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$272'.
+Found and cleaned up 1 empty switch in `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$270'.
+Found and cleaned up 2 empty switches in `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$269'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$269'.
+Found and cleaned up 2 empty switches in `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:425$268'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:425$268'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$253'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:352$199'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$95'.
+Found and cleaned up 3 empty switches in `\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$82'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$82'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$57'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$36'.
+Removing empty process `l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$23'.
+Cleaned up 10 empty switches.
+
+5.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.
+<suppressed ~3 debug messages>
+Optimizing module l1d_pf3_stream_card.
+<suppressed ~11 debug messages>
+Optimizing module $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111.
+Optimizing module $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001.
+
+6. Executing FLATTEN pass (flatten design).
+Keeping l1d_pf3_stream_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+
+7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep..
+Finding unused cells or wires in module \l1d_pf3_stream_card..
+Finding unused cells or wires in module $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111..
+Finding unused cells or wires in module $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001..
+Removed 0 unused cells and 221 unused wires.
+<suppressed ~4 debug messages>
+Renaming module \l1d_pf3_stream_card to \gold.
+
+8. Executing RTLIL backend.
+Output filename: proof/gold.il
+
+End of script. Logfile hash: 90b3c0ddcf, time: 0.02s, user: 0.02s, system: 0.00s, MEM: 25.28 MB peak
+Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+Time spent: 62% 4x read_verilog (0 sec), 14% 1x opt_clean (0 sec), ...

@@ -1,0 +1,7 @@
+# E -> S by a snoop read, then a store hits the S line; then the store again, then a read
+@l2 4
+0 0 R 0x1000
+60 SNP R 0x1000
+100 2 W 0x1000 0x11
+160 2 W 0x1000 0x22
+200 0 R 0x1000

@@ -1,0 +1,488 @@
+# viewer_run.yml: runs the cache RTL of this branch on a request file written by the viewer page and publishes a trace the page can load.
+# It does NOT change any RTL: it compiles the files listed in filelists/*.f with Icarus Verilog, drives the pins with tb_viewer.v and converts the log.
+#
+# HOW TO USE (all in the browser):
+#   1. Put this file in the branch whose RTL you want to run, at  .github/workflows/viewer_run.yml
+#      (GitHub: choose the branch, Add file, Upload files, drop this file, Commit).
+#   2. In the viewer page (Run on: GitHub), set the repository and that branch, press "Open GitHub to run", press "Commit new file".
+#      The new file  request/viewer/<run id>.txt  starts this workflow.
+#   3. When the run is green (Actions tab), press "Load result" in the page: it reads  viewer-results/<run id>.json  of the same repository.
+# What it records: the PINS only (cycle each request is presented, cycle its answer comes back, data, snoop present/dirty, flush/clean done).
+# Ports: reads on port 0 and 1, writes on port 2. Vector operations (port 3) are skipped in this version, and say so in the trace.
+name: viewer run
+on:
+  push:
+    paths:
+      - 'request/viewer/*.txt'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: viewer-run
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: install Icarus Verilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: find the request files of this push
+        id: find
+        run: |
+          set -euo pipefail
+          files=$(git show --name-only --pretty=format: HEAD -- 'request/viewer/*.txt' | sed '/^$/d' | tr '\n' ' ')
+          [ -n "$files" ] || { echo "no request/viewer/*.txt in the last commit"; exit 1; }
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+      - name: write the helper files
+        run: |
+          mkdir -p "$RUNNER_TEMP/vw"
+          cat > "$RUNNER_TEMP/vw/tb_viewer.v" <<'EOF_TB_VIEWER'
+          // tb_viewer.v: pins-level testbench for the cache viewer (does NOT change any RTL).
+          // Reads a request file (one line per request: cycle kind port address data, all numbers; made by req_to_bin.pl),
+          // drives the 4-port cache (l1d_top_axi_ports) and writes, per request, the cycle it was presented and the cycle its answer came back.
+          //   kind: 0 = read (ports 0 and 1)   1 = write (port 2)   4 = snoop read   5 = snoop invalidate   6 = clean   7 = flush   9 = skipped (not supported in this version)
+          //   cycle is counted from the end of reset; the latency of a hit is 4, as in tb_ports.
+          // Output (+OUT=file):  REQ index kind port addr issue answer data   |   SNP index kind addr issue answer present dirty   |   CMO index kind issue answer
+          // answer = -1: no answer within the time limit; -2: skipped.
+          // Run:  vvp tb_viewer.vvp +REQ=requests.bin +OUT=result.txt      compile with -DVIEWER_LAT=<L2 latency of the memory model>
+          `timescale 1ns/1ps
+          `include "l1d_defines.vh"
+          module tb_viewer;
+          `ifdef VIEWER_LAT
+              localparam LATM = `VIEWER_LAT;
+          `else
+              localparam LATM = 8;
+          `endif
+              localparam PORTS    = `L1D_LSU_PORTS;
+              localparam ADDR_W   = `L1D_ADDR_W;
+              localparam WDW      = `L1D_WRITE_DATA_WIDTH;
+              localparam IDX_BITS = `L1D_IDX_BITS;
+              localparam LINE     = `L1D_LINE_BYTES;
+              localparam AXI_DW   = `L1D_AXI_DATA_W;
+              localparam AXI_AW   = `L1D_AXI_ADDR_W;
+              localparam AXI_IDW  = 6;
+              localparam MEM_BITS = 20;
+              localparam NIDX     = (1 << IDX_BITS);
+              localparam MAXR     = 2048;
+              localparam TLIMIT   = 60000;
+          
+              reg clk = 1'b0;
+              reg rst = 1'b1;
+              always #5 clk = ~clk;
+              integer cyc = 0;
+              always @(posedge clk) cyc <= cyc + 1;
+              integer base = 0;
+          
+              reg                         flush = 0, clean = 0;
+              wire                        flush_complete, clean_complete, mem_err, amo_err;
+              reg  [PORTS-1:0]            req_valid = 0, req_cacheable = {PORTS{1'b1}}, req_is_write = 0;
+              reg  [PORTS*2-1:0]          req_size = 0;
+              reg  [PORTS*IDX_BITS-1:0]   req_idx = 0;
+              reg  [PORTS*ADDR_W-1:0]     req_addr = 0;
+              reg  [PORTS*WDW-1:0]        req_data = 0;
+              reg  [PORTS-1:0]            read_enable = {PORTS{1'b1}};
+              wire [PORTS-1:0]            port_stop;
+              wire [PORTS-1:0]            rsp_valid, rsp_is_write_ack;
+              wire [PORTS*2-1:0]          rsp_size, rsp_mid;
+              wire [PORTS*IDX_BITS-1:0]   rsp_idx;
+              wire [PORTS*WDW-1:0]        rsp_data;
+              reg                         snp_v = 0, snp_i = 0;
+              reg  [ADDR_W-1:0]           snp_a = 0;
+              wire                        snp_ready, snpr_valid, snpr_present, snpr_dirty;
+              wire [ADDR_W-1:0]           snpr_addr;
+              wire [AXI_IDW-1:0]  awid, arid, bid, rid;
+              wire [AXI_AW-1:0]   awaddr, araddr;
+              wire [7:0]          awlen, arlen;
+              wire [2:0]          awsize, arsize, awprot, arprot;
+              wire [1:0]          awburst, arburst, bresp, rresp;
+              wire [3:0]          awcache, arcache;
+              wire                awvalid, awready, wvalid, wready, wlast, bvalid, bready;
+              wire                arvalid, arready, rvalid, rready, rlast, aruser, ruser;
+              wire [AXI_DW-1:0]   wdata, rdata;
+              wire [AXI_DW/8-1:0] wstrb;
+          
+              l1d_top_axi_ports #(.AXI_ID_W(AXI_IDW)) dut (
+                  .clk(clk), .rst(rst),
+                  .flush_request(flush), .clean_request(clean), .flush_complete(flush_complete), .clean_complete(clean_complete),
+                  .cpu_request_valid(req_valid), .cpu_request_cacheable(req_cacheable), .cpu_request_is_write(req_is_write),
+                  .cpu_request_size(req_size), .cpu_request_master_id({(PORTS*2){1'b0}}), .cpu_request_rob_index(req_idx),
+                  .cpu_request_addr(req_addr), .cpu_request_store_data(req_data),
+                  .cpu_request_is_atomic({PORTS{1'b0}}), .cpu_request_atomic_is_amo({PORTS{1'b0}}), .cpu_request_amo_op({(PORTS*4){1'b0}}),
+                  .input_queue_full(port_stop),
+                  .lsu_response_read_enable(read_enable), .lsu_response_valid(rsp_valid), .lsu_response_is_write_ack(rsp_is_write_ack),
+                  .lsu_response_size(rsp_size), .lsu_response_master_id(rsp_mid), .lsu_response_rob_index(rsp_idx),
+                  .lsu_response_data(rsp_data),
+                  .snoop_request_valid(snp_v), .snoop_request_ready(snp_ready), .snoop_request_addr(snp_a), .snoop_request_invalidate(snp_i),
+                  .snoop_response_valid(snpr_valid), .snoop_response_ready(1'b1), .snoop_response_addr(snpr_addr), .snoop_response_present(snpr_present),
+                  .snoop_response_dirty(snpr_dirty), .snoop_response_data(),
+                  .axi_error_sticky(mem_err), .amo_lock_timeout_sticky(amo_err),
+                  .m_axi_awid(awid), .m_axi_awaddr(awaddr), .m_axi_awlen(awlen), .m_axi_awsize(awsize),
+                  .m_axi_awburst(awburst), .m_axi_awcache(awcache), .m_axi_awprot(awprot),
+                  .m_axi_awvalid(awvalid), .m_axi_awready(awready),
+                  .m_axi_wdata(wdata), .m_axi_wstrb(wstrb), .m_axi_wlast(wlast), .m_axi_wvalid(wvalid), .m_axi_wready(wready),
+                  .m_axi_bid(bid), .m_axi_bresp(bresp), .m_axi_bvalid(bvalid), .m_axi_bready(bready),
+                  .m_axi_arid(arid), .m_axi_araddr(araddr), .m_axi_arlen(arlen), .m_axi_arsize(arsize),
+                  .m_axi_arburst(arburst), .m_axi_arcache(arcache), .m_axi_arprot(arprot),
+                  .m_axi_arvalid(arvalid), .m_axi_arready(arready), .m_axi_aruser(aruser),
+                  .m_axi_rid(rid), .m_axi_rdata(rdata), .m_axi_rresp(rresp), .m_axi_rlast(rlast),
+                  .m_axi_ruser(ruser), .m_axi_rvalid(rvalid), .m_axi_rready(rready),
+                  .rd_pend_valid(), .rd_pend_addr()
+              );
+              axi_mem_model #(.ID_W(AXI_IDW), .ADDR_W(AXI_AW), .DATA_W(AXI_DW), .MEM_BITS(MEM_BITS),
+                              .LAT(LATM), .READY_PCT(100), .SEED(7), .SHARED_PCT(0),
+                              .LINE_BYTES(LINE), .HOLD_N(1)) u_mem (
+                  .clk(clk), .rst(rst),
+                  .awid(awid), .awaddr(awaddr), .awlen(awlen), .awsize(awsize), .awvalid(awvalid), .awready(awready),
+                  .wdata(wdata), .wstrb(wstrb), .wlast(wlast), .wvalid(wvalid), .wready(wready),
+                  .bid(bid), .bresp(bresp), .bvalid(bvalid), .bready(bready),
+                  .arid(arid), .araddr(araddr), .arlen(arlen), .arsize(arsize), .aruser(aruser), .sh_mode(2'd0),
+                  .arvalid(arvalid), .arready(arready),
+                  .rid(rid), .rdata(rdata), .rresp(rresp), .rlast(rlast), .ruser(ruser), .rvalid(rvalid), .rready(rready),
+                  .hold_v(1'b0), .hold_a({AXI_AW{1'b0}}), .r_busy(), .r_line(),
+                  .bd_valid(1'b0), .bd_addr({AXI_AW{1'b0}}), .bd_data({(LINE*8){1'b0}}),
+                  .rdone_valid(), .rdone_line(), .rdone_unique()
+              );
+          
+              // ---- the requests ----
+              integer          r_cyc   [0:MAXR-1];
+              integer          r_kind  [0:MAXR-1];
+              integer          r_port  [0:MAXR-1];
+              reg [63:0]       r_addr  [0:MAXR-1];
+              reg [63:0]       r_data  [0:MAXR-1];
+              integer          r_issue [0:MAXR-1];
+              integer          r_ans   [0:MAXR-1];
+              reg [63:0]       r_got   [0:MAXR-1];
+              reg              r_sent  [0:MAXR-1];
+              reg              r_done  [0:MAXR-1];
+              reg              r_pres  [0:MAXR-1];
+              reg              r_dirt  [0:MAXR-1];
+              integer          out_ent [0:PORTS*NIDX-1];
+              integer          nxt     [0:PORTS-1];
+              integer nreq, i, p, found, cur, ndone, sfound, idx, tries;
+              reg [8*256-1:0] reqfile, outfile;
+              integer fd, rc, k_c, k_k, k_p;
+              reg [63:0] k_a, k_d;
+              reg snp_pending, cmo_pending;
+          
+              // ---- answers from the cache ----
+              integer chk_port, chk_ent, chk_i;
+              always @(posedge clk) begin
+                  if (!rst) begin
+                      for (chk_port = 0; chk_port < PORTS; chk_port = chk_port + 1) begin
+                          if (rsp_valid[chk_port] && read_enable[chk_port]) begin
+                              chk_ent = out_ent[chk_port * NIDX + rsp_idx[chk_port*IDX_BITS +: IDX_BITS]];
+                              if (chk_ent >= 0) begin
+                                  r_ans[chk_ent]  = cyc - base;
+                                  r_got[chk_ent]  = rsp_data[chk_port*WDW +: WDW];
+                                  r_done[chk_ent] = 1'b1;
+                                  out_ent[chk_port * NIDX + rsp_idx[chk_port*IDX_BITS +: IDX_BITS]] = -1;
+                              end
+                          end
+                      end
+                      if (snpr_valid) begin
+                          chk_ent = -1;
+                          for (chk_i = 0; chk_i < nreq; chk_i = chk_i + 1)
+                              if (chk_ent < 0 && (r_kind[chk_i] == 4 || r_kind[chk_i] == 5) && r_sent[chk_i] && !r_done[chk_i] &&
+                                  (r_addr[chk_i] >> 6) == (snpr_addr >> 6)) chk_ent = chk_i;
+                          if (chk_ent >= 0) begin
+                              r_ans[chk_ent] = cyc - base; r_pres[chk_ent] = snpr_present; r_dirt[chk_ent] = snpr_dirty; r_done[chk_ent] = 1'b1;
+                          end
+                      end
+                      if (flush_complete || clean_complete) begin
+                          chk_ent = -1;
+                          for (chk_i = 0; chk_i < nreq; chk_i = chk_i + 1)
+                              if (chk_ent < 0 && ((flush_complete && r_kind[chk_i] == 7) || (clean_complete && r_kind[chk_i] == 6)) && r_sent[chk_i] && !r_done[chk_i]) chk_ent = chk_i;
+                          if (chk_ent >= 0) begin r_ans[chk_ent] = cyc - base; r_done[chk_ent] = 1'b1; end
+                      end
+                  end
+              end
+          
+              initial begin
+                  for (i = 0; i < PORTS*NIDX; i = i + 1) out_ent[i] = -1;
+                  for (i = 0; i < PORTS; i = i + 1) nxt[i] = 0;
+                  for (i = 0; i < MAXR; i = i + 1) begin r_sent[i] = 0; r_done[i] = 0; r_ans[i] = -1; r_issue[i] = -1; r_got[i] = 0; r_pres[i] = 0; r_dirt[i] = 0; end
+                  nreq = 0;
+                  if (!$value$plusargs("REQ=%s", reqfile)) begin $display("tb_viewer: no +REQ=file"); $finish; end
+                  if (!$value$plusargs("OUT=%s", outfile)) outfile = "viewer_result.txt";
+                  fd = $fopen(reqfile, "r");
+                  if (fd == 0) begin $display("tb_viewer: cannot open the request file"); $finish; end
+                  rc = $fscanf(fd, "%d %d %d %h %h\n", k_c, k_k, k_p, k_a, k_d);
+                  while (rc == 5 && nreq < MAXR) begin
+                      r_cyc[nreq] = k_c; r_kind[nreq] = k_k; r_port[nreq] = k_p; r_addr[nreq] = k_a; r_data[nreq] = k_d;
+                      if (k_k == 9) begin r_sent[nreq] = 1'b1; r_done[nreq] = 1'b1; r_ans[nreq] = -2; end
+                      nreq = nreq + 1;
+                      rc = $fscanf(fd, "%d %d %d %h %h\n", k_c, k_k, k_p, k_a, k_d);
+                  end
+                  $fclose(fd);
+                  $display("tb_viewer: %0d requests read, memory latency %0d", nreq, LATM);
+          
+                  repeat (10) @(posedge clk);
+                  @(negedge clk); rst = 1'b0;
+                  repeat (5) @(posedge clk);
+                  @(negedge clk);
+                  base = cyc;
+          
+                  ndone = 0; cur = 0;
+                  while (ndone < nreq && cur < TLIMIT) begin
+                      @(negedge clk);
+                      cur = cyc - base;
+                      req_valid = {PORTS{1'b0}}; snp_v = 1'b0; flush = 1'b0; clean = 1'b0;
+                      // cache ports: the oldest unsent request of each port whose cycle has come
+                      for (p = 0; p < PORTS; p = p + 1) begin
+                          found = -1;
+                          for (i = 0; i < nreq; i = i + 1)
+                              if (found < 0 && !r_sent[i] && (r_kind[i] == 0 || r_kind[i] == 1) && r_port[i] == p && r_cyc[i] <= cur) found = i;
+                          if (found >= 0 && !port_stop[p] && out_ent[p*NIDX + nxt[p]] < 0) begin
+                              idx = nxt[p];
+                              req_valid[p]                    = 1'b1;
+                              req_is_write[p]                 = (r_kind[found] == 1);
+                              req_size[p*2 +: 2]              = 2'd3;
+                              req_idx[p*IDX_BITS +: IDX_BITS] = idx;
+                              req_addr[p*ADDR_W +: ADDR_W]    = r_addr[found];
+                              req_data[p*WDW +: WDW]          = r_data[found];
+                              out_ent[p*NIDX + idx] = found;
+                              nxt[p] = (nxt[p] + 1) % NIDX;
+                              r_sent[found] = 1'b1; r_issue[found] = cyc - base;
+                          end
+                      end
+                      // one snoop at a time
+                      sfound = -1;
+                      for (i = 0; i < nreq; i = i + 1)
+                          if (sfound < 0 && !r_sent[i] && (r_kind[i] == 4 || r_kind[i] == 5) && r_cyc[i] <= cur) sfound = i;
+                      if (sfound >= 0 && snp_ready) begin
+                          snp_v = 1'b1; snp_a = r_addr[sfound]; snp_i = (r_kind[sfound] == 5);
+                          r_sent[sfound] = 1'b1; r_issue[sfound] = cyc - base;
+                      end
+                      // flush / clean: a one-cycle request, the walk starts when the bank allows it
+                      cmo_pending = 1'b0;
+                      for (i = 0; i < nreq; i = i + 1) if ((r_kind[i] == 6 || r_kind[i] == 7) && r_sent[i] && !r_done[i]) cmo_pending = 1'b1;
+                      if (!cmo_pending) begin
+                          found = -1;
+                          for (i = 0; i < nreq; i = i + 1)
+                              if (found < 0 && !r_sent[i] && (r_kind[i] == 6 || r_kind[i] == 7) && r_cyc[i] <= cur) found = i;
+                          if (found >= 0) begin
+                              if (r_kind[found] == 7) flush = 1'b1; else clean = 1'b1;
+                              r_sent[found] = 1'b1; r_issue[found] = cyc - base;
+                          end
+                      end
+                      ndone = 0;
+                      for (i = 0; i < nreq; i = i + 1) if (r_done[i]) ndone = ndone + 1;
+                  end
+                  req_valid = {PORTS{1'b0}}; snp_v = 1'b0; flush = 1'b0; clean = 1'b0;
+                  repeat (20) @(posedge clk);
+          
+                  fd = $fopen(outfile, "w");
+                  for (i = 0; i < nreq; i = i + 1) begin
+                      if (r_kind[i] == 0 || r_kind[i] == 1 || r_kind[i] == 9)
+                          $fdisplay(fd, "REQ %0d %0d %0d %h %0d %0d %h", i, r_kind[i], r_port[i], r_addr[i], r_issue[i], r_ans[i], r_got[i]);
+                      else if (r_kind[i] == 4 || r_kind[i] == 5)
+                          $fdisplay(fd, "SNP %0d %0d %h %0d %0d %0d %0d", i, r_kind[i], r_addr[i], r_issue[i], r_ans[i], r_pres[i], r_dirt[i]);
+                      else
+                          $fdisplay(fd, "CMO %0d %0d %0d %0d", i, r_kind[i], r_issue[i], r_ans[i]);
+                  end
+                  $fclose(fd);
+                  $display("tb_viewer: done, %0d of %0d finished", ndone, nreq);
+                  $finish;
+              end
+          endmodule
+          EOF_TB_VIEWER
+          cat > "$RUNNER_TEMP/vw/req_to_bin.pl" <<'EOF_REQ_TO_BIN'
+          #!/usr/bin/perl
+          # req_to_bin.pl REQUEST.txt OUT.bin OUT.meta OUT.opt
+          # Turns the viewer's request file into the number-only file that tb_viewer.v reads, and writes what out_to_json.pl needs later.
+          #   request file lines:  cycle port R|W|VR|VW address [data] [pc=0x..]    cycle SNP R|I address    cycle CMO CLEAN|FLUSH    @option value
+          #   OUT.bin : "cycle kind port address data" per request, sorted by cycle (kind 0 read, 1 write, 4 snoop read, 5 snoop invalidate, 6 clean, 7 flush, 9 skipped)
+          #   OUT.meta: one JSON object per line, same order as OUT.bin (original op, port, address, reason when skipped)
+          #   OUT.opt : lat=<L2 latency>   sets=..  (only lat is used by the testbench)
+          use strict;
+          use warnings;
+          use JSON::PP;
+          
+          my ($in, $binf, $metaf, $optf) = @ARGV;
+          die "usage: req_to_bin.pl REQUEST.txt OUT.bin OUT.meta OUT.opt\n" unless defined $optf;
+          open my $fh, '<', $in or die "cannot open $in\n";
+          my (@items, %opt);
+          my $line_no = 0;
+          while (my $l = <$fh>) {
+              $line_no++;
+              $l =~ s/\r?\n$//;
+              $l =~ s/#.*$//;
+              $l =~ s/^\s+|\s+$//g;
+              next unless length $l;
+              my @f = split /\s+/, $l;
+              if ($f[0] =~ /^@(\w+)/) { $opt{lc $1} = $f[1] // ''; next; }
+              next unless $f[0] =~ /^\d+$/;
+              my $c = $f[0];
+              my $u = uc($f[1] // '');
+              my %it = (c => $c + 0, line => $line_no);
+              if ($u eq 'SNP') {
+                  my $m = uc($f[2] // ''); my $a = $f[3] // '0';
+                  $a =~ s/^0x//i;
+                  @it{qw(kind op port addr data)} = ($m eq 'I' ? 5 : 4, $m eq 'I' ? 'SNP-I' : 'SNP-R', 0, hex($a), 0);
+                  $it{skip} = 'the snoop kind must be R or I' unless $m eq 'R' || $m eq 'I';
+              } elsif ($u eq 'CMO') {
+                  my $m = uc($f[2] // '');
+                  @it{qw(kind op port addr data)} = ($m eq 'FLUSH' ? 7 : 6, $m eq 'FLUSH' ? 'FLUSH' : 'CLEAN', 0, 0, 0);
+                  $it{skip} = 'the flush/clean kind must be CLEAN or FLUSH' unless $m eq 'CLEAN' || $m eq 'FLUSH';
+              } else {
+                  my $port = $f[1] // 0; my $op = uc($f[2] // 'R'); my $a = $f[3] // '0'; my $d = '0';
+                  $a =~ s/^0x//i;
+                  for my $x (@f[4 .. $#f]) { next unless defined $x; if ($x !~ /^pc=/i) { $d = $x; $d =~ s/^0x//i; } }
+                  $d = substr($d, -16) if length($d) > 16;
+                  my $addr = hex($a) & ~7;             # the pins carry 8 byte words
+                  @it{qw(port op addr data)} = ($port + 0, $op, $addr, hex($d));
+                  if    ($op eq 'R' && ($port == 0 || $port == 1)) { $it{kind} = 0; }
+                  elsif ($op eq 'W' && $port == 2)                 { $it{kind} = 1; }
+                  else {
+                      $it{kind} = 9;
+                      $it{skip} = ($op eq 'VR' || $op eq 'VW') ? 'vector operations (port 3) are not driven in this version of the RTL run'
+                                : 'this version of the RTL run sends reads on ports 0 and 1 and writes on port 2 only';
+                  }
+              }
+              push @items, \%it;
+          }
+          close $fh;
+          @items = sort { $a->{c} <=> $b->{c} || $a->{line} <=> $b->{line} } @items;
+          die "no request lines in $in\n" unless @items;
+          die "more than 2000 requests\n" if @items > 2000;
+          
+          open my $bf, '>', $binf or die; open my $mf, '>', $metaf or die;
+          for my $it (@items) {
+              printf $bf "%d %d %d %x %x\n", $it->{c}, $it->{kind}, $it->{port}, $it->{addr}, $it->{data};
+              print $mf encode_json({ c => $it->{c}, kind => $it->{kind}, op => $it->{op}, port => $it->{port},
+                                      addr => sprintf('0x%08X', $it->{addr}), skip => ($it->{skip} // '') }), "\n";
+          }
+          close $bf; close $mf;
+          open my $of, '>', $optf or die;
+          my $lat = (defined $opt{l2} && $opt{l2} =~ /^\d+$/) ? $opt{l2} : 8;
+          print $of "lat=$lat\n"; print $of "sets=$opt{sets}\n" if defined $opt{sets};
+          close $of;
+          EOF_REQ_TO_BIN
+          cat > "$RUNNER_TEMP/vw/out_to_json.pl" <<'EOF_OUT_TO_JSON'
+          #!/usr/bin/perl
+          # out_to_json.pl META RESULT COMPILE_LOG RUN_LOG  >  trace.json
+          # Builds the viewer's trace file (see "Trace format" in the viewer page) from the result of tb_viewer.v.
+          # This version records the PINS only: when a request was presented and when its answer came back. The stages inside the cache are not
+          # recorded, so every request shows one "in the cache" step and one answer step. The latency is the real RTL latency.
+          use strict;
+          use warnings;
+          use JSON::PP;
+          
+          my ($metaf, $resf, $clog, $rlog) = @ARGV;
+          my @meta;
+          if (open my $mf, '<', $metaf) { while (<$mf>) { chomp; push @meta, decode_json($_) if length; } close $mf; }
+          
+          sub first_error {
+              my ($f) = @_;
+              return '' unless defined $f && open my $fh, '<', $f;
+              my $e = '';
+              while (<$fh>) { if (/error|Error|ERROR|undefined|Unknown/ ) { chomp; $e = $_; last; } }
+              close $fh; return $e;
+          }
+          
+          my %res;
+          if (defined $resf && -s $resf) {
+              open my $rf, '<', $resf or die;
+              while (<$rf>) { chomp; my @f = split ' '; $res{$f[1]} = [@f] if @f > 2; }
+              close $rf;
+          }
+          
+          my @req; my $maxc = 0; my %color = (0 => 1, 1 => 2, 2 => 3, 3 => 4);
+          if (!%res) {
+              my $e = first_error($clog) || first_error($rlog) || 'no result file was written';
+              push @req, { id => 'ERR', op => '', kind => 'LD', port => 0, bank => 0, addr => '', set => '', color => 8, label => 'The RTL run failed', result => 'error',
+                           steps => [ { c => 0, at => 'TRK', t => "The RTL run failed: $e. See the .compile.log and .run.log files next to this trace." } ] };
+              $maxc = 5;
+          } else {
+              my ($nr, $ns, $nk) = (0, 0, 0);
+              for my $i (0 .. $#meta) {
+                  my $m = $meta[$i]; my $r = $res{$i};
+                  next unless $r;
+                  my $kind = $m->{kind};
+                  if ($kind == 9) {
+                      $nr++;
+                      push @req, { id => "R$nr", op => $m->{op}, kind => 'LD', port => $m->{port}, bank => 0, addr => $m->{addr}, set => '', color => 8, label => 'Not run: ' . $m->{skip}, result => 'skipped',
+                                   steps => [ { c => $m->{c}, at => 'TRK', t => 'Not run in the RTL: ' . $m->{skip} . '.' } ] };
+                      $maxc = $m->{c} if $m->{c} > $maxc;
+                  } elsif ($kind == 0 || $kind == 1) {
+                      my ($issue, $ans, $data) = ($r->[5], $r->[6], $r->[7]);
+                      $nr++;
+                      my $a = hex($m->{addr}); my $lat = ($ans >= 0 && $issue >= 0) ? $ans - $issue : undef;
+                      my @st;
+                      if ($issue >= 0) { push @st, { c => $issue + 0, at => 'TRK', t => 'Presented on port ' . $m->{port} . ' of the RTL. The stages inside the cache are not recorded in this version.' }; }
+                      if ($ans >= 0)   { push @st, { c => $ans + 0, at => 'OUT', t => ($kind == 1 ? 'Write acknowledged' : 'Answer') . " at the pins after $lat cycles (RTL)" . ($kind == 0 ? ", data 0x$data" : '') . '.' }; }
+                      else             { push @st, { c => ($issue >= 0 ? $issue : $m->{c}) + 0, at => 'TRK', t => 'No answer within the time limit.' }; }
+                      push @req, { id => "R$nr", op => $m->{op}, kind => ($kind == 1 ? 'ST' : 'LD'), port => $m->{port}, bank => ($a >> 6) & 3, addr => $m->{addr}, set => ($a >> 8) & 63,
+                                   color => $color{$m->{port}} // 1, label => ($kind == 1 ? 'Write' : 'Read') . ', port ' . $m->{port} . ', bank ' . (($a >> 6) & 3) . ' (RTL)', result => (defined $lat ? ($lat <= 6 ? 'hit' : 'miss') : 'no answer'),
+                                   (defined $lat ? (lat => $lat + 0) : ()), steps => \@st };
+                      $maxc = $ans if $ans > $maxc; $maxc = $issue if $issue > $maxc;
+                  } elsif ($kind == 4 || $kind == 5) {
+                      my ($issue, $ans, $pres, $dirt) = ($r->[4], $r->[5], $r->[6], $r->[7]);
+                      $ns++;
+                      my $a = hex($m->{addr});
+                      my @st = ({ c => $issue + 0, at => 'G:snp.IN', t => 'Snoop request ' . ($kind == 5 ? 'invalidate' : 'read') . ' presented to the RTL.' });
+                      push @st, ($ans >= 0 ? { c => $ans + 0, at => 'G:snp.OUT', t => "Snoop response (RTL): present $pres, dirty $dirt." } : { c => $issue + 1, at => 'SNPB', t => 'No snoop response within the time limit.' });
+                      push @req, { id => "N$ns", op => $m->{op}, kind => 'SNP', port => 0, bank => ($a >> 6) & 3, addr => $m->{addr}, set => ($a >> 8) & 63, color => 5, label => 'Snoop (RTL)',
+                                   result => ($ans >= 0 ? ($dirt ? 'hit-dirty' : ($pres ? 'hit' : 'not-present')) : 'no answer'), (($ans >= 0 && $issue >= 0) ? (lat => $ans - $issue) : ()), steps => \@st };
+                      $maxc = $ans if $ans > $maxc; $maxc = $issue if $issue > $maxc;
+                  } else {
+                      my ($issue, $ans) = ($r->[3], $r->[4]);
+                      $nk++;
+                      my @st = ({ c => $issue + 0, at => 'cmo.RUN', t => ($kind == 7 ? 'Flush' : 'Clean') . ' requested on the RTL; all banks walk their sets and ways.' });
+                      push @st, ($ans >= 0 ? { c => $ans + 0, at => 'cmo.IDLE', t => 'The RTL reports the ' . ($kind == 7 ? 'flush' : 'clean') . ' complete.', gone => 0 } : { c => $issue + 1, at => 'cmo.RUN', t => 'Not complete within the time limit.' });
+                      push @req, { id => "K$nk", op => $m->{op}, kind => 'CMO', port => 0, bank => 0, addr => '', set => '', color => 7, label => ($kind == 7 ? 'Flush' : 'Clean') . ' (RTL)', result => ($ans >= 0 ? 'done' : 'no answer'), steps => \@st };
+                      $maxc = $ans if $ans > $maxc; $maxc = $issue if $issue > $maxc;
+                  }
+              }
+          }
+          @req = sort { $a->{steps}[0]{c} <=> $b->{steps}[0]{c} } @req;
+          print JSON::PP->new->canonical->pretty->encode({
+              title => 'RTL run', maxCycle => $maxc + 3, requests => \@req,
+              note => 'RTL run on GitHub (Icarus Verilog, pins only): the cycle each request was presented and the cycle its answer came back are real RTL values. The stages inside the cache are not recorded in this version, so each request shows one "in the cache" step.',
+          });
+          EOF_OUT_TO_JSON
+      - name: run each request file on the RTL
+        env:
+          FILES: ${{ steps.find.outputs.files }}
+        run: |
+          set -u
+          VW="$RUNNER_TEMP/vw"; OUTD="$RUNNER_TEMP/vout"; mkdir -p "$OUTD" build
+          RTL=$(grep -v '^[-#]' filelists/rtl.f | tr -d '\r' | sed '/^\s*$/d')
+          DL2=$(grep -v '^[-#]' filelists/dummy_l2.f | tr -d '\r' | sed '/^\s*$/d')
+          SPW=$(grep -v '^[-#]' filelists/single_port.f | tr -d '\r' | sed '/^\s*$/d')
+          INC=$(find rtl -type d | sed 's/^/-I/' | tr '\n' ' ')
+          for f in $FILES; do
+            id=$(basename "$f" .txt)
+            echo "==== $id"
+            perl "$VW/req_to_bin.pl" "$f" "$VW/$id.bin" "$VW/$id.meta" "$VW/$id.opt" || { echo "bad request file"; }
+            LAT=$(sed -n 's/^lat=//p' "$VW/$id.opt" 2>/dev/null | head -1); LAT=${LAT:-8}
+            if iverilog -g2012 $INC -Itb/common -DVIEWER_LAT=$LAT -s tb_viewer -o "build/$id.vvp" $RTL $DL2 $SPW tb/common/axi_mem_model.v "$VW/tb_viewer.v" > "$OUTD/$id.compile.log" 2>&1; then
+              timeout 1500 vvp -n "build/$id.vvp" +REQ="$VW/$id.bin" +OUT="$VW/$id.res" > "$OUTD/$id.run.log" 2>&1 || true
+            else
+              echo "compile failed"; tail -20 "$OUTD/$id.compile.log"; : > "$OUTD/$id.run.log"
+            fi
+            tail -5 "$OUTD/$id.run.log"
+            perl "$VW/out_to_json.pl" "$VW/$id.meta" "$VW/$id.res" "$OUTD/$id.compile.log" "$OUTD/$id.run.log" > "$OUTD/$id.json"
+            ls -la "$OUTD/$id.json"
+          done
+      - name: publish the traces to the branch viewer-results
+        run: |
+          set -euo pipefail
+          OUTD="$RUNNER_TEMP/vout"; STAGE="$RUNNER_TEMP/stage"; rm -rf "$STAGE"; mkdir -p "$STAGE"; cp "$OUTD"/* "$STAGE"/
+          git config user.name ci; git config user.email ci@example.invalid
+          for attempt in 1 2 3; do
+            if git fetch origin viewer-results 2>/dev/null; then
+              git checkout -q -B viewer-results origin/viewer-results
+            else
+              git checkout -q --orphan viewer-results; git rm -rf -q . 2>/dev/null || true
+            fi
+            cp "$STAGE"/* .
+            git add -A
+            git commit -q -m "viewer results ${GITHUB_RUN_ID}" || true
+            if git push origin viewer-results; then break; fi
+            sleep 5
+          done

@@ -1,0 +1,288 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+
+-- Executing script file `proof/elab_gold.ys' --
+
+1. Executing Verilog-2005 frontend: rtl/common/l1d_age_matrix.v
+Parsing Verilog input from `rtl/common/l1d_age_matrix.v' to AST representation.
+Warning: Encountered `translate_off' comment! Such legacy hot comments are supported by Yosys, but are not part of any formal language specification. Using a portable and standards-compliant construct such as `ifdef is recommended!
+Generating RTLIL representation for module `\l1d_age_matrix'.
+Successfully finished Verilog frontend.
+
+2. Executing Verilog-2005 frontend: rtl/common/l1d_pri_enc.v
+Parsing Verilog input from `rtl/common/l1d_pri_enc.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pri_enc'.
+Successfully finished Verilog frontend.
+
+3. Executing Verilog-2005 frontend: golden/l1d_snoop_buf.v
+Parsing Verilog input from `golden/l1d_snoop_buf.v' to AST representation.
+Generating RTLIL representation for module `\l1d_snoop_buf'.
+Successfully finished Verilog frontend.
+
+4. Executing HIERARCHY pass (managing design hierarchy).
+
+4.1. Analyzing design hierarchy..
+Top module:  \l1d_snoop_buf
+Used module:     \l1d_age_matrix
+Used module:         \l1d_pri_enc
+Parameter \N = 8
+Parameter \IDX_W = 3
+
+4.2. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pri_enc'.
+Parameter \N = 8
+Parameter \IDX_W = 3
+Generating RTLIL representation for module `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc'.
+Parameter \N = 2
+Parameter \IDX_W = 1
+Parameter \ONEHOT_ALLOC = 1
+Parameter \ONEHOT_ENC = 1
+
+4.3. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_age_matrix'.
+Parameter \N = 2
+Parameter \IDX_W = 1
+Parameter \ONEHOT_ALLOC = 1
+Parameter \ONEHOT_ENC = 1
+Generating RTLIL representation for module `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix'.
+
+4.4. Analyzing design hierarchy..
+Top module:  \l1d_snoop_buf
+Used module:     $paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix
+
+4.5. Analyzing design hierarchy..
+Top module:  \l1d_snoop_buf
+Used module:     $paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix
+Removing unused module `$paramod$9eeafe1549ef80e08ee72281c647b8267694184e\l1d_pri_enc'.
+Removing unused module `\l1d_pri_enc'.
+Removing unused module `\l1d_age_matrix'.
+Removed 3 unused modules.
+
+5. Executing PROC pass (convert processes to netlists).
+
+5.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 2 empty switches in `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$493'.
+Found and cleaned up 2 empty switches in `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+Cleaned up 4 empty switches.
+
+5.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Marked 2 switch rules as full_case in process $proc$rtl/common/l1d_age_matrix.v:161$505 in module $paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.
+Marked 4 switch rules as full_case in process $proc$rtl/common/l1d_age_matrix.v:146$496 in module $paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.
+Marked 5 switch rules as full_case in process $proc$rtl/common/l1d_age_matrix.v:114$493 in module $paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.
+Marked 8 switch rules as full_case in process $proc$rtl/common/l1d_age_matrix.v:98$480 in module $paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.
+Marked 13 switch rules as full_case in process $proc$golden/l1d_snoop_buf.v:141$411 in module l1d_snoop_buf.
+Marked 4 switch rules as full_case in process $proc$golden/l1d_snoop_buf.v:80$366 in module l1d_snoop_buf.
+Marked 2 switch rules as full_case in process $proc$golden/l1d_snoop_buf.v:61$362 in module l1d_snoop_buf.
+Removed a total of 0 dead cases.
+
+5.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 0 redundant assignments.
+Promoted 38 assignments to connections.
+
+5.4. Executing PROC_INIT pass (extract init attributes).
+
+5.5. Executing PROC_ARST pass (detect async resets in processes).
+
+5.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~52 debug messages>
+
+5.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:161$505'.
+     1/2: $2\g_oh_enc.idx_or[0:0]
+     2/2: $1\g_oh_enc.idx_or[0:0]
+Creating decoders for process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$496'.
+     1/4: $4\oldest_onehot[1:1]
+     2/4: $3\oldest_onehot[1:1]
+     3/4: $2\oldest_onehot[0:0]
+     4/4: $1\oldest_onehot[0:0]
+Creating decoders for process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$493'.
+     1/5: $3\i[31:0]
+     2/5: $2\i[31:0]
+     3/5: $1\i[31:0]
+     4/5: $0\older[1][1:0]
+     5/5: $0\older[0][1:0]
+Creating decoders for process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+     1/8: $4\multi_row_next[1][1:0]
+     2/8: $3\multi_row_next[1][1:0]
+     3/8: $2\multi_row_next[1][1:0]
+     4/8: $1\multi_row_next[1][1:0]
+     5/8: $4\multi_row_next[0][1:0]
+     6/8: $3\multi_row_next[0][1:0]
+     7/8: $2\multi_row_next[0][1:0]
+     8/8: $1\multi_row_next[0][1:0]
+Creating decoders for process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+     1/38: $4\wait_state$func$golden/l1d_snoop_buf.v:182$348.$result[1:0]$465
+     2/38: $3\wait_state$func$golden/l1d_snoop_buf.v:182$348.id[2:0]$464
+     3/38: $3\wait_state$func$golden/l1d_snoop_buf.v:182$348.code[1:0]$463
+     4/38: $3\wait_state$func$golden/l1d_snoop_buf.v:182$348.$result[1:0]$462
+     5/38: $2\wait_state$func$golden/l1d_snoop_buf.v:182$348.id[2:0]$460
+     6/38: $2\wait_state$func$golden/l1d_snoop_buf.v:182$348.code[1:0]$459
+     7/38: $2\wait_state$func$golden/l1d_snoop_buf.v:182$348.$result[1:0]$458
+     8/38: $0\sm[1][1:0] [1]
+     9/38: $0\sm[1][1:0] [0]
+    10/38: $3\wait_state$func$golden/l1d_snoop_buf.v:182$347.id[2:0]$441
+    11/38: $3\wait_state$func$golden/l1d_snoop_buf.v:182$347.code[1:0]$440
+    12/38: $3\wait_state$func$golden/l1d_snoop_buf.v:182$347.$result[1:0]$439
+    13/38: $2\wait_state$func$golden/l1d_snoop_buf.v:182$347.id[2:0]$437
+    14/38: $2\wait_state$func$golden/l1d_snoop_buf.v:182$347.code[1:0]$436
+    15/38: $2\wait_state$func$golden/l1d_snoop_buf.v:182$347.$result[1:0]$435
+    16/38: $0\lm_q[1:0] [1]
+    17/38: $0\lm_q[1:0] [0]
+    18/38: $0\sm[0][1:0] [0]
+    19/38: $1\wait_state$func$golden/l1d_snoop_buf.v:182$348.id[2:0]$423
+    20/38: $1\wait_state$func$golden/l1d_snoop_buf.v:182$348.code[1:0]$422
+    21/38: $1\wait_state$func$golden/l1d_snoop_buf.v:182$348.$result[1:0]$421
+    22/38: $1\wait_state$func$golden/l1d_snoop_buf.v:182$347.id[2:0]$420
+    23/38: $1\wait_state$func$golden/l1d_snoop_buf.v:182$347.code[1:0]$419
+    24/38: $1\wait_state$func$golden/l1d_snoop_buf.v:182$347.$result[1:0]$418
+    25/38: $1\j2[31:0]
+    26/38: $4\wait_state$func$golden/l1d_snoop_buf.v:182$347.$result[1:0]$442
+    27/38: $1\s[31:0]
+    28/38: $0\wid[1][2:0]
+    29/38: $0\wid[0][2:0]
+    30/38: $0\ei[1][0:0]
+    31/38: $0\ei[0][0:0]
+    32/38: $0\el[1][57:0]
+    33/38: $0\el[0][57:0]
+    34/38: $0\hs[1][1:0]
+    35/38: $0\hs[0][1:0]
+    36/38: $0\ev[1][0:0]
+    37/38: $0\ev[0][0:0]
+    38/38: $0\sm[0][1:0] [1]
+Creating decoders for process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:107$398'.
+Creating decoders for process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:80$366'.
+     1/4: $4\cand[1:1]
+     2/4: $3\cand[1:1]
+     3/4: $2\cand[0:0]
+     4/4: $1\cand[0:0]
+Creating decoders for process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:61$362'.
+     1/2: $2\free_id[0:0]
+     2/2: $1\free_id[0:0]
+Creating decoders for process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:50$349'.
+
+5.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\g_oh_enc.idx_or' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:161$505'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\g_oh_enc.e' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:161$505'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\a' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$496'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\b' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$496'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\oldest_onehot' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$496'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\multi_all' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\grp' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\later_grp' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\row_idx' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\multi_later[0]' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\multi_later[1]' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\multi_later[2]' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\multi_later[3]' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\multi_row_next[0]' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\multi_row_next[1]' from process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+No latch inferred for signal `\l1d_snoop_buf.\offer_line_r' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:107$398'.
+No latch inferred for signal `\l1d_snoop_buf.\offer_inv_r' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:107$398'.
+No latch inferred for signal `\l1d_snoop_buf.\pk' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:107$398'.
+No latch inferred for signal `\l1d_snoop_buf.\c' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:80$366'.
+No latch inferred for signal `\l1d_snoop_buf.\o' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:80$366'.
+No latch inferred for signal `\l1d_snoop_buf.\cand' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:80$366'.
+No latch inferred for signal `\l1d_snoop_buf.\free_id' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:61$362'.
+No latch inferred for signal `\l1d_snoop_buf.\fj' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:61$362'.
+No latch inferred for signal `\l1d_snoop_buf.\free_g_r' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:50$349'.
+No latch inferred for signal `\l1d_snoop_buf.\free_seen' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:50$349'.
+No latch inferred for signal `\l1d_snoop_buf.\fi' from process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:50$349'.
+
+5.9. Executing PROC_DFF pass (convert process syncs to FFs).
+Creating register for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\i' using process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$493'.
+  created $dff cell `$procdff$879' with positive edge clock.
+Creating register for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\older[0]' using process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$493'.
+  created $dff cell `$procdff$880' with positive edge clock.
+Creating register for signal `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.\older[1]' using process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$493'.
+  created $dff cell `$procdff$881' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\lm_q' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$882' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\s' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$883' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\j2' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$884' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\wait_state$func$golden/l1d_snoop_buf.v:182$347.$result' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$885' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\wait_state$func$golden/l1d_snoop_buf.v:182$347.code' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$886' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\wait_state$func$golden/l1d_snoop_buf.v:182$347.id' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$887' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\wait_state$func$golden/l1d_snoop_buf.v:182$348.$result' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$888' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\wait_state$func$golden/l1d_snoop_buf.v:182$348.code' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$889' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\wait_state$func$golden/l1d_snoop_buf.v:182$348.id' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$890' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\ev[0]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$891' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\ev[1]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$892' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\hs[0]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$893' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\hs[1]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$894' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\el[0]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$895' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\el[1]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$896' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\ei[0]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$897' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\ei[1]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$898' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\wid[0]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$899' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\wid[1]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$900' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\sm[0]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$901' with positive edge clock.
+Creating register for signal `\l1d_snoop_buf.\sm[1]' using process `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+  created $dff cell `$procdff$902' with positive edge clock.
+
+5.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+5.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 2 empty switches in `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:161$505'.
+Removing empty process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:161$505'.
+Found and cleaned up 4 empty switches in `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$496'.
+Removing empty process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:146$496'.
+Found and cleaned up 5 empty switches in `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$493'.
+Removing empty process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:114$493'.
+Found and cleaned up 8 empty switches in `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+Removing empty process `$paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.$proc$rtl/common/l1d_age_matrix.v:98$480'.
+Found and cleaned up 27 empty switches in `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+Removing empty process `l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:141$411'.
+Removing empty process `l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:107$398'.
+Found and cleaned up 4 empty switches in `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:80$366'.
+Removing empty process `l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:80$366'.
+Found and cleaned up 2 empty switches in `\l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:61$362'.
+Removing empty process `l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:61$362'.
+Removing empty process `l1d_snoop_buf.$proc$golden/l1d_snoop_buf.v:50$349'.
+Cleaned up 52 empty switches.
+
+5.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module $paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.
+<suppressed ~15 debug messages>
+Optimizing module l1d_snoop_buf.
+<suppressed ~27 debug messages>
+
+6. Executing FLATTEN pass (flatten design).
+Deleting now unused module $paramod$29dbb8b9f6d511fd8b23c10e81dba3114ef784ed\l1d_age_matrix.
+<suppressed ~1 debug messages>
+
+7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \l1d_snoop_buf..
+Removed 70 unused cells and 359 unused wires.
+<suppressed ~87 debug messages>
+Renaming module \l1d_snoop_buf to \gold.
+
+8. Executing RTLIL backend.
+Output filename: proof/gold.il
+
+Warnings: 1 unique messages, 1 total
+End of script. Logfile hash: 750ae23d57, time: 0.05s, user: 0.05s, system: 0.00s, MEM: 26.07 MB peak
+Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+Time spent: 70% 4x read_verilog (0 sec), 10% 1x hierarchy (0 sec), ...

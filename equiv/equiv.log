@@ -1,0 +1,1740 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+
+-- Executing script file `proof/equiv.ys' --
+
+1. Executing RTLIL frontend.
+Input filename: proof/gold.il
+
+2. Executing RTLIL frontend.
+Input filename: proof/gate.il
+
+3. Executing ASYNC2SYNC pass.
+
+4. Executing EQUIV_MAKE pass (creating equiv checking module).
+Presumably equivalent wires: u_age.multi_later[3]_gold (2'00), u_age.multi_later[3]_gate (2'00) -> u_age.multi_later[3]
+Presumably equivalent wires: u_age.older[1]_gold (\u_age.older[1]_gold), u_age.older[1]_gate (\u_age.older[1]_gate) -> u_age.older[1]
+Presumably equivalent wires: u_age.older[0]_gold (\u_age.older[0]_gold), u_age.older[0]_gate (\u_age.older[0]_gate) -> u_age.older[0]
+Presumably equivalent wires: u_age.g_oh_enc.e_gold (2), u_age.g_oh_enc.e_gate (2) -> u_age.g_oh_enc.e
+Presumably equivalent wires: u_age.g_oh_enc.idx_or_gold (\offer_entry_id_gold), u_age.g_oh_enc.idx_or_gate (\offer_entry_id_gate) -> u_age.g_oh_enc.idx_or
+Presumably equivalent wires: u_age.b_gold (2), u_age.b_gate (2) -> u_age.b
+Presumably equivalent wires: u_age.a_gold (2), u_age.a_gate (2) -> u_age.a
+Presumably equivalent wires: u_age.row_idx_gold (2), u_age.row_idx_gate (2) -> u_age.row_idx
+Presumably equivalent wires: u_age.later_grp_gold (4), u_age.later_grp_gate (4) -> u_age.later_grp
+Presumably equivalent wires: u_age.grp_gold (4), u_age.grp_gate (4) -> u_age.grp
+Presumably equivalent wires: u_age.any_candidate_gold (\any_cand_gold), u_age.any_candidate_gate (\any_cand_gate) -> u_age.any_candidate
+Presumably equivalent wires: sm[1]_gold (\sm[1]_gold), sm[1]_gate (\sm[1]_gate) -> sm[1]
+Presumably equivalent wires: sm[0]_gold (\sm[0]_gold), sm[0]_gate (\sm[0]_gate) -> sm[0]
+Presumably equivalent wires: wid[1]_gold (\wid[1]_gold), wid[1]_gate (\wid[1]_gate) -> wid[1]
+Presumably equivalent wires: wid[0]_gold (\wid[0]_gold), wid[0]_gate (\wid[0]_gate) -> wid[0]
+Presumably equivalent wires: ei[1]_gold (\ei[1]_gold), ei[1]_gate (\ei[1]_gate) -> ei[1]
+Presumably equivalent wires: ei[0]_gold (\ei[0]_gold), ei[0]_gate (\ei[0]_gate) -> ei[0]
+Presumably equivalent wires: el[1]_gold (\el[1]_gold), el[1]_gate (\el[1]_gate) -> el[1]
+Presumably equivalent wires: el[0]_gold (\el[0]_gold), el[0]_gate (\el[0]_gate) -> el[0]
+Presumably equivalent wires: hs[1]_gold (\hs[1]_gold), hs[1]_gate (\hs[1]_gate) -> hs[1]
+Presumably equivalent wires: hs[0]_gold (\hs[0]_gold), hs[0]_gate (\hs[0]_gate) -> hs[0]
+Presumably equivalent wires: ev[1]_gold (\ev[1]_gold), ev[1]_gate (\ev[1]_gate) -> ev[1]
+Presumably equivalent wires: ev[0]_gold (\ev[0]_gold), ev[0]_gate (\ev[0]_gate) -> ev[0]
+Presumably equivalent wires: u_age.oldest_index_gold (\offer_entry_id_gold), u_age.oldest_index_gate (\offer_entry_id_gate) -> u_age.oldest_index
+Presumably equivalent wires: u_age.oldest_onehot_gold (\oldest_oh_gold), u_age.oldest_onehot_gate (\oldest_oh_gate) -> u_age.oldest_onehot
+Presumably equivalent wires: u_age.older_than_flat_gold ({ \u_age.older[1]_gold \u_age.older[0]_gold }), u_age.older_than_flat_gate ({ \u_age.older[1]_gate \u_age.older[0]_gate }) -> u_age.older_than_flat
+Presumably equivalent wires: u_age.candidate_mask_gold ({ \u_age.candidate_mask_gold [1] \cand_gold [0] }), u_age.candidate_mask_gate ({ \u_age.candidate_mask_gate [1] \cand_gate [0] }) -> u_age.candidate_mask
+Presumably equivalent wires: u_age.allocate_onehot_gold (\free_g_gold), u_age.allocate_onehot_gate (\free_g_gate) -> u_age.allocate_onehot
+Presumably equivalent wires: u_age.allocate_index_gold (1'0), u_age.allocate_index_gate (1'0) -> u_age.allocate_index
+Presumably equivalent wires: u_age.allocate_valid_gold (\do_alloc_gold), u_age.allocate_valid_gate (\do_alloc_gate) -> u_age.allocate_valid
+Presumably equivalent wires: eq_new_lock_gold (\eq_new_lock_gold), eq_new_lock_gate (\eq_new_lock_gate) -> eq_new_lock
+Presumably equivalent wires: eq_new_set_gold (\eq_new_set_gold), eq_new_set_gate (\eq_new_set_gate) -> eq_new_set
+Presumably equivalent wires: eq_el_set_gold (\eq_el_set_gold), eq_el_set_gate (\eq_el_set_gate) -> eq_el_set
+Presumably equivalent wires: eq_new_el_gold (\eq_new_el_gold), eq_new_el_gate (\eq_new_el_gate) -> eq_new_el
+Presumably equivalent wires: pk_gold (2), pk_gate (2) -> pk
+Presumably equivalent wires: offer_inv_r_gold (\offer_invalidate_gold), offer_inv_r_gate (\offer_invalidate_gate) -> offer_inv_r
+Presumably equivalent wires: offer_line_r_gold (\offer_line_addr_gold), offer_line_r_gate (\offer_line_addr_gate) -> offer_line_r
+Presumably equivalent wires: pick_gold ({ \oldest_oh_gold [1] \pick_gold [0] }), pick_gate ({ \oldest_oh_gate [1] \pick_gate [0] }) -> pick
+Presumably equivalent wires: oldest_oh_gold (\oldest_oh_gold), oldest_oh_gate (\oldest_oh_gate) -> oldest_oh
+Presumably equivalent wires: any_cand_gold (\any_cand_gold), any_cand_gate (\any_cand_gate) -> any_cand
+Presumably equivalent wires: o_gold (2), o_gate (2) -> o
+Presumably equivalent wires: c_gold (2), c_gate (2) -> c
+Presumably equivalent wires: cand_gold ({ \u_age.candidate_mask_gold [1] \cand_gold [0] }), cand_gate ({ \u_age.candidate_mask_gate [1] \cand_gate [0] }) -> cand
+Presumably equivalent wires: infl_gold (\infl_gold), infl_gate (\infl_gate) -> infl
+Presumably equivalent wires: older_flat_gold ({ \u_age.older[1]_gold \u_age.older[0]_gold }), older_flat_gate ({ \u_age.older[1]_gate \u_age.older[0]_gate }) -> older_flat
+Presumably equivalent wires: do_alloc_gold (\do_alloc_gold), do_alloc_gate (\do_alloc_gate) -> do_alloc
+Presumably equivalent wires: fj_gold (2), fj_gate (2) -> fj
+Presumably equivalent wires: u_age.rst_gold (\rst_gold), u_age.rst_gate (\rst_gate) -> u_age.rst
+Presumably equivalent wires: any_free_gold (\any_free_gold), any_free_gate (\any_free_gate) -> any_free
+Presumably equivalent wires: fi_gold (2), fi_gate (2) -> fi
+Presumably equivalent wires: u_age.clk_gold (\clk_gold), u_age.clk_gate (\clk_gate) -> u_age.clk
+Presumably equivalent wires: free_g_r_gold (\free_g_gold), free_g_r_gate (\free_g_gate) -> free_g_r
+Presumably equivalent wires: free_g_gold (\free_g_gold), free_g_gate (\free_g_gate) -> free_g
+Presumably equivalent wires: used_gold ({ \ev[1]_gold \ev[0]_gold }), used_gate ({ \ev[1]_gate \ev[0]_gate }) -> used
+Presumably equivalent wires: lm_q_gold (\lm_q_gold), lm_q_gate (\lm_q_gate) -> lm_q
+Presumably equivalent wires: buffer_empty_gold (\buffer_empty_gold), buffer_empty_gate (\buffer_empty_gate) -> buffer_empty
+Presumably equivalent wires: victim_slot_freed_gold (\victim_slot_freed_gold), victim_slot_freed_gate (\victim_slot_freed_gate) -> victim_slot_freed
+Presumably equivalent wires: mshr_entry_freed_gold (\mshr_entry_freed_gold), mshr_entry_freed_gate (\mshr_entry_freed_gate) -> mshr_entry_freed
+Presumably equivalent wires: s2_action_wait_id_gold (\s2_action_wait_id_gold), s2_action_wait_id_gate (\s2_action_wait_id_gate) -> s2_action_wait_id
+Presumably equivalent wires: s2_action_code_gold (\s2_action_code_gold), s2_action_code_gate (\s2_action_code_gate) -> s2_action_code
+Presumably equivalent wires: s2_action_entry_id_gold (\s2_action_entry_id_gold), s2_action_entry_id_gate (\s2_action_entry_id_gate) -> s2_action_entry_id
+Presumably equivalent wires: s2_action_valid_gold (\s2_action_valid_gold), s2_action_valid_gate (\s2_action_valid_gate) -> s2_action_valid
+Presumably equivalent wires: offer_granted_gold (\offer_granted_gold), offer_granted_gate (\offer_granted_gate) -> offer_granted
+Presumably equivalent wires: offer_invalidate_gold (\offer_invalidate_gold), offer_invalidate_gate (\offer_invalidate_gate) -> offer_invalidate
+Presumably equivalent wires: offer_line_addr_gold (\offer_line_addr_gold), offer_line_addr_gate (\offer_line_addr_gate) -> offer_line_addr
+Presumably equivalent wires: offer_entry_id_gold (\offer_entry_id_gold), offer_entry_id_gate (\offer_entry_id_gate) -> offer_entry_id
+Presumably equivalent wires: offer_valid_gold (\offer_valid_gold), offer_valid_gate (\offer_valid_gate) -> offer_valid
+Presumably equivalent wires: amo_lock_set_line_gold (\amo_lock_set_line_gold), amo_lock_set_line_gate (\amo_lock_set_line_gate) -> amo_lock_set_line
+Presumably equivalent wires: amo_lock_set_valid_gold (\amo_lock_set_valid_gold), amo_lock_set_valid_gate (\amo_lock_set_valid_gate) -> amo_lock_set_valid
+Presumably equivalent wires: amo_read_in_pipeline_gold (\amo_read_in_pipeline_gold), amo_read_in_pipeline_gate (\amo_read_in_pipeline_gate) -> amo_read_in_pipeline
+Presumably equivalent wires: amo_lock_line_gold (\amo_lock_line_gold), amo_lock_line_gate (\amo_lock_line_gate) -> amo_lock_line
+Presumably equivalent wires: amo_lock_snoop_hold_gold (\amo_lock_snoop_hold_gold), amo_lock_snoop_hold_gate (\amo_lock_snoop_hold_gate) -> amo_lock_snoop_hold
+Presumably equivalent wires: new_snoop_ready_gold (\any_free_gold), new_snoop_ready_gate (\any_free_gate) -> new_snoop_ready
+Presumably equivalent wires: new_snoop_invalidate_gold (\new_snoop_invalidate_gold), new_snoop_invalidate_gate (\new_snoop_invalidate_gate) -> new_snoop_invalidate
+Presumably equivalent wires: new_snoop_line_addr_gold (\new_snoop_line_addr_gold), new_snoop_line_addr_gate (\new_snoop_line_addr_gate) -> new_snoop_line_addr
+Presumably equivalent wires: new_snoop_valid_gold (\new_snoop_valid_gold), new_snoop_valid_gate (\new_snoop_valid_gate) -> new_snoop_valid
+Presumably equivalent wires: rst_gold (\rst_gold), rst_gate (\rst_gate) -> rst
+Presumably equivalent wires: clk_gold (\clk_gold), clk_gate (\clk_gate) -> clk
+Changing input A of cell $procmux$792_gate ($pmux): \hs[1]_gate -> \hs[1]
+Changing input A of cell $procmux$793_CMP0_gate ($eq): \hs[1]_gate -> \hs[1]
+Changing input A of cell $procmux$790_gate ($mux): \hs[1]_gate -> \hs[1]
+Changing input A of cell $procmux$785_gate ($mux): \el[0]_gate -> \el[0]
+Changing input A of cell $procmux$780_gate ($mux): \el[1]_gate -> \el[1]
+Changing input A of cell $procmux$775_gate ($mux): \ei[0]_gate -> \ei[0]
+Changing input A of cell $procmux$770_gate ($mux): \ei[1]_gate -> \ei[1]
+Changing input A of cell $procmux$765_gate ($mux): \wid[0]_gate -> \wid[0]
+Changing input B of cell $procmux$763_gate ($mux): \wid[0]_gate -> \wid[0]
+Changing input A of cell $procmux$756_gate ($mux): \wid[1]_gate -> \wid[1]
+Changing input B of cell $procmux$754_gate ($mux): \wid[1]_gate -> \wid[1]
+Changing input S of cell $flatten\u_age.$procmux$544_gate ($mux): \do_alloc_gate -> \do_alloc
+Changing input A of cell $flatten\u_age.$procmux$544_gate ($mux): \u_age.older[1]_gate -> \u_age.older[1]
+Changing input S of cell $flatten\u_age.$procmux$541_gate ($mux): \free_g_gate [1] -> \free_g [1]
+Changing input A of cell $procmux$841_gate ($mux): \ev[0]_gate -> \ev[0]
+Changing input A of cell $procmux$714_gate ($mux): \sm[0]_gate [0] -> \sm[0] [0]
+Changing input B of cell $procmux$705_gate ($mux): \eq_new_lock_gate -> \eq_new_lock
+Changing input A of cell $procmux$705_gate ($mux): \lm_q_gate [0] -> \lm_q [0]
+Changing input B of cell $procmux$697_gate ($mux): \eq_new_lock_gate -> \eq_new_lock
+Changing input A of cell $procmux$697_gate ($mux): \lm_q_gate [1] -> \lm_q [1]
+Changing input A of cell $flatten\u_age.$procmux$522_gate ($mux): \cand_gate [0] -> \cand [0]
+Changing input A of cell $flatten\u_age.$procmux$519_gate ($mux): \u_age.candidate_mask_gate [1] -> \u_age.candidate_mask [1]
+Changing input S of cell $flatten\u_age.$procmux$553_gate ($mux): \do_alloc_gate -> \do_alloc
+Changing input A of cell $flatten\u_age.$procmux$553_gate ($mux): \u_age.older[0]_gate -> \u_age.older[0]
+Changing input S of cell $flatten\u_age.$procmux$510_gate ($mux): \oldest_oh_gate [1] -> \oldest_oh [1]
+Changing input A of cell $flatten\u_age.$reduce_or$rtl/common/l1d_age_matrix.v:167$508_gate ($reduce_or): \oldest_oh_gate -> \oldest_oh
+Changing input S of cell $flatten\u_age.$procmux$551_gate ($mux): \free_g_gate [0] -> \free_g [0]
+Changing input A of cell $procmux$830_gate ($mux): \ev[1]_gate -> \ev[1]
+Changing input B of cell $flatten\u_age.$logic_and$rtl/common/l1d_age_matrix.v:150$502_gate ($logic_and): \u_age.older[0]_gate [1] -> \u_age.older[0] [1]
+Changing input A of cell $flatten\u_age.$logic_and$rtl/common/l1d_age_matrix.v:150$502_gate ($logic_and): \cand_gate [0] -> \cand [0]
+Changing input B of cell $procmux$646_gate ($mux): \eq_new_el_gate [0] -> \eq_new_el [0]
+Changing input B of cell $procmux$643_gate ($mux): \eq_new_el_gate [1] -> \eq_new_el [1]
+Changing input A of cell $procmux$643_gate ($mux): \sm[1]_gate [0] -> \sm[1] [0]
+Changing input A of cell $procmux$641_gate ($mux): \sm[1]_gate [1] -> \sm[1] [1]
+Changing input B of cell $flatten\u_age.$logic_and$rtl/common/l1d_age_matrix.v:150$500_gate ($logic_and): \u_age.older[1]_gate [0] -> \u_age.older[1] [0]
+Changing input A of cell $flatten\u_age.$logic_and$rtl/common/l1d_age_matrix.v:150$500_gate ($logic_and): \u_age.candidate_mask_gate [1] -> \u_age.candidate_mask [1]
+Changing input A of cell $procmux$816_CMP0_gate ($eq): \hs[0]_gate -> \hs[0]
+Changing input B of cell $flatten\u_age.$or$rtl/common/l1d_age_matrix.v:125$495_gate ($or): \free_g_gate -> \free_g
+Changing input A of cell $flatten\u_age.$or$rtl/common/l1d_age_matrix.v:125$495_gate ($or): \u_age.older[1]_gate -> \u_age.older[1]
+Changing input B of cell $flatten\u_age.$or$rtl/common/l1d_age_matrix.v:125$494_gate ($or): \free_g_gate -> \free_g
+Changing input A of cell $flatten\u_age.$or$rtl/common/l1d_age_matrix.v:125$494_gate ($or): \u_age.older[0]_gate -> \u_age.older[0]
+Changing input A of cell $procmux$814_gate ($mux): \hs[0]_gate -> \hs[0]
+Changing input A of cell $procmux$812_gate ($pmux): \hs[0]_gate -> \hs[0]
+Changing input A of cell $procmux$813_CMP0_gate ($eq): \hs[0]_gate -> \hs[0]
+Changing input A of cell $procmux$810_gate ($mux): \hs[0]_gate -> \hs[0]
+Changing input A of cell $eq$rtl/bank/fifo/l1d_snoop_buf.v:138$477_gate ($eq): \el[1]_gate -> \el[1]
+Changing input B of cell $eq$rtl/bank/fifo/l1d_snoop_buf.v:137$476_gate ($eq): \el[1]_gate -> \el[1]
+Changing input A of cell $eq$rtl/bank/fifo/l1d_snoop_buf.v:138$475_gate ($eq): \el[0]_gate -> \el[0]
+Changing input B of cell $eq$rtl/bank/fifo/l1d_snoop_buf.v:137$474_gate ($eq): \el[0]_gate -> \el[0]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:78$473_gate ($logic_and): \ev[1]_gate -> \ev[1]
+Changing input A of cell $eq$rtl/bank/fifo/l1d_snoop_buf.v:78$472_gate ($eq): \hs[1]_gate -> \hs[1]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:78$471_gate ($logic_and): \ev[0]_gate -> \ev[0]
+Changing input A of cell $eq$rtl/bank/fifo/l1d_snoop_buf.v:78$470_gate ($eq): \hs[0]_gate -> \hs[0]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:177$455_gate ($logic_and): \oldest_oh_gate [1] -> \oldest_oh [1]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:175$454_gate ($logic_and): \free_g_gate [1] -> \free_g [1]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:175$454_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $ternary$rtl/bank/fifo/l1d_snoop_buf.v:174$453_gate ($mux): \eq_new_set_gate -> \eq_new_set
+Changing input A of cell $ternary$rtl/bank/fifo/l1d_snoop_buf.v:174$453_gate ($mux): \eq_el_set_gate [1] -> \eq_el_set [1]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:174$452_gate ($logic_and): \free_g_gate [1] -> \free_g [1]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:174$452_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:170$451_gate ($logic_and): \free_g_gate [0] -> \free_g [0]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:170$451_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:169$450_gate ($logic_and): \free_g_gate [1] -> \free_g [1]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:169$450_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:161$449_gate ($logic_and): \free_g_gate [1] -> \free_g [1]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:161$449_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $shiftx$rtl/bank/fifo/l1d_snoop_buf.v:158$448_gate ($shiftx): \wid[1]_gate -> \wid[1]
+Changing input B of cell $shiftx$rtl/bank/fifo/l1d_snoop_buf.v:157$447_gate ($shiftx): \wid[1]_gate -> \wid[1]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:177$432_gate ($logic_and): \oldest_oh_gate [0] -> \oldest_oh [0]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:175$431_gate ($logic_and): \free_g_gate [0] -> \free_g [0]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:175$431_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $ternary$rtl/bank/fifo/l1d_snoop_buf.v:174$430_gate ($mux): \eq_new_set_gate -> \eq_new_set
+Changing input A of cell $ternary$rtl/bank/fifo/l1d_snoop_buf.v:174$430_gate ($mux): \eq_el_set_gate [0] -> \eq_el_set [0]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:174$429_gate ($logic_and): \free_g_gate [0] -> \free_g [0]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:174$429_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:170$428_gate ($logic_and): \free_g_gate [1] -> \free_g [1]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:170$428_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:169$427_gate ($logic_and): \free_g_gate [0] -> \free_g [0]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:169$427_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:161$426_gate ($logic_and): \free_g_gate [0] -> \free_g [0]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:161$426_gate ($logic_and): \do_alloc_gate -> \do_alloc
+Changing input B of cell $shiftx$rtl/bank/fifo/l1d_snoop_buf.v:158$425_gate ($shiftx): \wid[0]_gate -> \wid[0]
+Changing input B of cell $shiftx$rtl/bank/fifo/l1d_snoop_buf.v:157$424_gate ($shiftx): \wid[0]_gate -> \wid[0]
+Changing input A of cell $reduce_or$rtl/bank/fifo/l1d_snoop_buf.v:119$407_gate ($reduce_or): { \ev[1]_gate \ev[0]_gate } -> { \ev[1] \ev[0] }
+Changing input B of cell $and$rtl/bank/fifo/l1d_snoop_buf.v:114$405_gate ($and): \ei[1]_gate -> \ei[1]
+Changing input A of cell $and$rtl/bank/fifo/l1d_snoop_buf.v:114$405_gate ($and): \oldest_oh_gate [1] -> \oldest_oh [1]
+Changing input B of cell $and$rtl/bank/fifo/l1d_snoop_buf.v:113$403_gate ($and): \el[1]_gate -> \el[1]
+Changing input A of cell $and$rtl/bank/fifo/l1d_snoop_buf.v:113$403_gate ($and): { \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] \oldest_oh_gate [1] } -> { \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] }
+Changing input B of cell $procmux$855_gate ($mux): \eq_new_el_gate [1] -> \eq_new_el [1]
+Changing input B of cell $and$rtl/bank/fifo/l1d_snoop_buf.v:114$401_gate ($and): \ei[0]_gate -> \ei[0]
+Changing input A of cell $and$rtl/bank/fifo/l1d_snoop_buf.v:114$401_gate ($and): \pick_gate [0] -> \pick [0]
+Changing input B of cell $procmux$852_gate ($mux): \eq_new_el_gate [0] -> \eq_new_el [0]
+Changing input A of cell $procmux$852_gate ($mux): \sm[0]_gate [1] -> \sm[0] [1]
+Changing input B of cell $and$rtl/bank/fifo/l1d_snoop_buf.v:113$399_gate ($and): \el[0]_gate -> \el[0]
+Changing input A of cell $and$rtl/bank/fifo/l1d_snoop_buf.v:113$399_gate ($and): { \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] \pick_gate [0] } -> { \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] }
+Changing input A of cell $logic_not$rtl/bank/fifo/l1d_snoop_buf.v:105$397_gate ($logic_not): \oldest_oh_gate [1] -> \oldest_oh [1]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:104$395_gate ($logic_and): \any_cand_gate -> \any_cand
+Changing input A of cell $reduce_or$rtl/bank/fifo/l1d_snoop_buf.v:104$393_gate ($reduce_or): \infl_gate -> \infl
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:85$389_gate ($logic_and): \sm[0]_gate [1] -> \sm[0] [1]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:85$388_gate ($logic_and): \u_age.older[0]_gate [1] -> \u_age.older[0] [1]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:85$388_gate ($logic_and): \ev[0]_gate -> \ev[0]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:83$382_gate ($logic_and): \lm_q_gate [1] -> \lm_q [1]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:83$381_gate ($logic_and): \ev[1]_gate -> \ev[1]
+Changing input A of cell $eq$rtl/bank/fifo/l1d_snoop_buf.v:83$380_gate ($logic_not): \hs[1]_gate -> \hs[1]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:85$379_gate ($logic_and): \sm[1]_gate [0] -> \sm[1] [0]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:85$378_gate ($logic_and): \u_age.older[1]_gate [0] -> \u_age.older[1] [0]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:85$378_gate ($logic_and): \ev[1]_gate -> \ev[1]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:83$369_gate ($logic_and): \lm_q_gate [0] -> \lm_q [0]
+Changing input A of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:83$368_gate ($logic_and): \ev[0]_gate -> \ev[0]
+Changing input A of cell $eq$rtl/bank/fifo/l1d_snoop_buf.v:83$367_gate ($logic_not): \hs[0]_gate -> \hs[0]
+Changing input B of cell $logic_and$rtl/bank/fifo/l1d_snoop_buf.v:68$365_gate ($logic_and): \any_free_gate -> \new_snoop_ready
+Changing input A of cell $reduce_and$rtl/bank/fifo/l1d_snoop_buf.v:59$360_gate ($reduce_and): { \ev[1]_gate \ev[0]_gate } -> { \ev[1] \ev[0] }
+Changing input A of cell $procmux$796_CMP0_gate ($eq): \hs[1]_gate -> \hs[1]
+Changing input B of cell $and$rtl/bank/fifo/l1d_snoop_buf.v:54$357_gate ($and): \ev[0]_gate -> \ev[0]
+Changing input A of cell $not$rtl/bank/fifo/l1d_snoop_buf.v:54$355_gate ($not): \ev[1]_gate -> \ev[1]
+Changing input A of cell $not$rtl/bank/fifo/l1d_snoop_buf.v:54$350_gate ($not): \ev[0]_gate -> \ev[0]
+Changing input A of cell $procmux$794_gate ($mux): \hs[1]_gate -> \hs[1]
+Changing input A of cell $procmux$792_gold ($pmux): \hs[1]_gold -> \hs[1]
+Changing input A of cell $procmux$793_CMP0_gold ($eq): \hs[1]_gold -> \hs[1]
+Changing input A of cell $procmux$790_gold ($mux): \hs[1]_gold -> \hs[1]
+Changing input A of cell $procmux$785_gold ($mux): \el[0]_gold -> \el[0]
+Changing input A of cell $procmux$780_gold ($mux): \el[1]_gold -> \el[1]
+Changing input A of cell $procmux$775_gold ($mux): \ei[0]_gold -> \ei[0]
+Changing input A of cell $procmux$770_gold ($mux): \ei[1]_gold -> \ei[1]
+Changing input A of cell $procmux$765_gold ($mux): \wid[0]_gold -> \wid[0]
+Changing input B of cell $procmux$763_gold ($mux): \wid[0]_gold -> \wid[0]
+Changing input A of cell $procmux$756_gold ($mux): \wid[1]_gold -> \wid[1]
+Changing input B of cell $procmux$754_gold ($mux): \wid[1]_gold -> \wid[1]
+Changing input S of cell $flatten\u_age.$procmux$544_gold ($mux): \do_alloc_gold -> \do_alloc
+Changing input A of cell $flatten\u_age.$procmux$544_gold ($mux): \u_age.older[1]_gold -> \u_age.older[1]
+Changing input S of cell $flatten\u_age.$procmux$541_gold ($mux): \free_g_gold [1] -> \free_g [1]
+Changing input A of cell $procmux$841_gold ($mux): \ev[0]_gold -> \ev[0]
+Changing input A of cell $procmux$714_gold ($mux): \sm[0]_gold [0] -> \sm[0] [0]
+Changing input B of cell $procmux$705_gold ($mux): \eq_new_lock_gold -> \eq_new_lock
+Changing input A of cell $procmux$705_gold ($mux): \lm_q_gold [0] -> \lm_q [0]
+Changing input B of cell $procmux$697_gold ($mux): \eq_new_lock_gold -> \eq_new_lock
+Changing input A of cell $procmux$697_gold ($mux): \lm_q_gold [1] -> \lm_q [1]
+Changing input A of cell $flatten\u_age.$procmux$522_gold ($mux): \cand_gold [0] -> \cand [0]
+Changing input A of cell $flatten\u_age.$procmux$519_gold ($mux): \u_age.candidate_mask_gold [1] -> \u_age.candidate_mask [1]
+Changing input S of cell $flatten\u_age.$procmux$553_gold ($mux): \do_alloc_gold -> \do_alloc
+Changing input A of cell $flatten\u_age.$procmux$553_gold ($mux): \u_age.older[0]_gold -> \u_age.older[0]
+Changing input S of cell $flatten\u_age.$procmux$510_gold ($mux): \oldest_oh_gold [1] -> \oldest_oh [1]
+Changing input A of cell $flatten\u_age.$reduce_or$rtl/common/l1d_age_matrix.v:167$508_gold ($reduce_or): \oldest_oh_gold -> \oldest_oh
+Changing input S of cell $flatten\u_age.$procmux$551_gold ($mux): \free_g_gold [0] -> \free_g [0]
+Changing input A of cell $procmux$830_gold ($mux): \ev[1]_gold -> \ev[1]
+Changing input B of cell $flatten\u_age.$logic_and$rtl/common/l1d_age_matrix.v:150$502_gold ($logic_and): \u_age.older[0]_gold [1] -> \u_age.older[0] [1]
+Changing input A of cell $flatten\u_age.$logic_and$rtl/common/l1d_age_matrix.v:150$502_gold ($logic_and): \cand_gold [0] -> \cand [0]
+Changing input B of cell $procmux$646_gold ($mux): \eq_new_el_gold [0] -> \eq_new_el [0]
+Changing input B of cell $procmux$643_gold ($mux): \eq_new_el_gold [1] -> \eq_new_el [1]
+Changing input A of cell $procmux$643_gold ($mux): \sm[1]_gold [0] -> \sm[1] [0]
+Changing input A of cell $procmux$641_gold ($mux): \sm[1]_gold [1] -> \sm[1] [1]
+Changing input B of cell $flatten\u_age.$logic_and$rtl/common/l1d_age_matrix.v:150$500_gold ($logic_and): \u_age.older[1]_gold [0] -> \u_age.older[1] [0]
+Changing input A of cell $flatten\u_age.$logic_and$rtl/common/l1d_age_matrix.v:150$500_gold ($logic_and): \u_age.candidate_mask_gold [1] -> \u_age.candidate_mask [1]
+Changing input A of cell $procmux$816_CMP0_gold ($eq): \hs[0]_gold -> \hs[0]
+Changing input B of cell $flatten\u_age.$or$rtl/common/l1d_age_matrix.v:125$495_gold ($or): \free_g_gold -> \free_g
+Changing input A of cell $flatten\u_age.$or$rtl/common/l1d_age_matrix.v:125$495_gold ($or): \u_age.older[1]_gold -> \u_age.older[1]
+Changing input B of cell $flatten\u_age.$or$rtl/common/l1d_age_matrix.v:125$494_gold ($or): \free_g_gold -> \free_g
+Changing input A of cell $flatten\u_age.$or$rtl/common/l1d_age_matrix.v:125$494_gold ($or): \u_age.older[0]_gold -> \u_age.older[0]
+Changing input A of cell $procmux$814_gold ($mux): \hs[0]_gold -> \hs[0]
+Changing input A of cell $procmux$812_gold ($pmux): \hs[0]_gold -> \hs[0]
+Changing input A of cell $procmux$813_CMP0_gold ($eq): \hs[0]_gold -> \hs[0]
+Changing input A of cell $procmux$810_gold ($mux): \hs[0]_gold -> \hs[0]
+Changing input A of cell $eq$golden/l1d_snoop_buf.v:136$477_gold ($eq): \el[1]_gold -> \el[1]
+Changing input B of cell $eq$golden/l1d_snoop_buf.v:135$476_gold ($eq): \el[1]_gold -> \el[1]
+Changing input A of cell $eq$golden/l1d_snoop_buf.v:136$475_gold ($eq): \el[0]_gold -> \el[0]
+Changing input B of cell $eq$golden/l1d_snoop_buf.v:135$474_gold ($eq): \el[0]_gold -> \el[0]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:77$473_gold ($logic_and): \ev[1]_gold -> \ev[1]
+Changing input A of cell $eq$golden/l1d_snoop_buf.v:77$472_gold ($eq): \hs[1]_gold -> \hs[1]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:77$471_gold ($logic_and): \ev[0]_gold -> \ev[0]
+Changing input A of cell $eq$golden/l1d_snoop_buf.v:77$470_gold ($eq): \hs[0]_gold -> \hs[0]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:175$455_gold ($logic_and): \oldest_oh_gold [1] -> \oldest_oh [1]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:173$454_gold ($logic_and): \free_g_gold [1] -> \free_g [1]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:173$454_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $ternary$golden/l1d_snoop_buf.v:172$453_gold ($mux): \eq_new_set_gold -> \eq_new_set
+Changing input A of cell $ternary$golden/l1d_snoop_buf.v:172$453_gold ($mux): \eq_el_set_gold [1] -> \eq_el_set [1]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:172$452_gold ($logic_and): \free_g_gold [1] -> \free_g [1]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:172$452_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:168$451_gold ($logic_and): \free_g_gold [0] -> \free_g [0]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:168$451_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:167$450_gold ($logic_and): \free_g_gold [1] -> \free_g [1]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:167$450_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:159$449_gold ($logic_and): \free_g_gold [1] -> \free_g [1]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:159$449_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $shiftx$golden/l1d_snoop_buf.v:156$448_gold ($shiftx): \wid[1]_gold -> \wid[1]
+Changing input B of cell $shiftx$golden/l1d_snoop_buf.v:155$447_gold ($shiftx): \wid[1]_gold -> \wid[1]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:175$432_gold ($logic_and): \oldest_oh_gold [0] -> \oldest_oh [0]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:173$431_gold ($logic_and): \free_g_gold [0] -> \free_g [0]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:173$431_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $ternary$golden/l1d_snoop_buf.v:172$430_gold ($mux): \eq_new_set_gold -> \eq_new_set
+Changing input A of cell $ternary$golden/l1d_snoop_buf.v:172$430_gold ($mux): \eq_el_set_gold [0] -> \eq_el_set [0]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:172$429_gold ($logic_and): \free_g_gold [0] -> \free_g [0]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:172$429_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:168$428_gold ($logic_and): \free_g_gold [1] -> \free_g [1]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:168$428_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:167$427_gold ($logic_and): \free_g_gold [0] -> \free_g [0]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:167$427_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:159$426_gold ($logic_and): \free_g_gold [0] -> \free_g [0]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:159$426_gold ($logic_and): \do_alloc_gold -> \do_alloc
+Changing input B of cell $shiftx$golden/l1d_snoop_buf.v:156$425_gold ($shiftx): \wid[0]_gold -> \wid[0]
+Changing input B of cell $shiftx$golden/l1d_snoop_buf.v:155$424_gold ($shiftx): \wid[0]_gold -> \wid[0]
+Changing input A of cell $reduce_or$golden/l1d_snoop_buf.v:117$407_gold ($reduce_or): { \ev[1]_gold \ev[0]_gold } -> { \ev[1] \ev[0] }
+Changing input B of cell $and$golden/l1d_snoop_buf.v:112$405_gold ($and): \ei[1]_gold -> \ei[1]
+Changing input A of cell $and$golden/l1d_snoop_buf.v:112$405_gold ($and): \oldest_oh_gold [1] -> \oldest_oh [1]
+Changing input B of cell $and$golden/l1d_snoop_buf.v:111$403_gold ($and): \el[1]_gold -> \el[1]
+Changing input A of cell $and$golden/l1d_snoop_buf.v:111$403_gold ($and): { \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] \oldest_oh_gold [1] } -> { \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] \oldest_oh [1] }
+Changing input B of cell $procmux$855_gold ($mux): \eq_new_el_gold [1] -> \eq_new_el [1]
+Changing input B of cell $and$golden/l1d_snoop_buf.v:112$401_gold ($and): \ei[0]_gold -> \ei[0]
+Changing input A of cell $and$golden/l1d_snoop_buf.v:112$401_gold ($and): \pick_gold [0] -> \pick [0]
+Changing input B of cell $procmux$852_gold ($mux): \eq_new_el_gold [0] -> \eq_new_el [0]
+Changing input A of cell $procmux$852_gold ($mux): \sm[0]_gold [1] -> \sm[0] [1]
+Changing input B of cell $and$golden/l1d_snoop_buf.v:111$399_gold ($and): \el[0]_gold -> \el[0]
+Changing input A of cell $and$golden/l1d_snoop_buf.v:111$399_gold ($and): { \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] \pick_gold [0] } -> { \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] \pick [0] }
+Changing input A of cell $logic_not$golden/l1d_snoop_buf.v:103$397_gold ($logic_not): \oldest_oh_gold [1] -> \oldest_oh [1]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:102$395_gold ($logic_and): \any_cand_gold -> \any_cand
+Changing input A of cell $reduce_or$golden/l1d_snoop_buf.v:102$393_gold ($reduce_or): \infl_gold -> \infl
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:84$389_gold ($logic_and): \sm[0]_gold [1] -> \sm[0] [1]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:84$388_gold ($logic_and): \u_age.older[0]_gold [1] -> \u_age.older[0] [1]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:84$388_gold ($logic_and): \ev[0]_gold -> \ev[0]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:82$382_gold ($logic_and): \lm_q_gold [1] -> \lm_q [1]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:82$381_gold ($logic_and): \ev[1]_gold -> \ev[1]
+Changing input A of cell $eq$golden/l1d_snoop_buf.v:82$380_gold ($logic_not): \hs[1]_gold -> \hs[1]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:84$379_gold ($logic_and): \sm[1]_gold [0] -> \sm[1] [0]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:84$378_gold ($logic_and): \u_age.older[1]_gold [0] -> \u_age.older[1] [0]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:84$378_gold ($logic_and): \ev[1]_gold -> \ev[1]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:82$369_gold ($logic_and): \lm_q_gold [0] -> \lm_q [0]
+Changing input A of cell $logic_and$golden/l1d_snoop_buf.v:82$368_gold ($logic_and): \ev[0]_gold -> \ev[0]
+Changing input A of cell $eq$golden/l1d_snoop_buf.v:82$367_gold ($logic_not): \hs[0]_gold -> \hs[0]
+Changing input B of cell $logic_and$golden/l1d_snoop_buf.v:67$365_gold ($logic_and): \any_free_gold -> \new_snoop_ready
+Changing input A of cell $reduce_and$golden/l1d_snoop_buf.v:58$360_gold ($reduce_and): { \ev[1]_gold \ev[0]_gold } -> { \ev[1] \ev[0] }
+Changing input A of cell $procmux$796_CMP0_gold ($eq): \hs[1]_gold -> \hs[1]
+Changing input B of cell $and$golden/l1d_snoop_buf.v:53$357_gold ($and): \ev[0]_gold -> \ev[0]
+Changing input A of cell $not$golden/l1d_snoop_buf.v:53$355_gold ($not): \ev[1]_gold -> \ev[1]
+Changing input A of cell $not$golden/l1d_snoop_buf.v:53$350_gold ($not): \ev[0]_gold -> \ev[0]
+Changing input A of cell $procmux$794_gold ($mux): \hs[1]_gold -> \hs[1]
+Presumably equivalent cells: u_age_gold u_age_gate ($scopeinfo) -> u_age
+
+5. Executing HIERARCHY pass (managing design hierarchy).
+
+5.1. Analyzing design hierarchy..
+Top module:  \equiv
+
+5.2. Analyzing design hierarchy..
+Top module:  \equiv
+Removing unused module `\gate'.
+Removing unused module `\gold'.
+Removed 2 unused modules.
+
+6. Executing EQUIV_SIMPLE pass.
+Found 660 unproven $equiv cells (61 groups) in equiv:
+ Grouping SAT models for \c:
+  Trying to prove $equiv for \c [0]:ezsat
+ success!
+  Trying to prove $equiv for \c [1]:ezsat
+ success!
+  Trying to prove $equiv for \c [2]:ezsat
+ success!
+  Trying to prove $equiv for \c [3]:ezsat
+ success!
+  Trying to prove $equiv for \c [4]:ezsat
+ success!
+  Trying to prove $equiv for \c [5]:ezsat
+ success!
+  Trying to prove $equiv for \c [6]:ezsat
+ success!
+  Trying to prove $equiv for \c [7]:ezsat
+ success!
+  Trying to prove $equiv for \c [8]:ezsat
+ success!
+  Trying to prove $equiv for \c [9]:ezsat
+ success!
+  Trying to prove $equiv for \c [10]:ezsat
+ success!
+  Trying to prove $equiv for \c [11]:ezsat
+ success!
+  Trying to prove $equiv for \c [12]:ezsat
+ success!
+  Trying to prove $equiv for \c [13]:ezsat
+ success!
+  Trying to prove $equiv for \c [14]:ezsat
+ success!
+  Trying to prove $equiv for \c [15]:ezsat
+ success!
+  Trying to prove $equiv for \c [16]:ezsat
+ success!
+  Trying to prove $equiv for \c [17]:ezsat
+ success!
+  Trying to prove $equiv for \c [18]:ezsat
+ success!
+  Trying to prove $equiv for \c [19]:ezsat
+ success!
+  Trying to prove $equiv for \c [20]:ezsat
+ success!
+  Trying to prove $equiv for \c [21]:ezsat
+ success!
+  Trying to prove $equiv for \c [22]:ezsat
+ success!
+  Trying to prove $equiv for \c [23]:ezsat
+ success!
+  Trying to prove $equiv for \c [24]:ezsat
+ success!
+  Trying to prove $equiv for \c [25]:ezsat
+ success!
+  Trying to prove $equiv for \c [26]:ezsat
+ success!
+  Trying to prove $equiv for \c [27]:ezsat
+ success!
+  Trying to prove $equiv for \c [28]:ezsat
+ success!
+  Trying to prove $equiv for \c [29]:ezsat
+ success!
+  Trying to prove $equiv for \c [30]:ezsat
+ success!
+  Trying to prove $equiv for \c [31]:ezsat
+ success!
+ Grouping SAT models for \o:
+  Trying to prove $equiv for \o [0]:ezsat
+ success!
+  Trying to prove $equiv for \o [1]:ezsat
+ success!
+  Trying to prove $equiv for \o [2]:ezsat
+ success!
+  Trying to prove $equiv for \o [3]:ezsat
+ success!
+  Trying to prove $equiv for \o [4]:ezsat
+ success!
+  Trying to prove $equiv for \o [5]:ezsat
+ success!
+  Trying to prove $equiv for \o [6]:ezsat
+ success!
+  Trying to prove $equiv for \o [7]:ezsat
+ success!
+  Trying to prove $equiv for \o [8]:ezsat
+ success!
+  Trying to prove $equiv for \o [9]:ezsat
+ success!
+  Trying to prove $equiv for \o [10]:ezsat
+ success!
+  Trying to prove $equiv for \o [11]:ezsat
+ success!
+  Trying to prove $equiv for \o [12]:ezsat
+ success!
+  Trying to prove $equiv for \o [13]:ezsat
+ success!
+  Trying to prove $equiv for \o [14]:ezsat
+ success!
+  Trying to prove $equiv for \o [15]:ezsat
+ success!
+  Trying to prove $equiv for \o [16]:ezsat
+ success!
+  Trying to prove $equiv for \o [17]:ezsat
+ success!
+  Trying to prove $equiv for \o [18]:ezsat
+ success!
+  Trying to prove $equiv for \o [19]:ezsat
+ success!
+  Trying to prove $equiv for \o [20]:ezsat
+ success!
+  Trying to prove $equiv for \o [21]:ezsat
+ success!
+  Trying to prove $equiv for \o [22]:ezsat
+ success!
+  Trying to prove $equiv for \o [23]:ezsat
+ success!
+  Trying to prove $equiv for \o [24]:ezsat
+ success!
+  Trying to prove $equiv for \o [25]:ezsat
+ success!
+  Trying to prove $equiv for \o [26]:ezsat
+ success!
+  Trying to prove $equiv for \o [27]:ezsat
+ success!
+  Trying to prove $equiv for \o [28]:ezsat
+ success!
+  Trying to prove $equiv for \o [29]:ezsat
+ success!
+  Trying to prove $equiv for \o [30]:ezsat
+ success!
+  Trying to prove $equiv for \o [31]:ezsat
+ success!
+  Trying to prove $equiv for \new_snoop_ready:ezsat
+ success!
+  Trying to prove $equiv for \offer_valid:ezsat
+ success!
+  Trying to prove $equiv for \offer_entry_id:ezsat
+ success!
+ Grouping SAT models for \offer_line_addr:
+  Trying to prove $equiv for \offer_line_addr [0]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [1]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [2]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [3]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [4]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [5]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [6]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [7]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [8]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [9]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [10]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [11]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [12]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [13]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [14]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [15]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [16]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [17]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [18]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [19]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [20]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [21]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [22]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [23]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [24]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [25]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [26]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [27]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [28]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [29]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [30]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [31]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [32]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [33]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [34]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [35]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [36]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [37]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [38]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [39]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [40]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [41]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [42]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [43]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [44]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [45]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [46]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [47]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [48]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [49]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [50]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [51]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [52]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [53]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [54]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [55]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [56]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_addr [57]:ezsat
+ success!
+  Trying to prove $equiv for \offer_invalidate:ezsat
+ success!
+  Trying to prove $equiv for \buffer_empty:ezsat
+ success!
+ Grouping SAT models for \lm_q:
+  Trying to prove $equiv for \lm_q [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \lm_q [1]:ezsat
+ success!
+ Grouping SAT models for \used:
+  Trying to prove $equiv for \used [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \used [1]:ezsat
+ezsat
+ success!
+ Grouping SAT models for \free_g:
+  Trying to prove $equiv for \free_g [0]:ezsat
+ success!
+  Trying to prove $equiv for \free_g [1]:ezsat
+ success!
+ Grouping SAT models for \free_g_r:
+  Trying to prove $equiv for \free_g_r [0]:ezsat
+ success!
+  Trying to prove $equiv for \free_g_r [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.clk:ezsat
+ success!
+ Grouping SAT models for \fi:
+  Trying to prove $equiv for \fi [0]:ezsat
+ success!
+  Trying to prove $equiv for \fi [1]:ezsat
+ success!
+  Trying to prove $equiv for \fi [2]:ezsat
+ success!
+  Trying to prove $equiv for \fi [3]:ezsat
+ success!
+  Trying to prove $equiv for \fi [4]:ezsat
+ success!
+  Trying to prove $equiv for \fi [5]:ezsat
+ success!
+  Trying to prove $equiv for \fi [6]:ezsat
+ success!
+  Trying to prove $equiv for \fi [7]:ezsat
+ success!
+  Trying to prove $equiv for \fi [8]:ezsat
+ success!
+  Trying to prove $equiv for \fi [9]:ezsat
+ success!
+  Trying to prove $equiv for \fi [10]:ezsat
+ success!
+  Trying to prove $equiv for \fi [11]:ezsat
+ success!
+  Trying to prove $equiv for \fi [12]:ezsat
+ success!
+  Trying to prove $equiv for \fi [13]:ezsat
+ success!
+  Trying to prove $equiv for \fi [14]:ezsat
+ success!
+  Trying to prove $equiv for \fi [15]:ezsat
+ success!
+  Trying to prove $equiv for \fi [16]:ezsat
+ success!
+  Trying to prove $equiv for \fi [17]:ezsat
+ success!
+  Trying to prove $equiv for \fi [18]:ezsat
+ success!
+  Trying to prove $equiv for \fi [19]:ezsat
+ success!
+  Trying to prove $equiv for \fi [20]:ezsat
+ success!
+  Trying to prove $equiv for \fi [21]:ezsat
+ success!
+  Trying to prove $equiv for \fi [22]:ezsat
+ success!
+  Trying to prove $equiv for \fi [23]:ezsat
+ success!
+  Trying to prove $equiv for \fi [24]:ezsat
+ success!
+  Trying to prove $equiv for \fi [25]:ezsat
+ success!
+  Trying to prove $equiv for \fi [26]:ezsat
+ success!
+  Trying to prove $equiv for \fi [27]:ezsat
+ success!
+  Trying to prove $equiv for \fi [28]:ezsat
+ success!
+  Trying to prove $equiv for \fi [29]:ezsat
+ success!
+  Trying to prove $equiv for \fi [30]:ezsat
+ success!
+  Trying to prove $equiv for \fi [31]:ezsat
+ success!
+  Trying to prove $equiv for \any_free:ezsat
+ success!
+  Trying to prove $equiv for \u_age.rst:ezsat
+ success!
+ Grouping SAT models for \fj:
+  Trying to prove $equiv for \fj [0]:ezsat
+ success!
+  Trying to prove $equiv for \fj [1]:ezsat
+ success!
+  Trying to prove $equiv for \fj [2]:ezsat
+ success!
+  Trying to prove $equiv for \fj [3]:ezsat
+ success!
+  Trying to prove $equiv for \fj [4]:ezsat
+ success!
+  Trying to prove $equiv for \fj [5]:ezsat
+ success!
+  Trying to prove $equiv for \fj [6]:ezsat
+ success!
+  Trying to prove $equiv for \fj [7]:ezsat
+ success!
+  Trying to prove $equiv for \fj [8]:ezsat
+ success!
+  Trying to prove $equiv for \fj [9]:ezsat
+ success!
+  Trying to prove $equiv for \fj [10]:ezsat
+ success!
+  Trying to prove $equiv for \fj [11]:ezsat
+ success!
+  Trying to prove $equiv for \fj [12]:ezsat
+ success!
+  Trying to prove $equiv for \fj [13]:ezsat
+ success!
+  Trying to prove $equiv for \fj [14]:ezsat
+ success!
+  Trying to prove $equiv for \fj [15]:ezsat
+ success!
+  Trying to prove $equiv for \fj [16]:ezsat
+ success!
+  Trying to prove $equiv for \fj [17]:ezsat
+ success!
+  Trying to prove $equiv for \fj [18]:ezsat
+ success!
+  Trying to prove $equiv for \fj [19]:ezsat
+ success!
+  Trying to prove $equiv for \fj [20]:ezsat
+ success!
+  Trying to prove $equiv for \fj [21]:ezsat
+ success!
+  Trying to prove $equiv for \fj [22]:ezsat
+ success!
+  Trying to prove $equiv for \fj [23]:ezsat
+ success!
+  Trying to prove $equiv for \fj [24]:ezsat
+ success!
+  Trying to prove $equiv for \fj [25]:ezsat
+ success!
+  Trying to prove $equiv for \fj [26]:ezsat
+ success!
+  Trying to prove $equiv for \fj [27]:ezsat
+ success!
+  Trying to prove $equiv for \fj [28]:ezsat
+ success!
+  Trying to prove $equiv for \fj [29]:ezsat
+ success!
+  Trying to prove $equiv for \fj [30]:ezsat
+ success!
+  Trying to prove $equiv for \fj [31]:ezsat
+ success!
+  Trying to prove $equiv for \do_alloc:ezsat
+ success!
+ Grouping SAT models for \older_flat:
+  Trying to prove $equiv for \older_flat [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \older_flat [1]:ezsat
+ success!
+  Trying to prove $equiv for \older_flat [2]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \older_flat [3]:ezsat
+ success!
+ Grouping SAT models for \infl:
+  Trying to prove $equiv for \infl [0]:ezsat
+ success!
+  Trying to prove $equiv for \infl [1]:ezsat
+ success!
+ Grouping SAT models for \cand:
+  Trying to prove $equiv for \cand [0]:ezsat
+ success!
+  Trying to prove $equiv for \cand [1]:ezsat
+ success!
+  Trying to prove $equiv for \any_cand:ezsat
+ success!
+ Grouping SAT models for \oldest_oh:
+  Trying to prove $equiv for \oldest_oh [0]:ezsat
+ success!
+  Trying to prove $equiv for \oldest_oh [1]:ezsat
+ success!
+ Grouping SAT models for \pick:
+  Trying to prove $equiv for \pick [0]:ezsat
+ success!
+  Trying to prove $equiv for \pick [1]:ezsat
+ success!
+ Grouping SAT models for \offer_line_r:
+  Trying to prove $equiv for \offer_line_r [0]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [1]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [2]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [3]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [4]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [5]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [6]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [7]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [8]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [9]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [10]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [11]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [12]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [13]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [14]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [15]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [16]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [17]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [18]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [19]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [20]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [21]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [22]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [23]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [24]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [25]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [26]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [27]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [28]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [29]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [30]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [31]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [32]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [33]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [34]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [35]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [36]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [37]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [38]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [39]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [40]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [41]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [42]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [43]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [44]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [45]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [46]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [47]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [48]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [49]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [50]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [51]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [52]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [53]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [54]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [55]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [56]:ezsat
+ success!
+  Trying to prove $equiv for \offer_line_r [57]:ezsat
+ success!
+  Trying to prove $equiv for \offer_inv_r:ezsat
+ success!
+ Grouping SAT models for \pk:
+  Trying to prove $equiv for \pk [0]:ezsat
+ success!
+  Trying to prove $equiv for \pk [1]:ezsat
+ success!
+  Trying to prove $equiv for \pk [2]:ezsat
+ success!
+  Trying to prove $equiv for \pk [3]:ezsat
+ success!
+  Trying to prove $equiv for \pk [4]:ezsat
+ success!
+  Trying to prove $equiv for \pk [5]:ezsat
+ success!
+  Trying to prove $equiv for \pk [6]:ezsat
+ success!
+  Trying to prove $equiv for \pk [7]:ezsat
+ success!
+  Trying to prove $equiv for \pk [8]:ezsat
+ success!
+  Trying to prove $equiv for \pk [9]:ezsat
+ success!
+  Trying to prove $equiv for \pk [10]:ezsat
+ success!
+  Trying to prove $equiv for \pk [11]:ezsat
+ success!
+  Trying to prove $equiv for \pk [12]:ezsat
+ success!
+  Trying to prove $equiv for \pk [13]:ezsat
+ success!
+  Trying to prove $equiv for \pk [14]:ezsat
+ success!
+  Trying to prove $equiv for \pk [15]:ezsat
+ success!
+  Trying to prove $equiv for \pk [16]:ezsat
+ success!
+  Trying to prove $equiv for \pk [17]:ezsat
+ success!
+  Trying to prove $equiv for \pk [18]:ezsat
+ success!
+  Trying to prove $equiv for \pk [19]:ezsat
+ success!
+  Trying to prove $equiv for \pk [20]:ezsat
+ success!
+  Trying to prove $equiv for \pk [21]:ezsat
+ success!
+  Trying to prove $equiv for \pk [22]:ezsat
+ success!
+  Trying to prove $equiv for \pk [23]:ezsat
+ success!
+  Trying to prove $equiv for \pk [24]:ezsat
+ success!
+  Trying to prove $equiv for \pk [25]:ezsat
+ success!
+  Trying to prove $equiv for \pk [26]:ezsat
+ success!
+  Trying to prove $equiv for \pk [27]:ezsat
+ success!
+  Trying to prove $equiv for \pk [28]:ezsat
+ success!
+  Trying to prove $equiv for \pk [29]:ezsat
+ success!
+  Trying to prove $equiv for \pk [30]:ezsat
+ success!
+  Trying to prove $equiv for \pk [31]:ezsat
+ success!
+ Grouping SAT models for \eq_new_el:
+  Trying to prove $equiv for \eq_new_el [0]:ezsat
+ success!
+  Trying to prove $equiv for \eq_new_el [1]:ezsat
+ success!
+ Grouping SAT models for \eq_el_set:
+  Trying to prove $equiv for \eq_el_set [0]:ezsat
+ success!
+  Trying to prove $equiv for \eq_el_set [1]:ezsat
+ success!
+  Trying to prove $equiv for \eq_new_set:ezsat
+ success!
+  Trying to prove $equiv for \eq_new_lock:ezsat
+ success!
+  Trying to prove $equiv for \u_age.allocate_valid:ezsat
+ success!
+  Trying to prove $equiv for \u_age.allocate_index:ezsat
+ success!
+ Grouping SAT models for \u_age.allocate_onehot:
+  Trying to prove $equiv for \u_age.allocate_onehot [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.allocate_onehot [1]:ezsat
+ success!
+ Grouping SAT models for \u_age.candidate_mask:
+  Trying to prove $equiv for \u_age.candidate_mask [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.candidate_mask [1]:ezsat
+ success!
+ Grouping SAT models for \u_age.older_than_flat:
+  Trying to prove $equiv for \u_age.older_than_flat [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \u_age.older_than_flat [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.older_than_flat [2]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \u_age.older_than_flat [3]:ezsat
+ success!
+ Grouping SAT models for \u_age.oldest_onehot:
+  Trying to prove $equiv for \u_age.oldest_onehot [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.oldest_onehot [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.oldest_index:ezsat
+ success!
+  Trying to prove $equiv for \ev[0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \ev[1]:ezsat
+ezsat
+ success!
+ Grouping SAT models for \hs[0]:
+  Trying to prove $equiv for \hs[0] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \hs[0] [1]:ezsat
+ success!
+ Grouping SAT models for \hs[1]:
+  Trying to prove $equiv for \hs[1] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \hs[1] [1]:ezsat
+ success!
+ Grouping SAT models for \el[0]:
+  Trying to prove $equiv for \el[0] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \el[0] [1]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [2]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [3]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [4]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [5]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [6]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [7]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [8]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [9]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [10]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [11]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [12]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [13]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [14]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [15]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [16]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [17]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [18]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [19]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [20]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [21]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [22]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [23]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [24]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [25]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [26]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [27]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [28]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [29]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [30]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [31]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [32]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [33]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [34]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [35]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [36]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [37]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [38]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [39]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [40]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [41]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [42]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [43]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [44]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [45]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [46]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [47]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [48]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [49]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [50]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [51]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [52]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [53]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [54]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [55]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [56]:ezsat
+ success!
+  Trying to prove $equiv for \el[0] [57]:ezsat
+ success!
+ Grouping SAT models for \el[1]:
+  Trying to prove $equiv for \el[1] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \el[1] [1]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [2]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [3]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [4]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [5]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [6]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [7]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [8]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [9]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [10]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [11]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [12]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [13]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [14]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [15]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [16]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [17]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [18]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [19]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [20]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [21]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [22]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [23]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [24]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [25]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [26]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [27]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [28]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [29]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [30]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [31]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [32]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [33]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [34]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [35]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [36]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [37]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [38]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [39]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [40]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [41]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [42]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [43]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [44]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [45]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [46]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [47]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [48]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [49]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [50]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [51]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [52]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [53]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [54]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [55]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [56]:ezsat
+ success!
+  Trying to prove $equiv for \el[1] [57]:ezsat
+ success!
+  Trying to prove $equiv for \ei[0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \ei[1]:ezsat
+ezsat
+ success!
+ Grouping SAT models for \wid[0]:
+  Trying to prove $equiv for \wid[0] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \wid[0] [1]:ezsat
+ success!
+  Trying to prove $equiv for \wid[0] [2]:ezsat
+ success!
+ Grouping SAT models for \wid[1]:
+  Trying to prove $equiv for \wid[1] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \wid[1] [1]:ezsat
+ success!
+  Trying to prove $equiv for \wid[1] [2]:ezsat
+ success!
+ Grouping SAT models for \sm[0]:
+  Trying to prove $equiv for \sm[0] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \sm[0] [1]:ezsat
+ success!
+ Grouping SAT models for \sm[1]:
+  Trying to prove $equiv for \sm[1] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \sm[1] [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.any_candidate:ezsat
+ success!
+ Grouping SAT models for \u_age.grp:
+  Trying to prove $equiv for \u_age.grp [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [2]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [3]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [4]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [5]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [6]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [7]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [8]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [9]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [10]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [11]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [12]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [13]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [14]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [15]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [16]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [17]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [18]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [19]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [20]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [21]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [22]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [23]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [24]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [25]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [26]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [27]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [28]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [29]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [30]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.grp [31]:ezsat
+ success!
+ Grouping SAT models for \u_age.later_grp:
+  Trying to prove $equiv for \u_age.later_grp [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [2]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [3]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [4]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [5]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [6]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [7]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [8]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [9]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [10]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [11]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [12]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [13]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [14]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [15]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [16]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [17]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [18]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [19]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [20]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [21]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [22]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [23]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [24]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [25]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [26]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [27]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [28]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [29]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [30]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.later_grp [31]:ezsat
+ success!
+ Grouping SAT models for \u_age.row_idx:
+  Trying to prove $equiv for \u_age.row_idx [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [2]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [3]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [4]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [5]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [6]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [7]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [8]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [9]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [10]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [11]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [12]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [13]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [14]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [15]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [16]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [17]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [18]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [19]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [20]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [21]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [22]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [23]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [24]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [25]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [26]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [27]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [28]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [29]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [30]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.row_idx [31]:ezsat
+ success!
+ Grouping SAT models for \u_age.a:
+  Trying to prove $equiv for \u_age.a [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [2]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [3]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [4]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [5]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [6]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [7]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [8]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [9]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [10]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [11]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [12]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [13]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [14]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [15]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [16]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [17]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [18]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [19]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [20]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [21]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [22]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [23]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [24]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [25]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [26]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [27]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [28]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [29]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [30]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.a [31]:ezsat
+ success!
+ Grouping SAT models for \u_age.b:
+  Trying to prove $equiv for \u_age.b [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [2]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [3]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [4]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [5]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [6]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [7]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [8]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [9]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [10]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [11]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [12]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [13]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [14]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [15]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [16]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [17]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [18]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [19]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [20]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [21]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [22]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [23]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [24]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [25]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [26]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [27]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [28]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [29]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [30]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.b [31]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.idx_or:ezsat
+ success!
+ Grouping SAT models for \u_age.g_oh_enc.e:
+  Trying to prove $equiv for \u_age.g_oh_enc.e [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [1]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [2]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [3]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [4]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [5]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [6]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [7]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [8]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [9]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [10]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [11]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [12]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [13]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [14]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [15]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [16]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [17]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [18]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [19]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [20]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [21]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [22]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [23]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [24]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [25]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [26]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [27]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [28]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [29]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [30]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.g_oh_enc.e [31]:ezsat
+ success!
+ Grouping SAT models for \u_age.older[0]:
+  Trying to prove $equiv for \u_age.older[0] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \u_age.older[0] [1]:ezsat
+ success!
+ Grouping SAT models for \u_age.older[1]:
+  Trying to prove $equiv for \u_age.older[1] [0]:ezsat
+ezsat
+ success!
+  Trying to prove $equiv for \u_age.older[1] [1]:ezsat
+ success!
+ Grouping SAT models for \u_age.multi_later[3]:
+  Trying to prove $equiv for \u_age.multi_later[3] [0]:ezsat
+ success!
+  Trying to prove $equiv for \u_age.multi_later[3] [1]:ezsat
+ success!
+Proved 660 previously unproven $equiv cells.
+
+7. Executing EQUIV_INDUCT pass.
+No selected unproven $equiv cells found in equiv.
+Proved 0 previously unproven $equiv cells.
+
+8. Executing EQUIV_STATUS pass.
+Found 660 $equiv cells in equiv:
+  Of those cells 660 are proven and 0 are unproven.
+  Equivalence successfully proven!
+
+End of script. Logfile hash: 29e7b6bd70, time: 0.14s, user: 0.14s, system: 0.01s, MEM: 26.25 MB peak
+Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+Time spent: 96% 1x equiv_simple (0 sec), 2% 1x equiv_make (0 sec), ...

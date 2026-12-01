@@ -1,0 +1,122 @@
+DIFF item 2
+  golden : DECL wire clk
+  current: DECL localparam AGE_GROUPS = 4
+DIFF item 3
+  golden : DECL wire rst
+  current: DECL wire clk
+DIFF item 4
+  golden : DECL wire new_snoop_valid
+  current: DECL wire rst
+DIFF item 5
+  golden : DECL wire[LINE_ADDR_W-1:0]new_snoop_line_addr
+  current: DECL wire new_snoop_valid
+DIFF item 6
+  golden : DECL wire new_snoop_invalidate
+  current: DECL wire[LINE_ADDR_W-1:0]new_snoop_line_addr
+DIFF item 7
+  golden : DECL wire new_snoop_ready
+  current: DECL wire new_snoop_invalidate
+DIFF item 8
+  golden : DECL wire amo_lock_snoop_hold
+  current: DECL wire new_snoop_ready
+DIFF item 9
+  golden : DECL wire[LINE_ADDR_W-1:0]amo_lock_line
+  current: DECL wire amo_lock_snoop_hold
+DIFF item 10
+  golden : DECL wire amo_read_in_pipeline
+  current: DECL wire[LINE_ADDR_W-1:0]amo_lock_line
+DIFF item 11
+  golden : DECL wire amo_lock_set_valid
+  current: DECL wire amo_read_in_pipeline
+DIFF item 12
+  golden : DECL wire[LINE_ADDR_W-1:0]amo_lock_set_line
+  current: DECL wire amo_lock_set_valid
+DIFF item 13
+  golden : DECL wire offer_valid
+  current: DECL wire[LINE_ADDR_W-1:0]amo_lock_set_line
+DIFF item 14
+  golden : DECL wire[SNP_ID_W-1:0]offer_entry_id
+  current: DECL wire offer_valid
+DIFF item 15
+  golden : DECL wire[LINE_ADDR_W-1:0]offer_line_addr
+  current: DECL wire[SNP_ID_W-1:0]offer_entry_id
+DIFF item 16
+  golden : DECL wire offer_invalidate
+  current: DECL wire[LINE_ADDR_W-1:0]offer_line_addr
+DIFF item 17
+  golden : DECL wire offer_granted
+  current: DECL wire offer_invalidate
+DIFF item 18
+  golden : DECL wire s2_action_valid
+  current: DECL wire offer_granted
+DIFF item 19
+  golden : DECL wire[SNP_ID_W-1:0]s2_action_entry_id
+  current: DECL wire s2_action_valid
+DIFF item 20
+  golden : DECL wire[1:0]s2_action_code
+  current: DECL wire[SNP_ID_W-1:0]s2_action_entry_id
+DIFF item 21
+  golden : DECL wire[WID_W-1:0]s2_action_wait_id
+  current: DECL wire[1:0]s2_action_code
+DIFF item 22
+  golden : DECL wire[MSHR_ENTRIES-1:0]mshr_entry_freed
+  current: DECL wire[WID_W-1:0]s2_action_wait_id
+DIFF item 23
+  golden : DECL wire[VC_SLOTS-1:0]victim_slot_freed
+  current: DECL wire[MSHR_ENTRIES-1:0]mshr_entry_freed
+DIFF item 24
+  golden : DECL wire buffer_empty
+  current: DECL wire[VC_SLOTS-1:0]victim_slot_freed
+DIFF item 25
+  golden : DECL reg ev[0:N-1]
+  current: DECL wire buffer_empty
+DIFF item 26
+  golden : DECL reg[1:0]hs[0:N-1]
+  current: DECL reg ev[0:N-1]
+DIFF item 27
+  golden : DECL reg[LINE_ADDR_W-1:0]el[0:N-1]
+  current: DECL reg[1:0]hs[0:N-1]
+DIFF item 28
+  golden : DECL reg ei[0:N-1]
+  current: DECL reg[LINE_ADDR_W-1:0]el[0:N-1]
+DIFF item 29
+  golden : DECL reg[WID_W-1:0]wid[0:N-1]
+  current: DECL reg ei[0:N-1]
+DIFF item 30
+  golden : DECL reg[N-1:0]sm[0:N-1]
+  current: DECL reg[WID_W-1:0]wid[0:N-1]
+DIFF item 31
+  golden : DECL reg[N-1:0]lm_q
+  current: DECL reg[N-1:0]sm[0:N-1]
+DIFF item 32
+  golden : DECL wire[N-1:0]used
+  current: DECL reg[N-1:0]lm_q
+DIFF item 33
+  golden : DECL wire[N-1:0]free_g
+  current: DECL wire[N-1:0]used
+DIFF item 34
+  golden : DECL reg[N-1:0]free_g_r
+  current: DECL wire[N-1:0]free_g
+DIFF item 35
+  golden : DECL reg free_seen
+  current: DECL reg[N-1:0]free_g_r
+DIFF item 36
+  golden : DECL integer fi
+  current: DECL reg free_seen
+DIFF item 37
+  golden : ALWAYS always @*
+  current: DECL integer fi
+DIFF item 38
+  golden : FOR for(fi=0;fi<N;fi=fi+1)
+  current: ALWAYS always @*
+DIFF item 39
+  golden : DECL wire any_free
+  current: FOR for(fi=0;fi<N;fi=fi+1)
+DIFF item 40
+  golden : DECL reg[SNP_ID_W-1:0]free_id
+  current: DECL wire any_free
+DIFF item 41
+  golden : DECL integer fj
+  current: DECL reg[SNP_ID_W-1:0]free_id
+names: 85 items golden, 86 items current, 40 differences
+NAMES: FAIL

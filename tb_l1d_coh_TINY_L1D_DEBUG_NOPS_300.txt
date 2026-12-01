@@ -1,0 +1,17 @@
+FAIL tb_l1d_coh_TINY_L1D_DEBUG_NOPS_300 (no TEST PASSED / ERROR / timeout after 3600 s)  [tb_l1d_coh -d TINY -d L1D_DEBUG -d "NOPS=300"]
+[0] L1D B0 S2 LSU  idx=6 SC addr=0000000000000120 -> FAIL (answer 1)
+[0] L1D B1 S2 LSU  idx=1 SC addr=0000000000000068 -> FAIL (answer 1)
+[0] L1D B0 S2 LSU  idx=7 SC addr=0000000000000c28 -> FAIL (answer 1)
+--- tail ---
+[0] L1D META tb_l1d_coh.dut.u_ports.u_dcache.g_bank[0].u_bank.u_s1.u_meta set=1 way=0 state 3 -> 1
+[0] L1D META tb_l1d_coh.dut.u_ports.u_dcache.g_bank[0].u_bank.u_s1.u_meta set=1 way=0 pf_bit -> 1
+[0] L1D B0 S1 REFILL mshr=1 line=0000000000001500 set=1 victim way=0 state=3 swap=0 slot=0 install=1 pf=1        
+[0] L1D VC   tb_l1d_coh.dut.u_ports.u_dcache.g_bank[0].u_bank.u_vc insert slot 0 line=0000000000001100 dirty=1 as  VALID (old state FREE)
+[0] L1D B0 S2 EVICT line=0000000000001100
+[0] L1D B0 S2 REFILL mshr=1 line=0000000000001500 INSTALLED (line + tag written), entry freed
+[0] L1D B0 S2 victim line 0000000000001100 (dirty=1 shared=0) -> victim-cache slot 0
+[0] L1D DATA tb_l1d_coh.dut.u_ports.u_dcache.g_bank[0].u_bank.u_r.u_data word write set/way=1/0 data=af064f9c9b18a93a6b86a1dcf7124d6883bed9f42f4a6580bbd6f12c47629db8d30e29447f9ab5d00b26417c97b2ed08235e7994cfea05205b7691cce7023d5873aec9e41f3a5570
+[0] L1D TAG  tb_l1d_coh.dut.u_ports.u_dcache.g_bank[0].u_bank.u_r.u_tags write set=1 ways=01 word=0140000000000005
+[0] L1D MSHR tb_l1d_coh.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry: INSTALL -> IDLE  line=0000000000001500 fetch primary idx=0 LD err=0
+[0] L1D VC   tb_l1d_coh.dut.u_ports.u_dcache.g_bank[0].u_bank.u_vc writeback start slot 0 line=0000000000001100 (no free slot)
+[0] L1D B0 S0 ISSUE snoop  INV line=0000000000001100

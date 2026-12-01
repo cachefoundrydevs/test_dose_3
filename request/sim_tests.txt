@@ -1,17 +1,13 @@
-tb_s0_credit -d TINY -d PROGRESS=50
-tb_s0_credit
-tb_s0_credit -d TINY
+tb_prefetch
+tb_prefetch -d L1D_DEBUG
+tb_l1d_atomic
+tb_l1d_snoop
+tb_l1d_coh -d TINY -d L1D_DEBUG -d "NOPS=300"
+tb_l1d_coh -d TINY -d MODEB -d "SEED=3"
+tb_ports_coh -d TINY -d NOPS=1200 -d SEED=2
+tb_ports_coh -d TINY -d MODEB -d MAINT -d NOPS=1200 -d SEED=4
+tb_ports_vpu -d TINY -d SNOOP -d "SEED=5" -d "NOPS=2500"
 tb_s0_snoopstorm
-tb_s0_allbanks
-tb_tracker
-tb_tracker_b -d B_WARM
-tb_s0_order
-tb_s0_skid
-tb_s0_replay
-tb_latency
-tb_smoke
-tb_ports
-tb_ports_order
-tb_ports_amo
-tb_spec_assoc -d TC=36
+tb_s0_credit -d TINY
 tb_latency -d L1D_DEBUG
+tb_smoke

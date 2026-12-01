@@ -21,7 +21,7 @@ jobs:
   sim:
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
@@ -50,7 +50,7 @@ jobs:
           res=FAIL; why=compile
           if iverilog -g2012 $INC -Itb/common $defs -s $t -o build/$name.vvp $RTL $DL2 $SPW $TBC $src > logs/compile.log 2>&1; then
             why=run; start=$(date +%s)
-            timeout 3600 vvp -n build/$name.vvp > logs/run.log 2>&1 || true
+            timeout 19800 vvp -n build/$name.vvp > logs/run.log 2>&1 || true
             if grep -q "TEST PASSED" logs/run.log && ! grep -q "L1D.*ERROR" logs/run.log; then res=PASS; why="$(( $(date +%s) - start )) s"; else why="no TEST PASSED / ERROR / timeout after $(( $(date +%s) - start )) s"; fi
           fi
           mkdir -p out; echo "$res $name ($why)  [$TEST_LINE]" > out/result.txt

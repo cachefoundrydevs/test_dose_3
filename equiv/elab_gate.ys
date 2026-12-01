@@ -1,0 +1,7 @@
+read_verilog -DSYNTHESIS -mem2reg -Irtl/include  rtl/prefetch56/l1d_pf3_rep.v rtl/prefetch56/l1d_pf3_or_rows.v rtl/prefetch56/l1d_pf3_keep_or.v rtl/prefetch56/l1d_pf3_ffs.v rtl/prefetch56/l1d_pf3_stream_card.v rtl/prefetch56/l1d_pf3_mux2.v rtl/prefetch56/l1d_pf3_stream.v
+hierarchy -top l1d_pf3_stream
+proc
+flatten
+opt_clean
+rename l1d_pf3_stream gate
+write_rtlil proof/gate.il

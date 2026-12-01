@@ -1,0 +1,982 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+
+-- Executing script file `proof/elab_gold.ys' --
+
+1. Executing Verilog-2005 frontend: rtl/prefetch56/l1d_pf3_rep.v
+Parsing Verilog input from `rtl/prefetch56/l1d_pf3_rep.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_rep'.
+Successfully finished Verilog frontend.
+
+2. Executing Verilog-2005 frontend: rtl/prefetch56/l1d_pf3_or_rows.v
+Parsing Verilog input from `rtl/prefetch56/l1d_pf3_or_rows.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_or_rows'.
+Successfully finished Verilog frontend.
+
+3. Executing Verilog-2005 frontend: rtl/prefetch56/l1d_pf3_keep_or.v
+Parsing Verilog input from `rtl/prefetch56/l1d_pf3_keep_or.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_keep_or'.
+Successfully finished Verilog frontend.
+
+4. Executing Verilog-2005 frontend: rtl/prefetch56/l1d_pf3_ffs.v
+Parsing Verilog input from `rtl/prefetch56/l1d_pf3_ffs.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_ffs'.
+Successfully finished Verilog frontend.
+
+5. Executing Verilog-2005 frontend: golden/l1d_pf3_stream_card.v
+Parsing Verilog input from `golden/l1d_pf3_stream_card.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_stream_card'.
+Successfully finished Verilog frontend.
+
+6. Executing Verilog-2005 frontend: rtl/prefetch56/l1d_pf3_mux2.v
+Parsing Verilog input from `rtl/prefetch56/l1d_pf3_mux2.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_mux2'.
+Successfully finished Verilog frontend.
+
+7. Executing Verilog-2005 frontend: golden/l1d_pf3_stream.v
+Parsing Verilog input from `golden/l1d_pf3_stream.v' to AST representation.
+Generating RTLIL representation for module `\l1d_pf3_stream'.
+Successfully finished Verilog frontend.
+
+8. Executing HIERARCHY pass (managing design hierarchy).
+
+8.1. Analyzing design hierarchy..
+Top module:  \l1d_pf3_stream
+Used module:     \l1d_pf3_or_rows
+Used module:     \l1d_pf3_ffs
+Used module:     \l1d_pf3_stream_card
+Used module:         \l1d_pf3_rep
+Used module:         \l1d_pf3_mux2
+Used module:     \l1d_pf3_keep_or
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+
+8.2. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Generating RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 9
+
+8.3. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_mux2'.
+Parameter \W = 9
+Generating RTLIL representation for module `$paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001'.
+Parameter \W = 7
+
+8.4. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_mux2'.
+Parameter \W = 7
+Generating RTLIL representation for module `$paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111'.
+Parameter \W = 1
+Parameter \N = 17
+
+8.5. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Generating RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 16
+
+8.6. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_ffs'.
+Parameter \W = 16
+Generating RTLIL representation for module `$paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000'.
+Parameter \W = 16
+Found cached RTLIL representation for module `$paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000'.
+Parameter \W = 16
+Found cached RTLIL representation for module `$paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000'.
+Parameter \W = 16
+Found cached RTLIL representation for module `$paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000'.
+Parameter \W = 16
+Found cached RTLIL representation for module `$paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+
+8.7. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Generating RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \NB = 4
+Parameter \TAG_W = 12
+Parameter \PAGE_NUM_W = 44
+Parameter \LIP_W = 6
+Parameter \CONF_W = 2
+Parameter \CONF_ON = 2
+Parameter \CONF_MAX = 3
+Parameter \RECENT_N = 4
+Parameter \DEPTH = 4
+Found cached RTLIL representation for module `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card'.
+Parameter \W = 34
+Parameter \HAS_RST = 0
+Parameter \HAS_EN = 0
+
+8.8. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_rep'.
+Parameter \W = 34
+Parameter \HAS_RST = 0
+Parameter \HAS_EN = 0
+Generating RTLIL representation for module `$paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 34
+Parameter \HAS_RST = 0
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 34
+Parameter \HAS_RST = 0
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 34
+Parameter \HAS_RST = 0
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \N = 17
+Found cached RTLIL representation for module `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows'.
+Parameter \W = 5
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+
+8.9. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_rep'.
+Parameter \W = 5
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Generating RTLIL representation for module `$paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep'.
+Parameter \N = 16
+
+8.10. Executing AST frontend in derive mode using pre-parsed AST for module `\l1d_pf3_keep_or'.
+Parameter \N = 16
+Generating RTLIL representation for module `$paramod\l1d_pf3_keep_or\N=s32'00000000000000000000000000010000'.
+
+8.11. Analyzing design hierarchy..
+Top module:  \l1d_pf3_stream
+Used module:     $paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows
+Used module:     $paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000
+Used module:     $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card
+Used module:         \l1d_pf3_rep
+Used module:         \l1d_pf3_mux2
+Used module:     $paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep
+Used module:     $paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep
+Used module:     $paramod\l1d_pf3_keep_or\N=s32'00000000000000000000000000010000
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 1
+Parameter \HAS_RST = 1
+Parameter \HAS_EN = 0
+Found cached RTLIL representation for module `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep'.
+Parameter \W = 9
+Found cached RTLIL representation for module `$paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001'.
+Parameter \W = 7
+Found cached RTLIL representation for module `$paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111'.
+
+8.12. Analyzing design hierarchy..
+Top module:  \l1d_pf3_stream
+Used module:     $paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows
+Used module:     $paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000
+Used module:     $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card
+Used module:         $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep
+Used module:         $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001
+Used module:         $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111
+Used module:     $paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep
+Used module:     $paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep
+Used module:     $paramod\l1d_pf3_keep_or\N=s32'00000000000000000000000000010000
+
+8.13. Analyzing design hierarchy..
+Top module:  \l1d_pf3_stream
+Used module:     $paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows
+Used module:     $paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000
+Used module:     $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card
+Used module:         $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep
+Used module:         $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001
+Used module:         $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111
+Used module:     $paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep
+Used module:     $paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep
+Used module:     $paramod\l1d_pf3_keep_or\N=s32'00000000000000000000000000010000
+Removing unused module `\l1d_pf3_mux2'.
+Removing unused module `\l1d_pf3_stream_card'.
+Removing unused module `\l1d_pf3_ffs'.
+Removing unused module `\l1d_pf3_keep_or'.
+Removing unused module `\l1d_pf3_or_rows'.
+Removing unused module `\l1d_pf3_rep'.
+Removed 6 unused modules.
+
+9. Executing PROC pass (convert processes to netlists).
+
+9.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+9.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Marked 1 switch rules as full_case in process $proc$rtl/prefetch56/l1d_pf3_rep.v:56$1811 in module $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.
+Marked 1 switch rules as full_case in process $proc$golden/l1d_pf3_stream.v:597$1704 in module l1d_pf3_stream.
+Marked 1 switch rules as full_case in process $proc$golden/l1d_pf3_stream.v:519$1680 in module l1d_pf3_stream.
+Marked 16 switch rules as full_case in process $proc$golden/l1d_pf3_stream.v:500$1628 in module l1d_pf3_stream.
+Marked 1 switch rules as full_case in process $proc$golden/l1d_pf3_stream.v:278$1176 in module l1d_pf3_stream.
+Marked 1 switch rules as full_case in process $proc$rtl/prefetch56/l1d_pf3_rep.v:56$2302 in module $paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep.
+Marked 1 switch rules as full_case in process $proc$rtl/prefetch56/l1d_pf3_rep.v:56$2299 in module $paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep.
+Marked 1 switch rules as full_case in process $proc$golden/l1d_pf3_stream_card.v:451$2297 in module $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.
+Marked 2 switch rules as full_case in process $proc$golden/l1d_pf3_stream_card.v:436$2296 in module $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.
+Marked 2 switch rules as full_case in process $proc$golden/l1d_pf3_stream_card.v:425$2295 in module $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.
+Marked 3 switch rules as full_case in process $proc$golden/l1d_pf3_stream_card.v:280$2109 in module $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.
+Removed a total of 0 dead cases.
+
+9.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 16 redundant assignments.
+Promoted 316 assignments to connections.
+
+9.4. Executing PROC_INIT pass (extract init attributes).
+
+9.5. Executing PROC_ARST pass (detect async resets in processes).
+
+9.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~40 debug messages>
+
+9.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$1811'.
+     1/1: $0\q[0:0]
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:597$1704'.
+     1/5: $0\recent_line[23:0]
+     2/5: $0\recent_vld[3:0]
+     3/5: $0\recent_tag[47:0]
+     4/5: $0\recent_lm1[23:0]
+     5/5: $0\recent_lp1[23:0]
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:591$1699'.
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+     1/7: $0\e2_card[15:0]
+     2/7: $0\sdup_q[0:0]
+     3/7: $0\ddup_q[15:0]
+     4/7: $0\dvld_q[15:0]
+     5/7: $0\sel_vld_q[0:0]
+     6/7: $0\sel_q[15:0]
+     7/7: $0\rr_mask_q[15:0]
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:500$1628'.
+     1/32: $16\pick_seen[0:0]
+     2/32: $16\pick_one[15:15]
+     3/32: $15\pick_seen[0:0]
+     4/32: $15\pick_one[14:14]
+     5/32: $14\pick_seen[0:0]
+     6/32: $14\pick_one[13:13]
+     7/32: $13\pick_seen[0:0]
+     8/32: $13\pick_one[12:12]
+     9/32: $12\pick_seen[0:0]
+    10/32: $12\pick_one[11:11]
+    11/32: $11\pick_seen[0:0]
+    12/32: $11\pick_one[10:10]
+    13/32: $10\pick_seen[0:0]
+    14/32: $10\pick_one[9:9]
+    15/32: $9\pick_seen[0:0]
+    16/32: $9\pick_one[8:8]
+    17/32: $8\pick_seen[0:0]
+    18/32: $8\pick_one[7:7]
+    19/32: $7\pick_seen[0:0]
+    20/32: $7\pick_one[6:6]
+    21/32: $6\pick_seen[0:0]
+    22/32: $6\pick_one[5:5]
+    23/32: $5\pick_seen[0:0]
+    24/32: $5\pick_one[4:4]
+    25/32: $4\pick_seen[0:0]
+    26/32: $4\pick_one[3:3]
+    27/32: $3\pick_seen[0:0]
+    28/32: $3\pick_one[2:2]
+    29/32: $2\pick_seen[0:0]
+    30/32: $2\pick_one[1:1]
+    31/32: $1\pick_seen[0:0]
+    32/32: $1\pick_one[0:0]
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:438$1198'.
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:416$1197'.
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+     1/1: $0\e1_vld[0:0]
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+Creating decoders for process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+Creating decoders for process `$paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$2302'.
+     1/1: $0\q[4:0]
+Creating decoders for process `$paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$2299'.
+     1/1: $0\q[33:0]
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+     1/8: $0\tdn_q[5:0]
+     2/8: $0\tup_q[5:0]
+     3/8: $0\tgt_q[5:0]
+     4/8: $0\conf_q[1:0]
+     5/8: $0\dir_q[0:0]
+     6/8: $0\last_p1_q[6:0]
+     7/8: $0\last_q[5:0]
+     8/8: $0\page_q[43:0]
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$2296'.
+     1/2: $0\pend_q[0:0]
+     2/2: $0\valid_q[0:0]
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:425$2295'.
+     1/1: $0\class_q[4:0]
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$2280'.
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:352$2226'.
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$2122'.
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$2109'.
+     1/9: $3\new_tgt[5:0]
+     2/9: $3\new_dir[0:0]
+     3/9: $3\new_conf[1:0]
+     4/9: $2\new_tgt[5:0]
+     5/9: $2\new_dir[0:0]
+     6/9: $2\new_conf[1:0]
+     7/9: $1\new_tgt[5:0]
+     8/9: $1\new_dir[0:0]
+     9/9: $1\new_conf[1:0]
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$2084'.
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$2063'.
+Creating decoders for process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+Creating decoders for process `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows.$proc$rtl/prefetch56/l1d_pf3_or_rows.v:48$1816'.
+
+9.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+No latch inferred for signal `\l1d_pf3_stream.\cand_bank' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:591$1699'.
+No latch inferred for signal `\l1d_pf3_stream.\bank_proc.bank_idx' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:591$1699'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_high' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:500$1628'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_base' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:500$1628'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_one' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:500$1628'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_above' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:500$1628'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_seen' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:500$1628'.
+No latch inferred for signal `\l1d_pf3_stream.\scan_pick_proc.card_idx' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:500$1628'.
+No latch inferred for signal `\l1d_pf3_stream.\s_go' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\s_line' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\s_dup' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\s_page' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\s_tag' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\s_store' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\d_line' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\d_up' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\d_kp' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\d_kp_p1' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\d_kp_m1' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\s_lp1' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\s_lm1' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\direct_lp1_event' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\direct_lm1_event' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\d_store' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\offer_sel_proc.card_idx' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+No latch inferred for signal `\l1d_pf3_stream.\class_lower' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:438$1198'.
+No latch inferred for signal `\l1d_pf3_stream.\victim' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:438$1198'.
+No latch inferred for signal `\l1d_pf3_stream.\victim_proc.class_idx' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:438$1198'.
+No latch inferred for signal `\l1d_pf3_stream.\class_cards' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:416$1197'.
+No latch inferred for signal `\l1d_pf3_stream.\class_cards_proc.card_idx' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:416$1197'.
+No latch inferred for signal `\l1d_pf3_stream.\class_cards_proc.class_idx' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:416$1197'.
+No latch inferred for signal `\l1d_pf3_stream.\lane_pick' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\lane_seen' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_any' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_tag' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_page' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_line' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_tgt_up' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_tgt_dn' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_trig' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_miss' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_store' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_same_tag' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_same' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_up' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_dn' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\pick_proc.lane_idx' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+No latch inferred for signal `\l1d_pf3_stream.\lane_tag' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+No latch inferred for signal `\l1d_pf3_stream.\lane_tgt_up' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+No latch inferred for signal `\l1d_pf3_stream.\lane_tgt_dn' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+No latch inferred for signal `\l1d_pf3_stream.\line_wide' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+No latch inferred for signal `\l1d_pf3_stream.\up_sum' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+No latch inferred for signal `\l1d_pf3_stream.\dn_diff' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+No latch inferred for signal `\l1d_pf3_stream.\lane_proc.lane_idx' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+No latch inferred for signal `\l1d_pf3_stream.\lane_proc.bit_idx' from process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\class_nx' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$2280'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\conf_nx' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$2280'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\class_conf' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$2280'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\class_next_proc.class_idx' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$2280'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\s_dup_r' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:352$2226'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\ah_dup_p1' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$2122'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\ah_dup_m1' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$2122'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\own_dup_p1' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$2122'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\own_dup_m1' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$2122'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\dup_proc.key_idx' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$2122'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\new_conf' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$2109'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\new_dir' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$2109'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\new_tgt' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$2109'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\lane_hit' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$2063'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\lane_same' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$2063'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\lane_up' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$2063'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\lane_dn' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$2063'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\s1_cmp_proc.lane_idx' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$2063'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\ev_tup' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\ev_tdn' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\p_tup' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\p_tdn' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\step_tgt_proc.ev_wide' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\step_tgt_proc.p_wide' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\step_tgt_proc.ev_sum' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\step_tgt_proc.p_sum' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\step_tgt_proc.ev_dif' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\step_tgt_proc.p_dif' from process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+No latch inferred for signal `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows.\or_out' from process `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows.$proc$rtl/prefetch56/l1d_pf3_or_rows.v:48$1816'.
+No latch inferred for signal `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows.\or_proc.row_idx' from process `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows.$proc$rtl/prefetch56/l1d_pf3_or_rows.v:48$1816'.
+
+9.9. Executing PROC_DFF pass (convert process syncs to FFs).
+Creating register for signal `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.\q' using process `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$1811'.
+  created $dff cell `$procdff$2556' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\recent_lp1' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:597$1704'.
+  created $dff cell `$procdff$2557' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\recent_lm1' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:597$1704'.
+  created $dff cell `$procdff$2558' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\recent_tag' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:597$1704'.
+  created $dff cell `$procdff$2559' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\recent_vld' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:597$1704'.
+  created $dff cell `$procdff$2560' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\recent_line' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:597$1704'.
+  created $dff cell `$procdff$2561' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e2_card' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2562' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\rr_mask_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2563' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\sel_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2564' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\sel_vld_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2565' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\direct_from_event_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2566' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\direct_lp1_event_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2567' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\direct_lp1_kept_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2568' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\direct_lm1_event_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2569' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\direct_lm1_kept_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2570' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\s_lp1_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2571' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\s_lm1_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2572' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\dvld_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2573' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\ddup_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2574' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\d_line_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2575' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\d_store_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2576' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e2_tag' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2577' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e2_page' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2578' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e2_line' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2579' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e2_line_p1w' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2580' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e2_tgt_dn' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2581' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e2_store' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2582' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\sdup_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2583' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\s_line_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2584' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\s_page_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2585' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\s_tag_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2586' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\s_store_q' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+  created $dff cell `$procdff$2587' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_vld' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2588' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_tag' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2589' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_page' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2590' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_line' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2591' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_line_p1w' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2592' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_line_p1' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2593' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_line_m1' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2594' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_line_p2' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2595' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_line_m2' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2596' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_top' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2597' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_bot' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2598' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_tgt_dn' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2599' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_trig' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2600' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_miss' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2601' with positive edge clock.
+Creating register for signal `\l1d_pf3_stream.\e1_store' using process `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+  created $dff cell `$procdff$2602' with positive edge clock.
+Creating register for signal `$paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep.\q' using process `$paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$2302'.
+  created $dff cell `$procdff$2603' with positive edge clock.
+Creating register for signal `$paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep.\q' using process `$paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$2299'.
+  created $dff cell `$procdff$2604' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\tag_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2605' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\page_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2606' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\last_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2607' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\last_p1_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2608' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\dir_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2609' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\conf_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2610' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\ahead_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2611' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\tgt_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2612' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\tup_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2613' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\tdn_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2614' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\store_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2615' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\lead_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2616' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\behind_up_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2617' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\behind_dn_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+  created $dff cell `$procdff$2618' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\valid_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$2296'.
+  created $dff cell `$procdff$2619' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\pend_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$2296'.
+  created $dff cell `$procdff$2620' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\class_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:425$2295'.
+  created $dff cell `$procdff$2621' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\s1_hit_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$2084'.
+  created $dff cell `$procdff$2622' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\s1_same_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$2084'.
+  created $dff cell `$procdff$2623' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\s1_up_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$2084'.
+  created $dff cell `$procdff$2624' with positive edge clock.
+Creating register for signal `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.\s1_dn_q' using process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$2084'.
+  created $dff cell `$procdff$2625' with positive edge clock.
+
+9.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+9.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 2 empty switches in `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$1811'.
+Removing empty process `$paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$1811'.
+Found and cleaned up 6 empty switches in `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:597$1704'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:597$1704'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:591$1699'.
+Found and cleaned up 3 empty switches in `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:519$1680'.
+Found and cleaned up 16 empty switches in `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:500$1628'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:500$1628'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:458$1223'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:438$1198'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:416$1197'.
+Found and cleaned up 1 empty switch in `\l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:278$1176'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:228$1027'.
+Removing empty process `l1d_pf3_stream.$proc$golden/l1d_pf3_stream.v:207$826'.
+Found and cleaned up 2 empty switches in `$paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$2302'.
+Removing empty process `$paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$2302'.
+Found and cleaned up 2 empty switches in `$paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$2299'.
+Removing empty process `$paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep.$proc$rtl/prefetch56/l1d_pf3_rep.v:56$2299'.
+Found and cleaned up 1 empty switch in `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:451$2297'.
+Found and cleaned up 2 empty switches in `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$2296'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:436$2296'.
+Found and cleaned up 2 empty switches in `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:425$2295'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:425$2295'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:414$2280'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:352$2226'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:307$2122'.
+Found and cleaned up 3 empty switches in `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$2109'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:280$2109'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:262$2084'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:250$2063'.
+Removing empty process `$paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.$proc$golden/l1d_pf3_stream_card.v:232$2050'.
+Removing empty process `$paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows.$proc$rtl/prefetch56/l1d_pf3_or_rows.v:48$1816'.
+Cleaned up 40 empty switches.
+
+9.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111.
+Optimizing module $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001.
+Optimizing module $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep.
+<suppressed ~3 debug messages>
+Optimizing module l1d_pf3_stream.
+<suppressed ~86 debug messages>
+Optimizing module $paramod\l1d_pf3_keep_or\N=s32'00000000000000000000000000010000.
+Optimizing module $paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep.
+<suppressed ~3 debug messages>
+Optimizing module $paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep.
+<suppressed ~4 debug messages>
+Optimizing module $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.
+<suppressed ~11 debug messages>
+Optimizing module $paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000.
+<suppressed ~33 debug messages>
+Optimizing module $paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows.
+<suppressed ~1 debug messages>
+
+10. Executing FLATTEN pass (flatten design).
+Keeping $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.u_go_sel (found keep_hierarchy attribute).
+Keeping $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.u_direct_event_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.u_sgo (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_ecopy[0].u_cand_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_ecopy[0].u_ec (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_ecopy[1].u_cand_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_ecopy[1].u_ec (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_ecopy[2].u_cand_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_ecopy[2].u_ec (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_ecopy[3].u_cand_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_ecopy[3].u_ec (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[0].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[0].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[0].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[0].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[0].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[0].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[1].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[1].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[1].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[1].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[1].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[1].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[2].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[2].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[2].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[2].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[2].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[2].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[3].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[3].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[3].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[3].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[3].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[3].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[4].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[4].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[4].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[4].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[4].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[4].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[5].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[5].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[5].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[5].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[5].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[5].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[6].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[6].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[6].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[6].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[6].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[6].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[7].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[7].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[7].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[7].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[7].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[7].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[8].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[8].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[8].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[8].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[8].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[8].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[9].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[9].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[9].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[9].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[9].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[9].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[10].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[10].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[10].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[10].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[10].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[10].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[11].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[11].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[11].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[11].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[11].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[11].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[12].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[12].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[12].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[12].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[12].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[12].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[13].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[13].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[13].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[13].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[13].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[13].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[14].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[14].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[14].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[14].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[14].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[14].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[15].u_card.u_go_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[15].u_card.u_lead_sel (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[15].u_card.g_aq[0].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[15].u_card.g_aq[1].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[15].u_card.g_aq[2].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_card[15].u_card.g_aq[3].u_alloc_q (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_class[0].u_class_first (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_class[1].u_class_first (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_class[2].u_class_first (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_class[3].u_class_first (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_class[4].u_class_first (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[0].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[1].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[2].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[3].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[4].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[5].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[6].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[7].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[8].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[9].u_offer_or (found keep_hierarchy attribute).
+Keeping l1d_pf3_stream.g_offer[10].u_offer_or (found keep_hierarchy attribute).
+Deleting now unused module $paramod$2d214c649ec4677dfe0928818db468b1abdb2434\l1d_pf3_stream_card.
+<suppressed ~16 debug messages>
+
+11. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000001001..
+Finding unused cells or wires in module $paramod$8391fc6efe4fa959cb65bda20b0238faedb61834\l1d_pf3_rep..
+Finding unused cells or wires in module \l1d_pf3_stream..
+Finding unused cells or wires in module $paramod\l1d_pf3_keep_or\N=s32'00000000000000000000000000010000..
+Finding unused cells or wires in module $paramod$5e806481d7dbb2f78303c4fcc9dadd2b94d074bd\l1d_pf3_rep..
+Finding unused cells or wires in module $paramod$7939a2c54aff231368f700356f97e70cb8593608\l1d_pf3_rep..
+Finding unused cells or wires in module $paramod\l1d_pf3_mux2\W=s32'00000000000000000000000000000111..
+Finding unused cells or wires in module $paramod\l1d_pf3_ffs\W=s32'00000000000000000000000000010000..
+Finding unused cells or wires in module $paramod$d7b13239fabddb3c1a64d9531abbe71857f3ba2b\l1d_pf3_or_rows..
+Removed 5 unused cells and 4055 unused wires.
+<suppressed ~16 debug messages>
+Renaming module \l1d_pf3_stream to \gold.
+
+12. Executing RTLIL backend.
+Output filename: proof/gold.il
+
+End of script. Logfile hash: 826b46690b, time: 0.21s, user: 0.21s, system: 0.02s, MEM: 48.68 MB peak
+Yosys 0.68+post (git sha1 UNKNOWN, Release, GNU /usr/local/bin/wrapped-cc/g++ 15.2.0)
+Time spent: 42% 8x read_verilog (0 sec), 26% 1x opt_clean (0 sec), ...

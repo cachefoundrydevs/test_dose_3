@@ -1,47 +1,3 @@
-// ============================================================================
-// tb_spec_atomic.v  -  spec test cases TC41 .. TC60: AMO operations, LR / SC
-//                      reservation rules, non-cacheable accesses
-// ============================================================================
-// IN SIMPLE WORDS
-//   An atomic (AMO) reads a number, changes it and writes it back in one
-//   go, and answers the OLD value. LR "reserves" a line; the SC that
-//   follows writes only if nothing touched the reservation in between and
-//   answers 0 (written) or 1 (not written). Non-cacheable (NC) data is
-//   never kept in the cache: every access goes to memory. These twenty
-//   cases check each operation at its number edges and each reservation
-//   rule the documents state. Written from the documents only (WORKING_v6
-//   section 5, SIMPLE_GUIDE section 8, PSEUDO_v5 CC-9 .. CC-12, CC-24,
-//   CC-25, CONFLICT_CORNER_CASES C-2, C-10, C-14), never from the RTL.
-//
-// THE CASES
-//   TC41  AMOSWAP.D: old value back, new value stored
-//   TC42  AMOADD.D wraps around at 64 bits
-//   TC43  AMOADD.W on both words of a dword: the other word untouched
-//   TC44  AMOXOR / AMOAND / AMOOR.D with 0, all-ones and mixed patterns
-//   TC45  AMOMIN / AMOMAX.D at the signed edges
-//   TC46  AMOMINU / AMOMAXU.D at the unsigned edges
-//   TC47  32-bit MIN / MAX (signed and unsigned): only the low 32 bits of
-//         word and operand count
-//   TC48  AMO to a cold line: fetched, then changed
-//   TC49  AMO to a line held shared (C-2): upgrade, then changed
-//   TC50  64 AMOADDs with loads of the counter in between (CC-12)
-//   TC51  loads of an AMO's set right after the AMO see its result
-//   TC52  LR, then SC with nothing between: SC succeeds
-//   TC53  SC without an LR fails
-//   TC54  LR, a store to the reserved line, SC: SC fails (C-14)
-//   TC55  LR A, LR B (another bank), SC B succeeds, SC A fails (C-10)
-//   TC56  32-bit LR / SC: success writes only its 4 bytes
-//   TC57  flush while a reservation is held: SC fails (CC-24)
-//   TC58  NC load: every access goes to memory, nothing is cached
-//   TC59  NC store: memory holds the value without any flush
-//   TC60  NC loads and stores of every size mixed with cached hits (CC-25)
-//
-// PASSES WHEN
-//   every check holds, every answer matches the reference model, and the
-//   run prints TEST PASSED.
-// DEFINES   TC=n (one case, default all), SEED=n, TINY (small cache)
-// RUN TIME  +TC=n chooses the case without a new compile
-// ============================================================================
 `timescale 1ns/1ps
 `include "l1d_defines.vh"
 module tb_spec_atomic;
@@ -49,40 +5,36 @@ module tb_spec_atomic;
     localparam SETS = 4, WAYS = 2, LSU_BUF = 4, MSHR = 2, NCE = 1,
                VCS = 2, RFIFO = 2;
 `else
-    localparam SETS    = `L1D_SETS;            // default 64 sets per bank
-    localparam WAYS    = `L1D_WAYS;            // default 4 ways per set
-    localparam LSU_BUF = `L1D_LSU_BUF_DEPTH;   // port buffer places
-    localparam MSHR    = `L1D_MSHR_ENTRIES;    // default 8 per bank
-    localparam NCE     = `L1D_MSHR_NC_ENTRIES; // default 2 per bank
-    localparam VCS     = `L1D_VC_SLOTS;        // default 8 per bank
-    localparam RFIFO   = `L1D_RESP_FIFO_DEPTH; // answer FIFO places
+    localparam SETS    = `L1D_SETS;
+    localparam WAYS    = `L1D_WAYS;
+    localparam LSU_BUF = `L1D_LSU_BUF_DEPTH;
+    localparam MSHR    = `L1D_MSHR_ENTRIES;
+    localparam NCE     = `L1D_MSHR_NC_ENTRIES;
+    localparam VCS     = `L1D_VC_SLOTS;
+    localparam RFIFO   = `L1D_RESP_FIFO_DEPTH;
 `endif
 `ifdef SEED
-    localparam SEED0 = `SEED;                  // random seed
+    localparam SEED0 = `SEED;
 `else
-    localparam SEED0 = 1;                      // default 1
+    localparam SEED0 = 1;
 `endif
 `include "tb_ports_common.vh"
 `include "tb_spec_common.vh"
-
-    // ---- rows, values and addresses used by the cases ----
-    integer entry_amo;                // row of an AMO
-    integer entry_load;               // row of a load
-    integer entry_load_b;             // row of a second load
-    integer entry_store;              // row of a store
-    integer entry_lr;                 // row of an LR
-    integer entry_lr_b;               // row of a second LR
-    integer request_idx;              // loop variable over requests
-    integer gap_idx;                  // cycles between AMO and loads
-    integer reads_before;             // axi_read_count before a step
-    reg              sc_ok;           // 1 = the last SC succeeded
-    reg [ADDR_W-1:0] line_a;          // ADDR_W = 64 bits: a line address
-    reg [ADDR_W-1:0] line_b;          // a second line
-    reg [ADDR_W-1:0] word_a;          // address of one dword
-    reg [WDW-1:0]    old_value;       // WDW = 64 bits: value before
-    reg [WDW-1:0]    new_value;       // value after
-
-    // one 8-byte store on the store port, waited for
+    integer entry_amo;
+    integer entry_load;
+    integer entry_load_b;
+    integer entry_store;
+    integer entry_lr;
+    integer entry_lr_b;
+    integer request_idx;
+    integer gap_idx;
+    integer reads_before;
+    reg              sc_ok;
+    reg [ADDR_W-1:0] line_a;
+    reg [ADDR_W-1:0] line_b;
+    reg [ADDR_W-1:0] word_a;
+    reg [WDW-1:0]    old_value;
+    reg [WDW-1:0]    new_value;
     task store_dword;
         input [ADDR_W-1:0] a;
         input [WDW-1:0]    value;
@@ -91,8 +43,6 @@ module tb_spec_atomic;
                           entry_store);
         end
     endtask
-
-    // one AMO on the store port, waited for; its answer is the old value
     task amo_wait;
         input [ADDR_W-1:0] a;
         input [1:0]        size;
@@ -103,8 +53,6 @@ module tb_spec_atomic;
                           entry_amo);
         end
     endtask
-
-    // load a dword on P0 and compare it with the value the spec expects
     task load_expect;
         input [ADDR_W-1:0] a;
         input [WDW-1:0]    expected;
@@ -117,9 +65,6 @@ module tb_spec_atomic;
             check(got_d[entry_load] === expected, what);
         end
     endtask
-
-    // store old_v, run one AMO with operand, check the answer (old_v) and
-    // the value left in memory (expected_after)
     task amo_case_step;
         input [ADDR_W-1:0] a;
         input [WDW-1:0]    old_v;
@@ -134,8 +79,6 @@ module tb_spec_atomic;
             load_expect(a, expected_after, what);
         end
     endtask
-
-    // ---- TC41: AMOSWAP.D ----
     task case_41;
         begin
             case_begin(41, "AMOSWAP.D: old value back, new value kept");
@@ -147,8 +90,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC42: AMOADD.D wraps around ----
     task case_42;
         begin
             case_begin(42, "AMOADD.D wraps around at 64 bits");
@@ -165,8 +106,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC43: AMOADD.W on each word of a dword ----
     task case_43;
         begin
             case_begin(43, "AMOADD.W on both words: other word untouched");
@@ -174,7 +113,7 @@ module tb_spec_atomic;
             word_a = line_a + 24;
             warm_line(line_a);
             store_dword(word_a, 64'h7FFF_FFFF_FFFF_FFFF);
-            amo_wait(word_a, 2'd2, 64'd1, OP_ADD);       // low word
+            amo_wait(word_a, 2'd2, 64'd1, OP_ADD);
             check(got_d[entry_amo] === 64'h0000_0000_FFFF_FFFF,
                   "TC43: AMOADD.W answers the old low word");
             load_expect(word_a, 64'h7FFF_FFFF_0000_0000,
@@ -187,8 +126,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC44: AMOXOR / AMOAND / AMOOR.D ----
     task case_44;
         begin
             case_begin(44, "AMOXOR / AMOAND / AMOOR.D patterns");
@@ -208,8 +145,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC45: AMOMIN / AMOMAX.D signed ----
     task case_45;
         begin
             case_begin(45, "AMOMIN / AMOMAX.D at the signed edges");
@@ -229,8 +164,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC46: AMOMINU / AMOMAXU.D unsigned ----
     task case_46;
         begin
             case_begin(46, "AMOMINU / AMOMAXU.D at the unsigned edges");
@@ -250,15 +183,12 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC47: 32-bit MIN / MAX: only the low 32 bits count ----
     task case_47;
         begin
             case_begin(47, "32-bit MIN / MAX use only their own word");
             line_a = line_addr(7, case_set(0), 2);
             word_a = line_a + 48;
             warm_line(line_a);
-            // high word 7FFFFFFF (positive), low word 80000000 (negative)
             store_dword(word_a, 64'h7FFF_FFFF_8000_0000);
             amo_wait(word_a, 2'd2, 64'hDEAD_BEEF_0000_0001, OP_MIN);
             load_expect(word_a, 64'h7FFF_FFFF_8000_0000,
@@ -275,8 +205,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC48: AMO to a cold line ----
     task case_48;
         begin
             case_begin(48, "AMO to a cold line: fetched, then changed");
@@ -293,14 +221,12 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC49 (C-2): AMO to a line held shared: upgrade first ----
     task case_49;
         begin
             case_begin(49, "AMO to a shared line: upgrade, then change");
             empty_cache;
             line_a = line_addr(9, case_set(0), 0);
-            mem_sh_mode = 2'd2;                 // the L2 answers "shared"
+            mem_sh_mode = 2'd2;
             warm_line(line_a);
             mem_sh_mode = 2'd0;
             quiesce(QUIET_CYCLES);
@@ -316,10 +242,8 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC50 (CC-12): 64 AMOADDs with loads in between ----
     task case_50;
-        integer adds_sent;            // AMOADDs sent so far
+        integer adds_sent;
         begin
             case_begin(50, "64 AMOADDs with loads of the counter between");
             line_a = line_addr(10, case_set(0), 1);
@@ -333,35 +257,31 @@ module tb_spec_atomic;
                          entry_amo);
                     adds_sent = adds_sent + 1;
                 end else begin
-                    // loads only in cycles without an AMO (rule R3)
                     if (can_send(0))
                         send(0, K_LD, 1'b0, 2'd3, word_a, 0, OP_ADD,
                              entry_load);
                     if (can_send(1))
                         send(1, K_LD, 1'b0, 2'd3, word_a, 0, OP_ADD,
                              entry_load_b);
-                end // else (load cycle)
+                end
                 tick;
-            end // while (adds)
+            end
             quiesce(0);
             load_expect(word_a, 64'd64, "TC50: the counter reached 64");
             case_end;
         end
     endtask
-
-    // ---- TC51: loads of an AMO's set right after the AMO ----
     task case_51;
         begin
             case_begin(51, "loads right after an AMO see its result");
             line_a = line_addr(11, case_set(0), 2);
-            line_b = line_addr(12, case_set(0), 2);     // same set
+            line_b = line_addr(12, case_set(0), 2);
             warm_line(line_a);
             warm_line(line_b);
             quiesce(50);
             for (gap_idx = 1; gap_idx <= 4; gap_idx = gap_idx + 1) begin
                 send(ST_PORT, K_AMO, 1'b0, 2'd3, line_a + 8, gap_idx,
                      OP_ADD, entry_amo);
-                // same cycle: a load of another line of the same set
                 send(1, K_LD, 1'b0, 2'd3, line_b + 8, 0, OP_ADD,
                      entry_load_b);
                 repeat (gap_idx) tick;
@@ -374,12 +294,10 @@ module tb_spec_atomic;
                 check(got_t[entry_load] >= got_t[entry_amo],
                       "TC51: the load answered after the AMO");
                 quiesce(20);
-            end // for (gaps)
+            end
             case_end;
         end
     endtask
-
-    // ---- TC52: LR then SC with nothing between: success ----
     task case_52;
         begin
             case_begin(52, "LR, then SC with nothing between: success");
@@ -394,8 +312,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC53: SC without an LR fails ----
     task case_53;
         begin
             case_begin(53, "SC without an LR fails");
@@ -403,7 +319,6 @@ module tb_spec_atomic;
             line_b = line_addr(15, case_set(0), 0);
             warm_line(line_a);
             warm_line(line_b);
-            // any old reservation ends with an SC (on another line)
             sc_check(line_b, 2'd3, 64'h5353, 0, "TC53: clearing SC", sc_ok);
             old_value = ref_read(line_a + 8, 2'd3);
             sc_check(line_a + 8, 2'd3, ~old_value, 2,
@@ -413,8 +328,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC54 (C-14): a store to the reserved line breaks the LR ----
     task case_54;
         begin
             case_begin(54, "LR, store to the reserved line, SC fails");
@@ -435,13 +348,11 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC55 (C-10, CC-9): one reservation: LR B moves it from A ----
     task case_55;
         begin
             case_begin(55, "LR A, LR B: SC B succeeds, SC A fails");
-            line_a = line_addr(17, case_set(0), 1);   // bank 1
-            line_b = line_addr(17, case_set(0), 2);   // bank 2
+            line_a = line_addr(17, case_set(0), 1);
+            line_b = line_addr(17, case_set(0), 2);
             warm_line(line_a);
             warm_line(line_b);
             send_and_wait(0, K_LR, 1'b0, 2'd3, line_a, 0, OP_ADD, entry_lr);
@@ -454,8 +365,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC56: 32-bit LR / SC writes only its word ----
     task case_56;
         begin
             case_begin(56, "LR.W / SC.W: success writes only 4 bytes");
@@ -474,8 +383,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC57 (CC-24): a flush ends the reservation ----
     task case_57;
         begin
             case_begin(57, "flush while a reservation is held: SC fails");
@@ -493,8 +400,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC58: NC loads always go to memory ----
     task case_58;
         begin
             case_begin(58, "NC load: every access goes to memory");
@@ -514,11 +419,9 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC59: an NC store reaches memory without a flush ----
     task case_59;
-        integer byte_idx;             // loop variable over 8 bytes
-        reg     memory_ok;            // 1 = the 8 bytes are in memory
+        integer byte_idx;
+        reg     memory_ok;
         begin
             case_begin(59, "NC store: memory holds it without a flush");
             word_a = NC_BASE + LINE + 8;
@@ -539,13 +442,11 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- TC60 (CC-25): NC of every size mixed with cached hits ----
     task case_60;
-        integer port_pick;            // port chosen for a request
-        integer byte_idx;             // loop variable over NC bytes
-        integer bad_bytes;            // NC bytes that differ
-        reg [1:0] size_pick;          // random access size 0..3
+        integer port_pick;
+        integer byte_idx;
+        integer bad_bytes;
+        reg [1:0] size_pick;
         begin
             case_begin(60, "NC of every size mixed with cached hits");
             line_a = line_addr(20, case_set(0), 1);
@@ -564,12 +465,11 @@ module tb_spec_atomic;
                 else
                     send_when_free(port_pick, K_LD, 1'b1, size_pick, word_a,
                                    0, OP_ADD, entry_load);
-                // a cached hit on the other load port in the same cycle
                 if (can_send(1 - (port_pick % 2)))
                     send(1 - (port_pick % 2), K_LD, 1'b0, 2'd3,
                          line_a + 8 * (request_idx % 8), 0, OP_ADD,
                          entry_load_b);
-            end // for (requests)
+            end
             quiesce(50);
             bad_bytes = 0;
             for (byte_idx = 0; byte_idx < NC_LINES * LINE;
@@ -581,8 +481,6 @@ module tb_spec_atomic;
             case_end;
         end
     endtask
-
-    // ---- the test program ----
     initial begin : test_program_proc
         init_tb;
         if (case_wanted(41)) case_41;
@@ -606,5 +504,5 @@ module tb_spec_atomic;
         if (case_wanted(59)) case_59;
         if (case_wanted(60)) case_60;
         spec_finish("tb_spec_atomic");
-    end // initial test_program_proc
+    end
 endmodule

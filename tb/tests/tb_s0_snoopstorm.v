@@ -1,25 +1,3 @@
-// ============================================================================
-// tb_s0_snoopstorm.v  -  hard S0 test 6: SNOOP STORM on the hot set (booking priority snoop > refill > entry, starvation)
-// ============================================================================
-// IN SIMPLE WORDS
-//   The S0 books at most one operation per cycle: snoop > refill token > flush/clean token > oldest READY tracker entry >
-//   an arrival > prefetch. A snoop waits while a store-class operation is in R / S1 / S2 (store in flight), a refill token
-//   may lose to snoops at most SNP_STARVE times in a row, and a booking is cancelled for one cycle when its source's offer
-//   changed. The coherence tests send snoops to random lines of the pool; this test points them at the lines the CPU is
-//   busy with: the snoop generator's focus line follows the last store / AMO of the hot bank (bank 3), so snoops hit lines
-//   that have READY or waiting tracker entries, lines being refilled (snoop waits for the MSHR) and lines in the victim
-//   cache, while misses keep refill tokens coming.
-//     phase 1  random traffic (70 % to bank 3, mostly set 0), answers taken 80 % of the cycles
-//     phase 2  the same with a late LSU and answers stalled in bursts (the tracker stays full while snoops arrive)
-//   Then snoops off, drain, flush, memory compare. The snoop generator checks every snoop answer (contract C1..C3).
-//
-// PASSES WHEN
-//   no S0 monitor hit, no RTL "L1D ... ERROR" line, no snoop contract error, every answer correct, memory equal after the
-//   flush; COVERAGE on bank 3: snoops issued, a snoop issued while a READY entry was waiting, refill tokens issued, and the
-//   snoop generator got a "present" answer. Booking cancels, starvation-rule cycles and dirty answers are printed.
-//
-// DEFINES   TINY, SEED=n (default 1), NOPS=n (requests, default 3000), SNP=n (% of cycles a snoop starts, default 30)
-// ============================================================================
 `timescale 1ns/1ps
 `include "l1d_defines.vh"
 module tb_s0_snoopstorm;
@@ -31,7 +9,7 @@ module tb_s0_snoopstorm;
                RFIFO = `L1D_RESP_FIFO_DEPTH;
 `endif
 `ifdef NOPS
-    localparam N_OPS = `NOPS;                                    // requests over both phases
+    localparam N_OPS = `NOPS;
 `else
     localparam N_OPS = 3000;
 `endif
@@ -41,32 +19,26 @@ module tb_s0_snoopstorm;
     localparam SEED0 = 1;
 `endif
 `ifdef SNP
-    localparam SNP_PCT = `SNP;                                   // % of cycles the snoop generator starts a snoop
+    localparam SNP_PCT = `SNP;
 `else
     localparam SNP_PCT = 30;
 `endif
-    // connect the snoop generator in tb_ports_common.vh
 `define TBP_SNOOP
 `include "tb_ports_common.vh"
 `include "tb_s0_common.vh"
-
-    localparam HOT_BANK = 3;                                     // the bank under attack
-
-    // ---- coverage on the hot bank (l1d_bank_s0 / l1d_book_select signals) ----
-    integer cov_snoop_issue;                                     // snoops issued
-    integer cov_snoop_over_entry;                                // snoops issued while a READY entry without deps waited
-    integer cov_refill_issue;                                    // refill tokens issued
-    integer cov_book_cancel;                                     // bookings cancelled (source offer changed)
-    integer cov_starve;                                          // cycles the refill-starvation rule was armed
-    integer cov_snoop_waits;                                     // cycles a snoop waited for a store in flight
+    localparam HOT_BANK = 3;
+    integer cov_snoop_issue;
+    integer cov_snoop_over_entry;
+    integer cov_refill_issue;
+    integer cov_book_cancel;
+    integer cov_starve;
+    integer cov_snoop_waits;
     initial begin
         cov_snoop_issue = 0; cov_snoop_over_entry = 0; cov_refill_issue = 0; cov_book_cancel = 0; cov_starve = 0; cov_snoop_waits = 0;
     end
     always @(posedge clk) if (!rst) begin
         if (dut.u_dcache.g_bank[HOT_BANK].u_bank.u_s0.snoop_issue) begin
             cov_snoop_issue = cov_snoop_issue + 1;
-            // B-3 (2026-11-30): u_tracker.ready_cand (a name of every RTL tree) instead of oldest_ready_valid, which since the
-            // B-3 fix of rtl_tm_opt counts only entries whose port has a booking credit; |ready_cand is the old meaning
             if (|dut.u_dcache.g_bank[HOT_BANK].u_bank.u_s0.u_tracker.ready_cand) cov_snoop_over_entry = cov_snoop_over_entry + 1;
         end
         if (dut.u_dcache.g_bank[HOT_BANK].u_bank.u_s0.refill_issue) cov_refill_issue = cov_refill_issue + 1;
@@ -75,8 +47,6 @@ module tb_s0_snoopstorm;
         if (dut.u_dcache.g_bank[HOT_BANK].u_bank.u_s0.u_book.starve_q) cov_starve = cov_starve + 1;
         if (dut.u_dcache.g_bank[HOT_BANK].u_bank.u_s0.u_book.snoop_waits) cov_snoop_waits = cov_snoop_waits + 1;
     end
-
-    // stop new snoops and wait until the snoop generator has nothing open
     task snoops_off;
         integer waited;
         begin
@@ -86,12 +56,10 @@ module tb_s0_snoopstorm;
             if (!sg_idle) begin errors = errors + 1; $display("ERROR %0t: snoops never finished", $time); end
         end
     endtask
-
-    // one phase of random traffic; the snoop focus follows the last write to the hot bank
     task storm_phase;
         input integer n_req;
-        input integer late_stop;                                 // 1: the LSU sees the stop one cycle late
-        input integer burst_stall;                               // 1: answers stalled 25 of every 40 cycles
+        input integer late_stop;
+        input integer burst_stall;
         integer start_issued, phase_cycles, port_num, bank_num, set_num, req_entry, size_sel;
         reg [ADDR_W-1:0] req_addr;
         begin
@@ -125,7 +93,6 @@ module tb_s0_snoopstorm;
             read_enable = {PORTS{1'b1}};
         end
     endtask
-
     initial begin
         init_tb;
         snp_en = 1'b1;

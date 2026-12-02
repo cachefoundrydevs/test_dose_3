@@ -2,6 +2,7 @@
 `include "l1d_defines.vh"
 `include "tb_top_select.vh"
 `define TEST_NAME "tb_l1d_atomic"
+`define TB_NO_ECC_EVENTS
 module tb_l1d_atomic;
 `include "tb_dir_common.vh"
     reg  [WDW-1:0]    d, d2, d3;
@@ -11,6 +12,62 @@ module tb_l1d_atomic;
     reg  [LINE*8-1:0] ld;
     integer           i0, i1, i2, i3, t0, n0;
     integer           lat_ld, lat_st, lat_lr, lat_sc, lat_scf, lat_amor, lat_amow;
+    localparam [63:0] PIN_OLD_0 = 64'h0000000000000087, PIN_WORD_0 = 64'hf0e1d2c3b4a59608;
+    localparam [63:0] PIN_OLD_1 = 64'h0000000000000096, PIN_WORD_1 = 64'hf0e1d2c3b4a51787;
+    localparam [63:0] PIN_OLD_2 = 64'h00000000000000a5, PIN_WORD_2 = 64'hf0e1d2c3b4269687;
+    localparam [63:0] PIN_OLD_3 = 64'h00000000000000b4, PIN_WORD_3 = 64'hf0e1d2c335a59687;
+    localparam [63:0] PIN_OLD_4 = 64'h00000000000000c3, PIN_WORD_4 = 64'hf0e1d244b4a59687;
+    localparam [63:0] PIN_OLD_5 = 64'h00000000000000d2, PIN_WORD_5 = 64'hf0e153c3b4a59687;
+    localparam [63:0] PIN_OLD_6 = 64'h00000000000000e1, PIN_WORD_6 = 64'hf062d2c3b4a59687;
+    localparam [63:0] PIN_OLD_7 = 64'h00000000000000f0, PIN_WORD_7 = 64'h71e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_8 = 64'h0000000000000087, PIN_WORD_8 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_9 = 64'h0000000000000096, PIN_WORD_9 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_10 = 64'h00000000000000a5, PIN_WORD_10 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_11 = 64'h00000000000000b4, PIN_WORD_11 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_12 = 64'h00000000000000c3, PIN_WORD_12 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_13 = 64'h00000000000000d2, PIN_WORD_13 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_14 = 64'h00000000000000e1, PIN_WORD_14 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_15 = 64'h00000000000000f0, PIN_WORD_15 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_16 = 64'h0000000000009687, PIN_WORD_16 = 64'hf0e1d2c3b4a51708;
+    localparam [63:0] PIN_OLD_17 = 64'h000000000000b4a5, PIN_WORD_17 = 64'hf0e1d2c335269687;
+    localparam [63:0] PIN_OLD_18 = 64'h000000000000d2c3, PIN_WORD_18 = 64'hf0e15344b4a59687;
+    localparam [63:0] PIN_OLD_19 = 64'h000000000000f0e1, PIN_WORD_19 = 64'h7162d2c3b4a59687;
+    localparam [63:0] PIN_OLD_20 = 64'h0000000000009687, PIN_WORD_20 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_21 = 64'h000000000000b4a5, PIN_WORD_21 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_22 = 64'h000000000000d2c3, PIN_WORD_22 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_23 = 64'h000000000000f0e1, PIN_WORD_23 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_24 = 64'h00000000b4a59687, PIN_WORD_24 = 64'hf0e1d2c334a59708;
+    localparam [63:0] PIN_OLD_25 = 64'h00000000f0e1d2c3, PIN_WORD_25 = 64'h70e1d344b4a59687;
+    localparam [63:0] PIN_OLD_26 = 64'h00000000b4a59687, PIN_WORD_26 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_27 = 64'h00000000f0e1d2c3, PIN_WORD_27 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_28 = 64'h0000000000000087, PIN_WORD_28 = 64'hf0e1d2c3b4a59608;
+    localparam [63:0] PIN_OLD_29 = 64'h0000000000000096, PIN_WORD_29 = 64'hf0e1d2c3b4a51787;
+    localparam [63:0] PIN_OLD_30 = 64'h00000000000000a5, PIN_WORD_30 = 64'hf0e1d2c3b4269687;
+    localparam [63:0] PIN_OLD_31 = 64'h00000000000000b4, PIN_WORD_31 = 64'hf0e1d2c335a59687;
+    localparam [63:0] PIN_OLD_32 = 64'h00000000000000c3, PIN_WORD_32 = 64'hf0e1d244b4a59687;
+    localparam [63:0] PIN_OLD_33 = 64'h00000000000000d2, PIN_WORD_33 = 64'hf0e153c3b4a59687;
+    localparam [63:0] PIN_OLD_34 = 64'h00000000000000e1, PIN_WORD_34 = 64'hf062d2c3b4a59687;
+    localparam [63:0] PIN_OLD_35 = 64'h00000000000000f0, PIN_WORD_35 = 64'h71e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_36 = 64'h0000000000000087, PIN_WORD_36 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_37 = 64'h0000000000000096, PIN_WORD_37 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_38 = 64'h00000000000000a5, PIN_WORD_38 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_39 = 64'h00000000000000b4, PIN_WORD_39 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_40 = 64'h00000000000000c3, PIN_WORD_40 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_41 = 64'h00000000000000d2, PIN_WORD_41 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_42 = 64'h00000000000000e1, PIN_WORD_42 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_43 = 64'h00000000000000f0, PIN_WORD_43 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_44 = 64'h0000000000009687, PIN_WORD_44 = 64'hf0e1d2c3b4a51708;
+    localparam [63:0] PIN_OLD_45 = 64'h000000000000b4a5, PIN_WORD_45 = 64'hf0e1d2c335269687;
+    localparam [63:0] PIN_OLD_46 = 64'h000000000000d2c3, PIN_WORD_46 = 64'hf0e15344b4a59687;
+    localparam [63:0] PIN_OLD_47 = 64'h000000000000f0e1, PIN_WORD_47 = 64'h7162d2c3b4a59687;
+    localparam [63:0] PIN_OLD_48 = 64'h0000000000009687, PIN_WORD_48 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_49 = 64'h000000000000b4a5, PIN_WORD_49 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_50 = 64'h000000000000d2c3, PIN_WORD_50 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_51 = 64'h000000000000f0e1, PIN_WORD_51 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_52 = 64'h00000000b4a59687, PIN_WORD_52 = 64'hf0e1d2c334a59708;
+    localparam [63:0] PIN_OLD_53 = 64'h00000000f0e1d2c3, PIN_WORD_53 = 64'h70e1d344b4a59687;
+    localparam [63:0] PIN_OLD_54 = 64'h00000000b4a59687, PIN_WORD_54 = 64'hf0e1d2c3b4a59687;
+    localparam [63:0] PIN_OLD_55 = 64'h00000000f0e1d2c3, PIN_WORD_55 = 64'hf0e1d2c3b4a59687;
     initial begin
         repeat (5) @(posedge clk);
         @(negedge clk);
@@ -149,6 +206,62 @@ module tb_l1d_atomic;
         check(mem64(A(2,0,0)) == 64'hA16A16, "T16 handed-over line written to memory");
         peek_state(A(2,0,0), st);
         check(st == ST_I, "T16 line invalid after the snoop");
+        amo_pin( 0, 4'd1, 2'd0, A(7,3,2) +  0, 0, 64'h0000_0000_0000_0081, PIN_OLD_0, PIN_WORD_0);
+        amo_pin( 1, 4'd1, 2'd0, A(7,3,2) +  0, 1, 64'h0000_0000_0000_0081, PIN_OLD_1, PIN_WORD_1);
+        amo_pin( 2, 4'd1, 2'd0, A(7,3,2) +  0, 2, 64'h0000_0000_0000_0081, PIN_OLD_2, PIN_WORD_2);
+        amo_pin( 3, 4'd1, 2'd0, A(7,3,2) +  0, 3, 64'h0000_0000_0000_0081, PIN_OLD_3, PIN_WORD_3);
+        amo_pin( 4, 4'd1, 2'd0, A(7,3,2) +  0, 4, 64'h0000_0000_0000_0081, PIN_OLD_4, PIN_WORD_4);
+        amo_pin( 5, 4'd1, 2'd0, A(7,3,2) +  0, 5, 64'h0000_0000_0000_0081, PIN_OLD_5, PIN_WORD_5);
+        amo_pin( 6, 4'd1, 2'd0, A(7,3,2) +  0, 6, 64'h0000_0000_0000_0081, PIN_OLD_6, PIN_WORD_6);
+        amo_pin( 7, 4'd1, 2'd0, A(7,3,2) +  0, 7, 64'h0000_0000_0000_0081, PIN_OLD_7, PIN_WORD_7);
+        amo_pin( 8, 4'd6, 2'd0, A(7,3,2) +  0, 0, 64'h0000_0000_0000_0081, PIN_OLD_8, PIN_WORD_8);
+        amo_pin( 9, 4'd6, 2'd0, A(7,3,2) +  0, 1, 64'h0000_0000_0000_0081, PIN_OLD_9, PIN_WORD_9);
+        amo_pin(10, 4'd6, 2'd0, A(7,3,2) +  0, 2, 64'h0000_0000_0000_0081, PIN_OLD_10, PIN_WORD_10);
+        amo_pin(11, 4'd6, 2'd0, A(7,3,2) +  0, 3, 64'h0000_0000_0000_0081, PIN_OLD_11, PIN_WORD_11);
+        amo_pin(12, 4'd6, 2'd0, A(7,3,2) +  0, 4, 64'h0000_0000_0000_0081, PIN_OLD_12, PIN_WORD_12);
+        amo_pin(13, 4'd6, 2'd0, A(7,3,2) +  0, 5, 64'h0000_0000_0000_0081, PIN_OLD_13, PIN_WORD_13);
+        amo_pin(14, 4'd6, 2'd0, A(7,3,2) +  0, 6, 64'h0000_0000_0000_0081, PIN_OLD_14, PIN_WORD_14);
+        amo_pin(15, 4'd6, 2'd0, A(7,3,2) +  0, 7, 64'h0000_0000_0000_0081, PIN_OLD_15, PIN_WORD_15);
+        amo_pin(16, 4'd1, 2'd1, A(7,3,2) +  0, 0, 64'h0000_0000_0000_8081, PIN_OLD_16, PIN_WORD_16);
+        amo_pin(17, 4'd1, 2'd1, A(7,3,2) +  0, 2, 64'h0000_0000_0000_8081, PIN_OLD_17, PIN_WORD_17);
+        amo_pin(18, 4'd1, 2'd1, A(7,3,2) +  0, 4, 64'h0000_0000_0000_8081, PIN_OLD_18, PIN_WORD_18);
+        amo_pin(19, 4'd1, 2'd1, A(7,3,2) +  0, 6, 64'h0000_0000_0000_8081, PIN_OLD_19, PIN_WORD_19);
+        amo_pin(20, 4'd6, 2'd1, A(7,3,2) +  0, 0, 64'h0000_0000_0000_8081, PIN_OLD_20, PIN_WORD_20);
+        amo_pin(21, 4'd6, 2'd1, A(7,3,2) +  0, 2, 64'h0000_0000_0000_8081, PIN_OLD_21, PIN_WORD_21);
+        amo_pin(22, 4'd6, 2'd1, A(7,3,2) +  0, 4, 64'h0000_0000_0000_8081, PIN_OLD_22, PIN_WORD_22);
+        amo_pin(23, 4'd6, 2'd1, A(7,3,2) +  0, 6, 64'h0000_0000_0000_8081, PIN_OLD_23, PIN_WORD_23);
+        amo_pin(24, 4'd1, 2'd2, A(7,3,2) +  0, 0, 64'h0000_0000_8000_0081, PIN_OLD_24, PIN_WORD_24);
+        amo_pin(25, 4'd1, 2'd2, A(7,3,2) +  0, 4, 64'h0000_0000_8000_0081, PIN_OLD_25, PIN_WORD_25);
+        amo_pin(26, 4'd6, 2'd2, A(7,3,2) +  0, 0, 64'h0000_0000_8000_0081, PIN_OLD_26, PIN_WORD_26);
+        amo_pin(27, 4'd6, 2'd2, A(7,3,2) +  0, 4, 64'h0000_0000_8000_0081, PIN_OLD_27, PIN_WORD_27);
+        amo_pin(28, 4'd1, 2'd0, A(7,3,2) + 56, 0, 64'h0000_0000_0000_0081, PIN_OLD_28, PIN_WORD_28);
+        amo_pin(29, 4'd1, 2'd0, A(7,3,2) + 56, 1, 64'h0000_0000_0000_0081, PIN_OLD_29, PIN_WORD_29);
+        amo_pin(30, 4'd1, 2'd0, A(7,3,2) + 56, 2, 64'h0000_0000_0000_0081, PIN_OLD_30, PIN_WORD_30);
+        amo_pin(31, 4'd1, 2'd0, A(7,3,2) + 56, 3, 64'h0000_0000_0000_0081, PIN_OLD_31, PIN_WORD_31);
+        amo_pin(32, 4'd1, 2'd0, A(7,3,2) + 56, 4, 64'h0000_0000_0000_0081, PIN_OLD_32, PIN_WORD_32);
+        amo_pin(33, 4'd1, 2'd0, A(7,3,2) + 56, 5, 64'h0000_0000_0000_0081, PIN_OLD_33, PIN_WORD_33);
+        amo_pin(34, 4'd1, 2'd0, A(7,3,2) + 56, 6, 64'h0000_0000_0000_0081, PIN_OLD_34, PIN_WORD_34);
+        amo_pin(35, 4'd1, 2'd0, A(7,3,2) + 56, 7, 64'h0000_0000_0000_0081, PIN_OLD_35, PIN_WORD_35);
+        amo_pin(36, 4'd6, 2'd0, A(7,3,2) + 56, 0, 64'h0000_0000_0000_0081, PIN_OLD_36, PIN_WORD_36);
+        amo_pin(37, 4'd6, 2'd0, A(7,3,2) + 56, 1, 64'h0000_0000_0000_0081, PIN_OLD_37, PIN_WORD_37);
+        amo_pin(38, 4'd6, 2'd0, A(7,3,2) + 56, 2, 64'h0000_0000_0000_0081, PIN_OLD_38, PIN_WORD_38);
+        amo_pin(39, 4'd6, 2'd0, A(7,3,2) + 56, 3, 64'h0000_0000_0000_0081, PIN_OLD_39, PIN_WORD_39);
+        amo_pin(40, 4'd6, 2'd0, A(7,3,2) + 56, 4, 64'h0000_0000_0000_0081, PIN_OLD_40, PIN_WORD_40);
+        amo_pin(41, 4'd6, 2'd0, A(7,3,2) + 56, 5, 64'h0000_0000_0000_0081, PIN_OLD_41, PIN_WORD_41);
+        amo_pin(42, 4'd6, 2'd0, A(7,3,2) + 56, 6, 64'h0000_0000_0000_0081, PIN_OLD_42, PIN_WORD_42);
+        amo_pin(43, 4'd6, 2'd0, A(7,3,2) + 56, 7, 64'h0000_0000_0000_0081, PIN_OLD_43, PIN_WORD_43);
+        amo_pin(44, 4'd1, 2'd1, A(7,3,2) + 56, 0, 64'h0000_0000_0000_8081, PIN_OLD_44, PIN_WORD_44);
+        amo_pin(45, 4'd1, 2'd1, A(7,3,2) + 56, 2, 64'h0000_0000_0000_8081, PIN_OLD_45, PIN_WORD_45);
+        amo_pin(46, 4'd1, 2'd1, A(7,3,2) + 56, 4, 64'h0000_0000_0000_8081, PIN_OLD_46, PIN_WORD_46);
+        amo_pin(47, 4'd1, 2'd1, A(7,3,2) + 56, 6, 64'h0000_0000_0000_8081, PIN_OLD_47, PIN_WORD_47);
+        amo_pin(48, 4'd6, 2'd1, A(7,3,2) + 56, 0, 64'h0000_0000_0000_8081, PIN_OLD_48, PIN_WORD_48);
+        amo_pin(49, 4'd6, 2'd1, A(7,3,2) + 56, 2, 64'h0000_0000_0000_8081, PIN_OLD_49, PIN_WORD_49);
+        amo_pin(50, 4'd6, 2'd1, A(7,3,2) + 56, 4, 64'h0000_0000_0000_8081, PIN_OLD_50, PIN_WORD_50);
+        amo_pin(51, 4'd6, 2'd1, A(7,3,2) + 56, 6, 64'h0000_0000_0000_8081, PIN_OLD_51, PIN_WORD_51);
+        amo_pin(52, 4'd1, 2'd2, A(7,3,2) + 56, 0, 64'h0000_0000_8000_0081, PIN_OLD_52, PIN_WORD_52);
+        amo_pin(53, 4'd1, 2'd2, A(7,3,2) + 56, 4, 64'h0000_0000_8000_0081, PIN_OLD_53, PIN_WORD_53);
+        amo_pin(54, 4'd6, 2'd2, A(7,3,2) + 56, 0, 64'h0000_0000_8000_0081, PIN_OLD_54, PIN_WORD_54);
+        amo_pin(55, 4'd6, 2'd2, A(7,3,2) + 56, 4, 64'h0000_0000_8000_0081, PIN_OLD_55, PIN_WORD_55);
         check(!amo_err, "T17 amo_err must stay 0 (there is no AMO lock)");
         check(!mem_err, "mem_err must stay 0");
         $display("cycles (this test's count, hit): load %0d, store %0d, LR %0d, SC success %0d, SC fail %0d, AMO %0d",
@@ -194,6 +307,31 @@ module tb_l1d_atomic;
                 $display("ERROR %0s: old %h (expected 00000000fffffff0), word %h (expected %h)", name, r1, r2, {exp_new, 32'h1111_1111});
             end else
                 $display("  %0s: old %h word %h OK", name, r1, r2);
+        end
+    endtask
+    task amo_pin;
+        input integer      n;
+        input [3:0]        op;
+        input [1:0]        size;
+        input [ADDR_W-1:0] dword_addr;
+        input integer      off;
+        input [63:0]       opnd, exp_old, exp_word;
+        reg   [63:0]       r1, r2;
+        begin
+            req(C_ST, 0, 3, dword_addr, 64'hF0E1_D2C3_B4A5_9687, r1);
+            amo_op_sel = op;
+            req(C_AR, 0, size, dword_addr + off, opnd, r1);
+            req(C_LD, 0, 3, dword_addr, 0, r2);
+`ifdef TB_AMO_PIN_RECORD
+            $display("PIN %0d %h %h", n, r1, r2);
+`else
+            if (r1 !== exp_old || r2 !== exp_word) begin
+                errors = errors + 1;
+                $display("ERROR T18 case %0d (op %0d size %0d off %0d): old %h (expected %h), dword %h (expected %h)",
+                         n, op, size, off, r1, exp_old, r2, exp_word);
+            end else
+                $display("  T18 case %0d (op %0d size %0d off %0d): old %h dword %h OK", n, op, size, off, r1, r2);
+`endif
         end
     endtask
 endmodule

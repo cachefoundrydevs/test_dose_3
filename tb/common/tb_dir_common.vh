@@ -100,6 +100,14 @@
     integer          errors = 0;
     integer          cyc = 0;
     always @(negedge clk) cyc = cyc + 1;
+`ifdef TB_NO_ECC_EVENTS
+    always @(posedge clk) begin : no_ecc_event_monitor_proc
+        if (!rst && dut.u_ports.u_dcache.ecc_correctable_pulse) begin
+            errors = errors + 1;
+            $display("ERROR %0t: ecc_correctable_pulse in a test without error injection (wrong check bits written?)", $time);
+        end
+    end
+`endif
     reg              busy  [0:NIDX-1];
     reg              got_v [0:NIDX-1];
     reg [WDW-1:0]    got_d [0:NIDX-1];

@@ -1,4 +1,3 @@
-# TARGET tree for the crossbank timing run: rtl/ = cache_v6 rtl_tm_opt + crossbank step 1 (copy of cache_for_vivado/rtl)
 -i rtl/include
 rtl/common/l1d_fifo.v
 rtl/common/l1d_pri_enc.v

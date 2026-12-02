@@ -1,32 +1,3 @@
-// ============================================================================
-// tb_s0_allbanks.v  -  hard S0 test 7: ALL FOUR BANKS at once (ports hop between banks, rings and skids of several banks)
-// ============================================================================
-// IN SIMPLE WORDS
-//   The existing skid and ring tests put the ports on one or two banks. Here the three scalar ports hop between the four
-//   banks, so a port's skid can hold requests for two different banks, the order rings of two banks fill in the same cycle
-//   (a ring fills only when its bank's tracker is full: the 24 requests the three ports may have in flight are packed onto
-//   two banks A and B, which changes every segment), and two banks drain their rings at once. Misses on all NT tags keep
-//   the trackers full; the LSU sees the stop one cycle late in every other pair of segments. Segments of SEG cycles cycle
-//   through four patterns:
-//     0  all three ports to the SAME bank, A and B in turn every cycle
-//     1  every request to a random bank of the four; all answers stalled 8 of every 64 cycles
-//     2  P0 to A, P1 to B, P2 to A and B in turn
-//     3  P0 and P1 to bank X, P2 to bank X + 1, X moves every 5 cycles; each port stops taking answers at a DIFFERENT time
-//        (20 of every 32 cycles, shifted per port), the hardest case for the response credit of the booking
-//   Answers are otherwise taken 90 % of the cycles. Loads, stores and AMOs (10 % of P2), both sets of every bank.
-//   A directed tail (skid_one_bank) ends the test: all answers stalled, late stop, all three ports on ONE bank (three
-//   sets), each of the four banks in turn, so every port's skid fills with any seed (the random segments fill P0's skid
-//   only with some seeds: default sizes, SEED=3 did not; spreading the tail over two banks did not fill a tracker either).
-//
-// PASSES WHEN
-//   no S0 monitor hit (skid overflow, ring overflow, tracker, booked request in R), no RTL "L1D ... ERROR" line, every
-//   answer correct, memory equal after the flush; COVERAGE: every scalar port's skid held 2 requests (random segments
-//   plus the directed tail), rings of 2 or more
-//   banks held requests in the same cycle, a ring held 3 or more requests, and requests were granted from a ring.
-//   The most rings busy at once, the cycles with drains in 2+ banks and the requests done per pattern are printed.
-//
-// DEFINES   TINY, SEED=n (default 1), NSEG=n (segments, default 24), SEG=n (cycles per segment, default 150)
-// ============================================================================
 `timescale 1ns/1ps
 `include "l1d_defines.vh"
 module tb_s0_allbanks;
@@ -38,12 +9,12 @@ module tb_s0_allbanks;
                RFIFO = `L1D_RESP_FIFO_DEPTH;
 `endif
 `ifdef NSEG
-    localparam N_SEGMENTS = `NSEG;                               // segments
+    localparam N_SEGMENTS = `NSEG;
 `else
     localparam N_SEGMENTS = 24;
 `endif
 `ifdef SEG
-    localparam SEG_CYCLES = `SEG;                                // cycles per segment
+    localparam SEG_CYCLES = `SEG;
 `else
     localparam SEG_CYCLES = 150;
 `endif
@@ -54,10 +25,8 @@ module tb_s0_allbanks;
 `endif
 `include "tb_ports_common.vh"
 `include "tb_s0_common.vh"
-
-    // ---- coverage over the banks: rings busy and drains in the same cycle ----
-    wire [NB-1:0] ring_busy;                                     // bank b's order ring holds a request
-    wire [NB-1:0] drain_taken;                                   // bank b drained a skidded request into its tracker
+    wire [NB-1:0] ring_busy;
+    wire [NB-1:0] drain_taken;
     genvar ring_gbank;
     generate
         for (ring_gbank = 0; ring_gbank < NB; ring_gbank = ring_gbank + 1) begin : g_ring_mon
@@ -66,10 +35,10 @@ module tb_s0_allbanks;
                                              dut.u_dcache.g_bank[ring_gbank].u_bank.u_s0.drain_allocated;
         end
     endgenerate
-    integer cov_rings_busy_max;                                  // most rings busy in one cycle
-    integer cov_rings_multi;                                     // cycles with 2 or more rings busy
-    integer cov_drain_multi;                                     // cycles with drains in 2 or more banks
-    integer rings_now, drains_now, ring_bank;                    // monitor counts and loop variable
+    integer cov_rings_busy_max;
+    integer cov_rings_multi;
+    integer cov_drain_multi;
+    integer rings_now, drains_now, ring_bank;
     initial begin cov_rings_busy_max = 0; cov_rings_multi = 0; cov_drain_multi = 0; end
     always @(posedge clk) if (!rst) begin
         rings_now = 0; drains_now = 0;
@@ -81,8 +50,6 @@ module tb_s0_allbanks;
         if (rings_now >= 2) cov_rings_multi = cov_rings_multi + 1;
         if (drains_now >= 2) cov_drain_multi = cov_drain_multi + 1;
     end
-
-    // the bank port p uses in this cycle of this segment (A = segment mod 4, B = A + 2)
     function integer pick_bank;
         input integer pattern, port_num, seg_num, step;
         integer bank_a, bank_b;
@@ -97,9 +64,6 @@ module tb_s0_allbanks;
             endcase
         end
     endfunction
-
-    // answers of this cycle: 90 % per port; pattern 1 stalls all 8 of every 64 cycles; pattern 3 stalls each port 20 of
-    // every 32 cycles at a different time
     function answer_taken;
         input integer pattern, port_num, step;
         begin
@@ -110,12 +74,7 @@ module tb_s0_allbanks;
             endcase
         end
     endfunction
-
-    // directed tail: all answers stalled (released for 2 of every 40 cycles), the LSU sees the stop one cycle late, all
-    // three scalar ports on bank bank_num (set = port): up to 24 requests in flight on one tracker of 8 entries, so the
-    // tracker and the ring fill and the late request of every port lands in its skid (skid holds 2); the same mechanism
-    // as scenario_skid of tb_s0_common.vh, here on every bank
-    integer tail_step, tail_port;                                // loop variables of the directed tail
+    integer tail_step, tail_port;
     task skid_one_bank;
         input integer bank_num, cycles_n;
         begin
@@ -126,16 +85,15 @@ module tb_s0_allbanks;
                 tick;
                 for (tail_port = 0; tail_port < SCALAR_PORTS; tail_port = tail_port + 1)
                     send_typed(tail_port, word_in_line(0, tail_port % NS, bank_num), 0);
-                if (tail_step % 40 == 38) read_enable = {PORTS{1'b1}};   // let some answers out now and then
+                if (tail_step % 40 == 38) read_enable = {PORTS{1'b1}};
                 if (tail_step % 40 == 0)  read_enable = {PORTS{1'b0}};
             end
             release_and_drain;
         end
     endtask
-
-    integer seg_num, step, port_num;                             // loop variables
-    integer done_per_pattern [0:3];                              // requests sent per pattern (throughput, information)
-    integer issued_before;                                       // requests sent before this segment
+    integer seg_num, step, port_num;
+    integer done_per_pattern [0:3];
+    integer issued_before;
     initial begin
         for (step = 0; step < 4; step = step + 1) done_per_pattern[step] = 0;
         init_tb;
@@ -154,10 +112,10 @@ module tb_s0_allbanks;
                     read_enable[port_num] = answer_taken(seg_num % 4, port_num, step);
             end
             done_per_pattern[seg_num % 4] = done_per_pattern[seg_num % 4] + (issued - issued_before);
-            if ((seg_num % 6) == 5) release_and_drain;            // empty everything now and then, else run on
+            if ((seg_num % 6) == 5) release_and_drain;
         end
         release_and_drain;
-        for (seg_num = 0; seg_num < NB; seg_num = seg_num + 1)    // directed tail, every bank
+        for (seg_num = 0; seg_num < NB; seg_num = seg_num + 1)
             skid_one_bank(seg_num, 100);
         s0_report;
         $display("coverage: rings busy at once up to %0d (2+ rings in %0d cycles), drains in 2+ banks in %0d cycles",

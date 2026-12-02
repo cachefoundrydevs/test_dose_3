@@ -140,30 +140,26 @@
         .idle(sg_idle), .err_cnt(sg_err)
     );
 `elsif TBP_SNOOP_DIRECT
-    // ---- directed snoops (2026-11-27, tb_spec_coh): the TEST drives the snoop pins and the memory hold list.
-    //      A dirty snoop answer is written to the test memory at the clock edge it is taken (the L2 takes the
-    //      handed-over line), exactly as snoop_gen does. The test keeps the snoop contract itself: it holds the
-    //      line in the memory model while the snoop is open and never snoops a line whose read answer is under way.
-    reg                      direct_snoop_valid = 1'b0;            // 1 = a snoop is offered, held until snp_ready
-    reg  [ADDR_W-1:0]        direct_snoop_addr  = {ADDR_W{1'b0}};  // ADDR_W = 64 bits: any byte address in the line
-    reg                      direct_snoop_inv   = 1'b0;            // 1 = invalidate snoop, 0 = read (share) snoop
-    reg                      direct_answer_ready = 1'b1;           // snoop answer taken when 1 (back-pressure)
-    reg                      direct_hold_valid  = 1'b0;            // 1 = the memory may not start a read burst...
-    reg  [ADDR_W-1:0]        direct_hold_line   = {ADDR_W{1'b0}};  // ...for this line (ADDR_W = 64 bits)
-    wire [OPEN_N-1:0]        hold_v;                               // OPEN_N = 12 hold entries, only entry 0 used
-    wire [OPEN_N*ADDR_W-1:0] hold_a;                               // OPEN_N * ADDR_W = 768 bits
-    wire                     bd_valid;                             // back-door write of a dirty snoop answer
-    wire [ADDR_W-1:0]        bd_addr;                              // its line address
-    wire [LINE*8-1:0]        bd_data;                              // LINE * 8 = 512 bits: the handed-over line
-    wire                     r_busy, rdone_valid, rdone_unique;    // memory model status (read burst, read done)
-    wire [ADDR_W-1:0]        r_line, rdone_line;                   // line of the burst / of the finished read
+    reg                      direct_snoop_valid = 1'b0;
+    reg  [ADDR_W-1:0]        direct_snoop_addr  = {ADDR_W{1'b0}};
+    reg                      direct_snoop_inv   = 1'b0;
+    reg                      direct_answer_ready = 1'b1;
+    reg                      direct_hold_valid  = 1'b0;
+    reg  [ADDR_W-1:0]        direct_hold_line   = {ADDR_W{1'b0}};
+    wire [OPEN_N-1:0]        hold_v;
+    wire [OPEN_N*ADDR_W-1:0] hold_a;
+    wire                     bd_valid;
+    wire [ADDR_W-1:0]        bd_addr;
+    wire [LINE*8-1:0]        bd_data;
+    wire                     r_busy, rdone_valid, rdone_unique;
+    wire [ADDR_W-1:0]        r_line, rdone_line;
     assign snp_valid  = direct_snoop_valid;
     assign snp_addr   = direct_snoop_addr;
     assign snp_inv    = direct_snoop_inv;
     assign snpr_ready = direct_answer_ready;
     assign hold_v     = {{(OPEN_N-1){1'b0}}, direct_hold_valid};
     assign hold_a     = {{((OPEN_N-1)*ADDR_W){1'b0}}, direct_hold_line};
-    assign bd_valid   = snpr_valid && snpr_ready && snpr_dirty;   // dirty line handed over: write it now
+    assign bd_valid   = snpr_valid && snpr_ready && snpr_dirty;
     assign bd_addr    = line_of(snpr_addr);
     assign bd_data    = snpr_data;
 `else

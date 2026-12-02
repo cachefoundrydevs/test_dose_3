@@ -1,0 +1,84 @@
+tb_latency: RLAT = 10, BLAT = 6, AXI beats per line = 4
+
+=== 1. load miss, line not in cache / VC / MSHR (fetch) ===
+    c0+0  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+2  S1  tag miss
+    c0+3  S2  seat 0 -> action 5 (1=WMSHR 2=WANY 3=WVC 4=WNC 5=OWNED) id 0              
+    c0+6  AXI AR handshake id 0
+    c0+16  AXI R beat       
+    c0+17  AXI R beat       
+    c0+18  AXI R beat       
+    c0+19  AXI R beat (last)
+    c0+26  S2  answer pushed to the merger (    MSHR), seat 0 freed
+    c0+27  OUT response idx 0 (load data)
+    c0+28  S0  grant REFILL/SWAP token (MSHR entry 0)
+  RESULT load miss: latency 27 cycles (expected 27) OK
+
+=== 2. load hit ===
+    c0+0  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+2  S1  tag hit way 0 (                      load)
+    c0+3  S2  response built (  data array)
+    c0+3  S2  answer pushed to the merger (pipeline), seat 0 freed
+    c0+4  OUT response idx 0 (load data)
+  RESULT load hit: latency 4 cycles (expected 4) OK
+
+=== 3. store hit (8 bytes) ===
+    c0+0  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+2  S1  tag hit way 0 (store: bytes written in S2)
+    c0+3  S2  response built (  data array)
+    c0+3  S2  answer pushed to the merger (pipeline), seat 0 freed
+    c0+4  OUT response idx 0 (store ack)
+  RESULT store hit: latency 4 cycles (expected 4) OK
+
+=== 4. store miss (fetch, bytes merged in the MSHR) ===
+    c0+0  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+2  S1  tag miss
+    c0+3  S2  seat 0 -> action 5 (1=WMSHR 2=WANY 3=WVC 4=WNC 5=OWNED) id 0              
+    c0+6  AXI AR handshake id 0
+    c0+16  AXI R beat       
+    c0+17  AXI R beat       
+    c0+18  AXI R beat       
+    c0+19  AXI R beat (last)
+    c0+26  S2  answer pushed to the merger (    MSHR), seat 0 freed
+    c0+27  OUT response idx 0 (store ack)
+    c0+28  S0  grant REFILL/SWAP token (MSHR entry 0)
+  RESULT store miss: latency 27 cycles (expected 27) OK
+
+=== 5. load + load to the same line, consecutive cycles (both hit) ===
+    c0+0  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+1  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+2  S1  tag hit way 0 (                      load)
+    c0+3  S1  tag hit way 0 (                      load)
+    c0+3  S2  response built (  data array)
+    c0+3  S2  answer pushed to the merger (pipeline), seat 0 freed
+    c0+4  S2  response built (  data array)
+    c0+4  S2  answer pushed to the merger (pipeline), seat 1 freed
+    c0+4  OUT response idx 0 (load data)
+    c0+5  OUT response idx 1 (load data)
+  RESULT load A: latency 4 cycles (expected 4) OK
+  RESULT load B (same line): latency 4 cycles (expected 4) OK
+
+=== 6. load then store to the same line, consecutive cycles ===
+    c0+0  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+1  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+2  R   fresh issue cancelled (dependency or set written), ghost, entry back to READY
+    c0+2  S1  tag hit way 0 (                      load)
+    c0+3  S1  tag miss
+    c0+3  S2  response built (  data array)
+    c0+3  S2  answer pushed to the merger (pipeline), seat 0 freed
+    c0+4  S2  seat 1 -> action 0 (1=WMSHR 2=WANY 3=WVC 4=WNC 5=OWNED) id 0              
+    c0+4  OUT response idx 0 (load data)
+    c0+6  G   issue BOOKED tracker entry (waited, or arrived behind another request)
+    c0+8  S1  tag hit way 0 (store: bytes written in S2)
+    c0+9  S2  response built (  data array)
+    c0+9  S2  answer pushed to the merger (pipeline), seat 1 freed
+    c0+10  OUT response idx 1 (store ack)
+  RESULT load: latency 4 cycles (expected 4) OK
+  RESULT store behind load: latency 9 cycles (expected 9) OK
+
+=== 7. primary miss + secondary miss to the same line ===
+    c0+0  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+1  G   FRESH issue of an arriving request (tag + data read of all ways)
+    c0+2  S1  tag miss
+    c0+3  S1  tag miss
+    c0+3

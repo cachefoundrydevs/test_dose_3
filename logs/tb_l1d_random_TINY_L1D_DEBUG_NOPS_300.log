@@ -1,0 +1,400 @@
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_nc head: RESP -> IDLE  LD addr=0000000000080030 (AXI addr 0000000000080030, size 3, strobe 00ff)
+[0] L1D TRACKER bank 1: entry 0 freed (free next = 8)
+[0] L1D B1 S2 LSU  idx=4 ST   addr=0000000000001041 -> MISS: MSHR entry 0 allocated, unique fetch of line 0000000000001040
+[0] L1D B1 S2 TRAIN port=2 pc=0000000000000000 addr=0000000000001041 ST miss=1 pf_hit=0           
+[0] L1D TOP  DONE  port 0 idx=6 LD NC addr=0000000000080030 latency=272 cycles
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: IDLE -> AR  line=0000000000001040 fetch primary idx=4 ST err=0
+[0] L1D TRACKER bank 1: source 2 (port 2) -> entry 00000001 rank 0       deps=00000000
+[0] L1D L2P  REQ RD line bank 1 sub 0 tid 4 us 1 addr 0000000000001040
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: AR -> DATA  line=0000000000001040 fetch primary idx=4 ST err=0
+[0] L1D B1 S0 ISSUE BOOKED entry 0 port 2 idx=6 ST addr=0000000000000c78
+[0] L1D B1 S1 LSU entry=0 idx=6 ST C  addr=0000000000000c78 set=0 ->          MISS way=0 state=2                                                     
+[0] L1D B1 S2 LSU  idx=6 ST   addr=0000000000000c78 -> MISS: MSHR entry 1 allocated, unique fetch of line 0000000000000c40
+[0] L1D B1 S2 TRAIN port=2 pc=0000000000000000 addr=0000000000000c78 ST miss=1 pf_hit=0           
+[0] L1D TRACKER bank 1: entry 0 freed (free next = 8)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: IDLE -> AR  line=0000000000000c40 fetch primary idx=6 ST err=0
+[0] L1D L2P  REQ RD line bank 1 sub 1 tid 6 us 1 addr 0000000000000c40
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: AR -> DATA  line=0000000000000c40 fetch primary idx=6 ST err=0
+[0] L1D L2P  RESP tid 2 WR bank 1 sub 0 us 0 err 0
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc B slot 0 -> FREE
+[0] L1D L2P  RESP tid 3 RD bank 0 sub 0 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry R beat 0 of 4 last=0 err=0 data=715cbbe6cd2817725984e3ce35107f5a
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry R beat 1 of 4 last=0 err=0 data=210c6b56bd98c722097453bee5c02f0a
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry R beat 2 of 4 last=0 err=0 data=91fcdb066d48b792f924036e55b09ffa
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry R beat 3 of 4 last=1 err=0 data=41ac8bf6dd386742a994f3de05604faa
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: DATA -> MERGE  line=0000000000000000 fetch primary idx=1 ST err=0
+[0] L1D B0 S3 RESP from     MSHR  seat=0 idx=1 ST-ack data=0000000000000000 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: MERGE -> RESP  line=0000000000000000 fetch primary idx=1 ST err=0
+[0] L1D MERGE bank 0 -> output  idx=1 ST-ack (visible next cycle)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: RESP -> TOKEN  line=0000000000000000 fetch primary idx=1 ST err=0
+[0] L1D TOP  DONE  port 2 idx=1 ST C  addr=0000000000000028 latency=125 cycles
+[0] L1D B0 S0 ISSUE refill token  mshr=0 line=0000000000000000
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: TOKEN -> INSTALL  line=0000000000000000 fetch primary idx=1 ST err=0
+[0] L1D META tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_s1.u_meta set=0 way=1 state 0 -> 3
+[0] L1D B0 S1 REFILL mshr=0 line=0000000000000000 set=0 victim way=1 state=0 swap=0 slot=0 install=3 pf=0        
+[0] L1D TRACKER bank 1: source 2 (port 2) -> entry 00000001 rank 0 FRESH deps=00000000
+[0] L1D B1 S0 ISSUE FRESH entry 0 port 2 idx=1 ST addr=0000000000000853
+[0] L1D B0 S2 REFILL mshr=0 line=0000000000000000 INSTALLED (line + tag written), entry freed
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_r.u_data word write set/way=0/1 data=c66fdaf5f271c05341ac8bf6dd386742a994f3de05604faa169bdb2dde881abdf924036e55b09ffa210c6b56bd98c722097453bee5c02f0a715cbbe6cd2817725984e3ce35107f5a
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_r.u_tags write set=0 ways=10 word=0000000000000000
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: INSTALL -> IDLE  line=0000000000000000 fetch primary idx=1 ST err=0
+[0] L1D B1 S1 LSU entry=0 idx=1 ST C  addr=0000000000000853 set=0 ->          MISS way=0 state=2                                                     
+[0] L1D B1 S2 LSU  idx=1 ST   addr=0000000000000853 -> victim-cache hit slot=1 state=1: answer=0 swap=0 act=2
+[0] L1D B1 S2 TRAIN port=2 pc=0000000000000000 addr=0000000000000853 ST miss=1 pf_hit=0           
+[0] L1D B0 S0 ISSUE BOOKED entry 1 port 0 idx=0 LD addr=0000000000001420
+[0] L1D B0 S1 LSU entry=1 idx=0 LD C  addr=0000000000001420 set=0 ->          MISS way=0 state=3                                                     
+[0] L1D TRACKER bank 0: entry 1 freed (free next = 7)
+[0] L1D B0 S2 LSU  idx=0 LD   addr=0000000000001420 -> MISS: MSHR entry 0 allocated, shared fetch of line 0000000000001400
+[0] L1D B0 S0 ISSUE BOOKED entry 2 port 0 idx=3 LD addr=0000000000000116
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: IDLE -> AR  line=0000000000001400 fetch primary idx=0 LD err=0
+[0] L1D L2P  REQ RD line bank 0 sub 0 tid 2 us 0 addr 0000000000001400
+[0] L1D B0 S1 LSU entry=2 idx=3 LD C  addr=0000000000000116 set=1 ->          MISS way=0 state=3                                                     
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: AR -> DATA  line=0000000000001400 fetch primary idx=0 LD err=0
+[0] L1D L2P  RESP tid 6 RD bank 1 sub 1 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry R beat 0 of 4 last=0 err=0 data=290463be95f0cf2a015cbb96edc82702
+[0] L1D B0 S2 LSU  idx=3 LD   addr=0000000000000116 -> MISS, all MSHR entries busy: entry waits (WANY)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry R beat 1 of 4 last=0 err=0 data=f9d4330e65409ffad12c0b66bd98f7d2
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry R beat 2 of 4 last=0 err=0 data=49a483de35106f4aa1fcdb360d6847a2
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry R beat 3 of 4 last=1 err=0 data=197453ae85e03f1a714cab86dd381772
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: DATA -> MERGE  line=0000000000000c40 fetch primary idx=6 ST err=0
+[0] L1D B1 S3 RESP from     MSHR  seat=0 idx=6 ST-ack data=0000000000000000 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: MERGE -> RESP  line=0000000000000c40 fetch primary idx=6 ST err=0
+[0] L1D MERGE bank 1 -> output  idx=6 ST-ack (visible next cycle)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: RESP -> TOKEN  line=0000000000000c40 fetch primary idx=6 ST err=0
+[0] L1D TOP  DONE  port 2 idx=6 ST C  addr=0000000000000c78 latency=38 cycles
+[0] L1D TRACKER bank 1: source 2 (port 2) -> entry 00000010 rank 0       deps=00000000
+[0] L1D B1 S0 ISSUE refill token  mshr=1 line=0000000000000c40
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: TOKEN -> INSTALL  line=0000000000000c40 fetch primary idx=6 ST err=0
+[0] L1D META tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_s1.u_meta set=0 way=0 state 2 -> 3
+[0] L1D B1 S1 REFILL mshr=1 line=0000000000000c40 set=0 victim way=0 state=2 swap=0 slot=0 install=3 pf=0        
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc insert slot 0 line=0000000000001840 dirty=0 as  VALID (old state FREE)
+[0] L1D B1 S2 EVICT line=0000000000001840
+[0] L1D B1 S2 REFILL mshr=1 line=0000000000000c40 INSTALLED (line + tag written), entry freed
+[0] L1D B1 S2 victim line 0000000000001840 (dirty=0 shared=0) -> victim-cache slot 0
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_r.u_data word write set/way=0/0 data=98f01a39f04d321a56eae7ad6c61dbd8714cab86dd38177249a483de35106f4aa1fcdb360d6847a2f9d4330e65409ffad12c0b66bd98f7d2290463be95f0cf2a015cbb96edc82702
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_r.u_tags write set=0 ways=01 word=0180000000000003
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: INSTALL -> IDLE  line=0000000000000c40 fetch primary idx=6 ST err=0
+[0] L1D B1 S0 ISSUE BOOKED entry 1 port 2 idx=6 ST addr=0000000000000160
+[0] L1D B1 S1 LSU entry=1 idx=6 ST C  addr=0000000000000160 set=1 ->          MISS way=0 state=3                                                     
+[0] L1D B1 S2 LSU  idx=6 ST   addr=0000000000000160 -> MISS: MSHR entry 1 allocated, unique fetch of line 0000000000000140
+[0] L1D B1 S2 TRAIN port=2 pc=0000000000000000 addr=0000000000000160 ST miss=1 pf_hit=0           
+[0] L1D TRACKER bank 1: entry 1 freed (free next = 7)
+[0] L1D B1 S0 ISSUE BOOKED entry 0 port 2 idx=1 ST addr=0000000000000853
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: IDLE -> AR  line=0000000000000140 fetch primary idx=6 ST err=0
+[0] L1D L2P  REQ RD line bank 1 sub 1 tid 3 us 1 addr 0000000000000140
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: AR -> DATA  line=0000000000000140 fetch primary idx=6 ST err=0
+[0] L1D B1 S1 LSU entry=0 idx=1 ST C  addr=0000000000000853 set=0 ->          MISS way=0 state=3                                                     
+[0] L1D B1 S2 LSU  idx=1 ST   addr=0000000000000853 -> victim-cache hit slot=1 state=1: answer=0 swap=0 act=2
+[0] L1D L2P  RESP tid 4 RD bank 1 sub 0 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 0 of 4 last=0 err=0 data=113c5b86adc8f712396483aed5f01f3a
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 1 of 4 last=0 err=0 data=c1ec0b365d78a7c2e914335e85a0cfea
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 2 of 4 last=0 err=0 data=719cbbe60d28577299c4e30e35507f9a
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 3 of 4 last=1 err=0 data=214c6b96bdd80722497493bee5002f4a
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: DATA -> MERGE  line=0000000000001040 fetch primary idx=4 ST err=0
+[0] L1D B1 S3 RESP from     MSHR  seat=0 idx=4 ST-ack data=0000000000000000 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: MERGE -> RESP  line=0000000000001040 fetch primary idx=4 ST err=0
+[0] L1D MERGE bank 1 -> output  idx=4 ST-ack (visible next cycle)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: RESP -> TOKEN  line=0000000000001040 fetch primary idx=4 ST err=0
+[0] L1D TOP  DONE  port 2 idx=4 ST C  addr=0000000000001041 latency=64 cycles
+[0] L1D TRACKER bank 0: source 2 (port 2) -> entry 00000001 rank 0 FRESH deps=00000000
+[0] L1D B0 S0 ISSUE FRESH entry 0 port 2 idx=4 ST addr=000000000008001b
+[0] L1D B1 S0 ISSUE refill token  mshr=0 line=0000000000001040
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: TOKEN -> INSTALL  line=0000000000001040 fetch primary idx=4 ST err=0
+[0] L1D B0 S1 LSU entry=0 idx=4 ST NC addr=000000000008001b set=0 -> non-cacheable way=0 state=3                                                     
+[0] L1D B1 S1 REFILL mshr=0 line=0000000000001040 set=0 victim way=1 state=3 swap=0 slot=1 install=3 pf=0        
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc insert slot 1 line=0000000000001440 dirty=1 as  VALID (old state VALID)
+[0] L1D B1 S2 EVICT line=0000000000001440
+[0] L1D B1 S2 REFILL mshr=0 line=0000000000001040 INSTALLED (line + tag written), entry freed
+[0] L1D B1 S2 victim line 0000000000001440 (dirty=1 shared=0) -> victim-cache slot 1
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_r.u_data word write set/way=0/1 data=51be5477be037c47214c6b96bdd80722497493bee5002f4a719cbbe60d28577299c4e30e35507f9ac1ec0b365d78a7c2e914335e85a0cfea113c5b86adc8f712396483aed5f0f93a
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_r.u_tags write set=0 ways=10 word=1180000000000004
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_nc queued idx=4 ST addr=000000000008001b size=0 data=6ac06fd5afa8d25f (can_alloc=1)
+[0] L1D B0 S2 LSU  idx=4 NC ST   addr=000000000008001b ->                         NC queue
+[0] L1D B0 S2 TRAIN port=2 pc=0000000000000000 addr=000000000008001b ST miss=1 pf_hit=0 (no train)
+[0] L1D TRACKER bank 0: entry 0 freed (free next = 7)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: INSTALL -> IDLE  line=0000000000001040 fetch primary idx=4 ST err=0
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc writeback start slot 1 line=0000000000001440 (no free slot)
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_nc head: IDLE -> ISSUE  ST addr=000000000008001b (AXI addr 000000000008001b, size 0, strobe 0800)
+[0] L1D B1 S0 ISSUE BOOKED entry 0 port 2 idx=1 ST addr=0000000000000853
+[0] L1D L2P  REQ WR NC   bank 0 sub 0 tid 4 us 0 addr 000000000008001b
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_nc head: ISSUE -> WAIT  ST addr=000000000008001b (AXI addr 000000000008001b, size 0, strobe 0800)
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc writeback slot 1 handed to the AXI master
+[0] L1D B1 S1 LSU entry=0 idx=1 ST C  addr=0000000000000853 set=0 ->          MISS way=0 state=3                                                     
+[0] L1D L2P  REQ WR line bank 1 sub 1 tid 6 us 0 addr 0000000000001440
+[0] L1D TRACKER bank 1: entry 0 freed (free next = 8)
+[0] L1D B1 S2 LSU  idx=1 ST   addr=0000000000000853 -> MISS: MSHR entry 0 allocated, unique fetch of line 0000000000000840
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: IDLE -> AR  line=0000000000000840 fetch primary idx=1 ST err=0
+[0] L1D L2P  REQ RD line bank 1 sub 0 tid 7 us 1 addr 0000000000000840
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: AR -> DATA  line=0000000000000840 fetch primary idx=1 ST err=0
+[0] L1D L2P  RESP tid 2 RD bank 0 sub 0 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry R beat 0 of 4 last=0 err=0 data=597493cee5003f5a71accbe61d385772
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry R beat 1 of 4 last=0 err=0 data=0924437e95b0ef0a215c7b96cde80722
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry R beat 2 of 4 last=0 err=0 data=b9d4f32e45609fbad10c2b467d98b7d2
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry R beat 3 of 4 last=1 err=0 data=6984a3def5104f6a81bcdbf62d486782
+[0] L1D L2P  RESP tid 4 WR bank 0 sub 0 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: DATA -> MERGE  line=0000000000001400 fetch primary idx=0 LD err=0
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_nc B err=0
+[0] L1D MERGE bank 0 -> output  idx=0     LD (visible next cycle)
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_nc head: WAIT -> RESP  ST addr=000000000008001b (AXI addr 000000000008001b, size 0, strobe 0800)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: MERGE -> RESP  line=0000000000001400 fetch primary idx=0 LD err=0
+[0] L1D B0 S3 RESP from     MSHR  seat=1 idx=0     LD data=000000007d98b7d2 (resp_free=170)
+[0] L1D B0 S3 RESP from       NC  seat=0 idx=4 ST-ack data=0000000000000000 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: RESP -> TOKEN  line=0000000000001400 fetch primary idx=0 LD err=0
+[0] L1D MERGE bank 0 -> output  idx=4 ST-ack (visible next cycle)
+[0] L1D TOP  DONE  port 0 idx=0 LD C  addr=0000000000001420 latency=119 cycles
+[0] L1D TRACKER bank 3: source 2 (port 2) -> entry 00000001 rank 0 FRESH deps=00000000
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_nc head: RESP -> IDLE  ST addr=000000000008001b (AXI addr 000000000008001b, size 0, strobe 0800)
+[0] L1D TOP  DONE  port 2 idx=4 ST NC addr=000000000008001b latency=19 cycles
+[0] L1D B0 S0 ISSUE refill token  mshr=0 line=0000000000001400
+[0] L1D B3 S0 ISSUE FRESH entry 0 port 2 idx=0 ST addr=0000000000000ce9
+[0] L1D L2P  RESP tid 6 WR bank 1 sub 1 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: TOKEN -> INSTALL  line=0000000000001400 fetch primary idx=0 LD err=0
+[0] L1D TRACKER bank 1: source 2 (port 2) -> entry 00000001 rank 0 FRESH deps=00000000
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc B slot 1 -> FREE
+[0] L1D B1 S0 ISSUE FRESH entry 0 port 2 idx=4 ST addr=0000000000000c4a
+[0] L1D B3 S1 LSU entry=0 idx=0 ST C  addr=0000000000000ce9 set=0 ->           HIT way=0 state=2                                                     
+[0] L1D META tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_s1.u_meta set=0 way=0 state 2 -> 3
+[0] L1D B0 S1 REFILL mshr=0 line=0000000000001400 set=0 victim way=0 state=3 swap=0 slot=0 install=2 pf=0        
+[0] L1D META tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_s1.u_meta set=0 way=0 state 3 -> 2
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_r.u_tags write set=0 ways=01 word=0140000000000005
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_r.u_data word write set/way=0/0 data=4de4ad7e79fa4bd86984a3def5104f6a81bcdbf62d486782b9d4f32e45609fbad10c2b467d98b7d20924437e95b0ef0a215c7b96cde80722597493cee5003f5a71accbe61d385772
+[0] L1D B0 S2 EVICT line=0000000000001800
+[0] L1D B0 S2 REFILL mshr=0 line=0000000000001400 INSTALLED (line + tag written), entry freed
+[0] L1D B0 S2 victim line 0000000000001800 (dirty=1 shared=0) -> victim-cache slot 0
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_vc insert slot 0 line=0000000000001800 dirty=1 as  VALID (old state FREE)
+[0] L1D B1 S1 LSU entry=0 idx=4 ST C  addr=0000000000000c4a set=0 ->           HIT way=0 state=3                                                     
+[0] L1D TRACKER bank 3: entry 0 freed (free next = 8)
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_r.u_data word write set/way=0/0 data=da355dfc3588f7df98f5d22f0461be9bf0cd2a075cb996f3c825025fb49136cb207d5ab78ce9c6237855b28fe4c11e7b50ad8ae73c197653a885e23f14714eab80dd3a176c49a683
+[0] L1D B3 S2 LSU  idx=0 ST   addr=0000000000000ce9 -> HIT way=0 data=0000000000000000                         
+[0] L1D B3 S2 TRAIN port=2 pc=0000000000000000 addr=0000000000000ce9 ST miss=0 pf_hit=0           
+[0] L1D B3 S3 RESP from pipeline  seat=0 idx=0 ST-ack data=0000000000000000 (resp_free=170)
+[0] L1D MERGE bank 3 -> output  idx=0 ST-ack (visible next cycle)
+[0] L1D MERGE bank 1 -> output  idx=4 ST-ack (visible next cycle)
+[0] L1D B1 S3 RESP from pipeline  seat=0 idx=4 ST-ack data=0000000000000000 (resp_free=170)
+[0] L1D B1 S2 LSU  idx=4 ST   addr=0000000000000c4a -> HIT way=0 data=0000000000000000                         
+[0] L1D B1 S2 TRAIN port=2 pc=0000000000000000 addr=0000000000000c4a ST miss=0 pf_hit=0           
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_r.u_data word write set/way=0/0 data=98f01a39f04d111a56eae7ad6c61dbd8714cab86dd38177249a483de35106f4aa1fcdb360d6847a2f9d4330e65409ffad12c0b66bd98f7d2290463be78c4cf2a015cbb96edc82702
+[0] L1D TRACKER bank 1: entry 0 freed (free next = 8)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: INSTALL -> IDLE  line=0000000000001400 fetch primary idx=0 LD err=0
+[0] L1D TOP  DONE  port 2 idx=0 ST C  addr=0000000000000ce9 latency=4 cycles
+[0] L1D TRACKER bank 0: source 2 (port 2) -> entry 00000001 rank 0       deps=00000000
+[0] L1D TOP  DONE  port 2 idx=4 ST C  addr=0000000000000c4a latency=4 cycles
+[0] L1D B0 S0 ISSUE BOOKED entry 2 port 0 idx=3 LD addr=0000000000000116
+[0] L1D TRACKER bank 0: source 0 (port 0) -> entry 00000010 rank 0       deps=00000001
+[0] L1D B0 S0 ISSUE BOOKED entry 0 port 2 idx=0 ST addr=0000000000000832
+[0] L1D B0 S1 LSU entry=2 idx=3 LD C  addr=0000000000000116 set=1 ->          MISS way=0 state=3                                                     
+[0] L1D B0 S2 LSU  idx=3 LD   addr=0000000000000116 -> MISS: MSHR entry 0 allocated, shared fetch of line 0000000000000100
+[0] L1D B0 S1 LSU entry=0 idx=0 ST C  addr=0000000000000832 set=0 ->          MISS way=0 state=2                                                     
+[0] L1D TRACKER bank 0: entry 2 freed (free next = 6)
+[0] L1D B0 S2 LSU  idx=0 ST   addr=0000000000000832 -> MISS, all MSHR entries busy: entry waits (WANY)
+[0] L1D B0 S2 TRAIN port=2 pc=0000000000000000 addr=0000000000000832 ST miss=1 pf_hit=0           
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: IDLE -> AR  line=0000000000000100 fetch primary idx=3 LD err=0
+[0] L1D L2P  REQ RD line bank 0 sub 0 tid 2 us 0 addr 0000000000000100
+[0] L1D L2P  RESP tid 3 RD bank 1 sub 1 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry R beat 0 of 4 last=0 err=0 data=331e79a48fead5301b46a18cf7d23d18
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[0].u_entry: AR -> DATA  line=0000000000000100 fetch primary idx=3 LD err=0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry R beat 1 of 4 last=0 err=0 data=e3ce29147f5a85e0cb36117ca782edc8
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry R beat 2 of 4 last=0 err=0 data=53be99c42f0a7550bbe6c12c17725db8
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry R beat 3 of 4 last=1 err=0 data=036e49b49ffa25006b56b19cc7220d68
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: DATA -> MERGE  line=0000000000000140 fetch primary idx=6 ST err=0
+[0] L1D B1 S3 RESP from     MSHR  seat=1 idx=6 ST-ack data=0000000000000000 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: MERGE -> RESP  line=0000000000000140 fetch primary idx=6 ST err=0
+[0] L1D MERGE bank 1 -> output  idx=6 ST-ack (visible next cycle)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: RESP -> TOKEN  line=0000000000000140 fetch primary idx=6 ST err=0
+[0] L1D TOP  DONE  port 2 idx=6 ST C  addr=0000000000000160 latency=55 cycles
+[0] L1D TRACKER bank 1: source 0 (port 0) -> entry 00000001 rank 0       deps=00000000
+[0] L1D B1 S0 ISSUE refill token  mshr=1 line=0000000000000140
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: TOKEN -> INSTALL  line=0000000000000140 fetch primary idx=6 ST err=0
+[0] L1D B1 S1 REFILL mshr=1 line=0000000000000140 set=1 victim way=0 state=3 swap=0 slot=1 install=3 pf=0        
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc insert slot 1 line=0000000000001940 dirty=1 as  VALID (old state FREE)
+[0] L1D B1 S2 EVICT line=0000000000001940
+[0] L1D B1 S2 REFILL mshr=1 line=0000000000000140 INSTALLED (line + tag written), entry freed
+[0] L1D B1 S2 victim line 0000000000001940 (dirty=1 shared=0) -> victim-cache slot 1
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_r.u_data word write set/way=1/0 data=f41bf1e51ba6d9f1036e49b49ffa25006b56b19cc7220d6853be99c42f0a7550bbe6c12cde27e6bce3ce29147f5a85e0cb36117ca782edc8331e79a48fead5301b46a18cf7d23d18
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_r.u_tags write set=1 ways=01 word=0000000000000000
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: INSTALL -> IDLE  line=0000000000000140 fetch primary idx=6 ST err=0
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc writeback start slot 1 line=0000000000001940 (no free slot)
+[0] L1D B1 S0 ISSUE BOOKED entry 0 port 0 idx=6 LD addr=000000000000156a
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc writeback slot 1 handed to the AXI master
+[0] L1D L2P  REQ WR line bank 1 sub 1 tid 3 us 0 addr 0000000000001940
+[0] L1D B1 S1 LSU entry=0 idx=6 LD C  addr=000000000000156a set=1 ->          MISS way=0 state=3                                                     
+[0] L1D B1 S2 LSU  idx=6 LD   addr=000000000000156a -> MISS: MSHR entry 1 allocated, shared fetch of line 0000000000001540
+[0] L1D B1 S2 TRAIN port=0 pc=0000000000000000 addr=000000000000156a LD miss=1 pf_hit=0           
+[0] L1D TRACKER bank 1: entry 0 freed (free next = 8)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: IDLE -> AR  line=0000000000001540 fetch primary idx=6 LD err=0
+[0] L1D L2P  REQ RD line bank 1 sub 1 tid 4 us 0 addr 0000000000001540
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[1].u_entry: AR -> DATA  line=0000000000001540 fetch primary idx=6 LD err=0
+[0] L1D L2P  RESP tid 7 RD bank 1 sub 0 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 0 of 4 last=0 err=0 data=210c6bb69df8c7220954b39ee5c02f0a
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 1 of 4 last=0 err=0 data=f1dc3b066d4897f2d924036eb590ffda
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 2 of 4 last=0 err=0 data=41ac8bd63d186742a9f4d33e05604faa
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry R beat 3 of 4 last=1 err=0 data=117c5ba68de837127944a38ed5301f7a
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: DATA -> MERGE  line=0000000000000840 fetch primary idx=1 ST err=0
+[0] L1D B1 S3 RESP from     MSHR  seat=0 idx=1 ST-ack data=0000000000000000 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: MERGE -> RESP  line=0000000000000840 fetch primary idx=1 ST err=0
+[0] L1D MERGE bank 1 -> output  idx=1 ST-ack (visible next cycle)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: RESP -> TOKEN  line=0000000000000840 fetch primary idx=1 ST err=0
+[0] L1D TOP  DONE  port 2 idx=1 ST C  addr=0000000000000853 latency=90 cycles
+[0] L1D B1 S0 ISSUE refill token  mshr=0 line=0000000000000840
+[0] L1D TRACKER bank 2: source 0 (port 0) -> entry 00000001 rank 0 FRESH deps=00000000
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: TOKEN -> INSTALL  line=0000000000000840 fetch primary idx=1 ST err=0
+[0] L1D B2 S0 ISSUE FRESH entry 0 port 0 idx=1 LD addr=00000000000018bc
+[0] L1D B1 S1 REFILL mshr=0 line=0000000000000840 set=0 victim way=1 state=3 swap=0 slot=0 install=3 pf=0        
+[0] L1D L2P  RESP tid 3 WR bank 1 sub 1 us 0 err 0
+[0] L1D B2 S1 LSU entry=0 idx=1 LD C  addr=00000000000018bc set=0 ->          MISS way=0 state=3                                                     
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc insert slot 0 line=0000000000001040 dirty=1 as  VALID (old state VALID)
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_vc B slot 1 -> FREE
+[0] L1D B1 S2 EVICT line=0000000000001040
+[0] L1D B1 S2 REFILL mshr=0 line=0000000000000840 INSTALLED (line + tag written), entry freed
+[0] L1D B1 S2 victim line 0000000000001040 (dirty=1 shared=0) -> victim-cache slot 0
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_r.u_data word write set/way=0/1 data=d33cd6f53c81fed6117c5ba68de837127944a38ed5301f7a41ac8bd63d186742a9f4d33e05604faaf1dc3b066d4897f2d924036ecd90ffda210c6bb69df8c7220954b39ee5c02f0a
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_r.u_tags write set=0 ways=10 word=1140000000000002
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: INSTALL -> IDLE  line=0000000000000840 fetch primary idx=1 ST err=0
+[0] L1D TRACKER bank 2: entry 0 freed (free next = 8)
+[0] L1D B2 S2 LSU  idx=1 LD   addr=00000000000018bc -> MISS: MSHR entry 0 allocated, shared fetch of line 0000000000001880
+[0] L1D B2 S2 TRAIN port=0 pc=0000000000000000 addr=00000000000018bc LD miss=1 pf_hit=0           
+[0] L1D L2P  RESP tid 0 RD bank 2 sub 0 us 0 err 0
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_nc R err=0 data=107d5a87ecc9361378a582ef4456d188
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry: IDLE -> AR  line=0000000000001880 fetch primary idx=1 LD err=0
+[0] L1D L2P  REQ RD line bank 2 sub 0 tid 0 us 0 addr 0000000000001880
+[0] L1D B2 S3 RESP from       NC  seat=0 idx=5     LD data=0000000000000087 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry: AR -> DATA  line=0000000000001880 fetch primary idx=1 LD err=0
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_nc head: WAIT -> RESP  LD addr=00000000000800ac (AXI addr 00000000000800ac, size 0, strobe 1000)
+[0] L1D MERGE bank 2 -> output  idx=5     LD (visible next cycle)
+[0] L1D NC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_nc head: RESP -> IDLE  LD addr=00000000000800ac (AXI addr 00000000000800ac, size 0, strobe 1000)
+[0] L1D TOP  DONE  port 0 idx=5 LD NC addr=00000000000800ac latency=191 cycles
+[0] L1D TRACKER bank 0: source 0 (port 0) -> entry 00000100 rank 0 FRESH deps=00000000
+[0] L1D B0 S0 ISSUE FRESH entry 2 port 0 idx=5 LD addr=0000000000001534
+[0] L1D B0 S1 LSU entry=2 idx=5 LD C  addr=0000000000001534 set=1 ->          MISS way=0 state=3                                                     
+[0] L1D B3 S0 ISSUE PREFETCH line=00000000000018c0 unique=0
+[0] L1D B0 S2 LSU  idx=5 LD   addr=0000000000001534 -> MISS, all MSHR entries busy: entry waits (WANY)
+[0] L1D B0 S2 TRAIN port=0 pc=0000000000000000 addr=0000000000001534 LD miss=1 pf_hit=0           
+[0] L1D B3 S1 PF  entry=0 idx=0 LD C  addr=00000000000018c0 set=0 ->          MISS way=0 state=3                                                     
+[0] L1D B3 S2 PF   line=00000000000018c0 unique=0 -> ISSUED (prefetch MSHR entry)
+[0] L1D B2 S0 ISSUE PREFETCH line=0000000000001980 unique=0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry: IDLE -> AR  line=00000000000018c0 fetch primary idx=0 LD err=0
+[0] L1D L2P  REQ RD line bank 3 sub 1 tid 3 us 0 addr 00000000000018c0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry: AR -> DATA  line=00000000000018c0 fetch primary idx=0 LD err=0
+[0] L1D B2 S1 PF  entry=0 idx=0 LD C  addr=0000000000001980 set=1 ->          MISS way=0 state=2                                                     
+[0] L1D B0 S0 ISSUE PREFETCH line=0000000000001c00 unique=0
+[0] L1D B2 S2 PF   line=0000000000001980 unique=0 -> ISSUED (prefetch MSHR entry)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[1].u_entry: IDLE -> AR  line=0000000000001980 fetch primary idx=0 LD err=0
+[0] L1D B0 S1 PF  entry=0 idx=0 LD C  addr=0000000000001c00 set=0 ->          MISS way=0 state=2                                                     
+[0] L1D B1 S0 ISSUE PREFETCH line=0000000000001c40 unique=0
+[0] L1D L2P  REQ RD line bank 2 sub 1 tid 6 us 0 addr 0000000000001980
+[0] L1D B0 S2 PF   line=0000000000001c00 unique=0 ->             dropped: no room
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[1].u_entry: AR -> DATA  line=0000000000001980 fetch primary idx=0 LD err=0
+[0] L1D B1 S1 PF  entry=0 idx=0 LD C  addr=0000000000001c40 set=0 ->          MISS way=0 state=3                                                     
+[0] L1D B1 S2 PF   line=0000000000001c40 unique=0 -> ISSUED (prefetch MSHR entry)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: IDLE -> AR  line=0000000000001c40 fetch primary idx=0 LD err=0
+[0] L1D L2P  REQ RD line bank 1 sub 0 tid 7 us 0 addr 0000000000001c40
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[1].u_bank.u_mshr.g_entry[0].u_entry: AR -> DATA  line=0000000000001c40 fetch primary idx=0 LD err=0
+[0] L1D L2P  RESP tid 1 RD bank 3 sub 0 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry R beat 0 of 4 last=0 err=0 data=90bdda072c497693b8e5022f54719ebb
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry R beat 1 of 4 last=0 err=0 data=406d8ab7dcf926436895b2df04214e6b
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry R beat 2 of 4 last=0 err=0 data=f01d3a678ca9d6f31845628fb4d1fe1b
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry R beat 3 of 4 last=1 err=0 data=a0cdea173c5986a3c8f5123f6481aecb
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry: DATA -> MERGE  line=00000000000010c0 fetch primary idx=2 LD err=0
+[0] L1D MERGE bank 3 -> output  idx=2     LD (visible next cycle)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry: MERGE -> RESP  line=00000000000010c0 fetch primary idx=2 LD err=0
+[0] L1D B3 S3 RESP from     MSHR  seat=0 idx=2     LD data=00000000f01d3a67 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry: RESP -> TOKEN  line=00000000000010c0 fetch primary idx=2 LD err=0
+[0] L1D B3 S0 ISSUE refill token  mshr=0 line=00000000000010c0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry: TOKEN -> INSTALL  line=00000000000010c0 fetch primary idx=2 LD err=0
+[0] L1D TOP  DONE  port 0 idx=2 LD C  addr=00000000000010ec latency=170 cycles
+[0] L1D B3 S1 REFILL mshr=0 line=00000000000010c0 set=0 victim way=1 state=0 swap=0 slot=0 install=2 pf=0        
+[0] L1D META tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_s1.u_meta set=0 way=1 state 0 -> 2
+[0] L1D TRACKER bank 1: source 2 (port 2) -> entry 00000001 rank 0 FRESH deps=00000000
+[0] L1D B1 S0 ISSUE FRESH entry 0 port 2 idx=2 ST addr=0000000000001978
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_r.u_tags write set=0 ways=10 word=1180000000000004
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_r.u_data word write set/way=0/1 data=947b91b27bc6b991a0cdea173c5986a3c8f5123f6481aecbf01d3a678ca9d6f31845628fb4d1fe1b406d8ab7dcf926436895b2df04214e6b90bdda072c497693b8e5022f54719ebb
+[0] L1D B3 S2 REFILL mshr=0 line=00000000000010c0 INSTALLED (line + tag written), entry freed
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry: INSTALL -> IDLE  line=00000000000010c0 fetch primary idx=2 LD err=0
+[0] L1D B1 S1 LSU entry=0 idx=2 ST C  addr=0000000000001978 set=1 ->          MISS way=0 state=3                                                     
+[0] L1D B1 S2 LSU  idx=2 ST   addr=0000000000001978 -> MISS, all MSHR entries busy: entry waits (WANY)
+[0] L1D B1 S2 TRAIN port=2 pc=0000000000000000 addr=0000000000001978 ST miss=1 pf_hit=0           
+[0] L1D L2P  RESP tid 5 RD bank 0 sub 1 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry R beat 0 of 4 last=0 err=0 data=6b46a1fcd7320d68439ef9d42f0a6540
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry R beat 1 of 4 last=0 err=0 data=3b16714ca782dd38136e49a4ffda3510
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry R beat 2 of 4 last=0 err=0 data=8be6c11c7752ad88e33e19744faa85e0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry R beat 3 of 4 last=1 err=0 data=5bb691ecc7227d58b38ee9c41f7a55b0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry: DATA -> MERGE  line=0000000000000d00 fetch primary idx=7 ST err=0
+[0] L1D B0 S3 RESP from     MSHR  seat=0 idx=7 ST-ack data=0000000000000000 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry: MERGE -> RESP  line=0000000000000d00 fetch primary idx=7 ST err=0
+[0] L1D MERGE bank 0 -> output  idx=7 ST-ack (visible next cycle)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry: RESP -> TOKEN  line=0000000000000d00 fetch primary idx=7 ST err=0
+[0] L1D TOP  DONE  port 2 idx=7 ST C  addr=0000000000000d3a latency=222 cycles
+[0] L1D B0 S0 ISSUE refill token  mshr=1 line=0000000000000d00
+[0] L1D TRACKER bank 3: source 2 (port 2) -> entry 00000001 rank 0 FRESH deps=00000000
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry: TOKEN -> INSTALL  line=0000000000000d00 fetch primary idx=7 ST err=0
+[0] L1D B3 S0 ISSUE FRESH entry 0 port 2 idx=7 ST addr=00000000000005dc
+[0] L1D META tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_s1.u_meta set=1 way=1 state 0 -> 3
+[0] L1D B0 S1 REFILL mshr=1 line=0000000000000d00 set=1 victim way=1 state=0 swap=0 slot=1 install=3 pf=0        
+[0] L1D B3 S1 LSU entry=0 idx=7 ST C  addr=00000000000005dc set=1 ->          MISS way=0 state=3                                                     
+[0] L1D B0 S2 REFILL mshr=1 line=0000000000000d00 INSTALLED (line + tag written), entry freed
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_r.u_data word write set/way=1/1 data=3b84cd1e199a2bb85bb691ec8e2b7d58b38ee9c41f7a55b08be6c11c7752ad88e33e19744faa85e03b16714ca782dd38136e49a4ffda35106b46a1fcd7320d68439ef9d42f0a6540
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_r.u_tags write set=1 ways=10 word=0180000000000003
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry: INSTALL -> IDLE  line=0000000000000d00 fetch primary idx=7 ST err=0
+[0] L1D TRACKER bank 3: entry 0 freed (free next = 8)
+[0] L1D B3 S2 LSU  idx=7 ST   addr=00000000000005dc -> MISS: MSHR entry 0 allocated, unique fetch of line 00000000000005c0
+[0] L1D B3 S2 TRAIN port=2 pc=0000000000000000 addr=00000000000005dc ST miss=1 pf_hit=0           
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry: IDLE -> AR  line=00000000000005c0 fetch primary idx=7 ST err=0
+[0] L1D B0 S0 ISSUE BOOKED entry 0 port 2 idx=0 ST addr=0000000000000832
+[0] L1D L2P  REQ RD line bank 3 sub 0 tid 1 us 1 addr 00000000000005c0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[0].u_entry: AR -> DATA  line=00000000000005c0 fetch primary idx=7 ST err=0
+[0] L1D B0 S0 ISSUE BOOKED entry 2 port 0 idx=5 LD addr=0000000000001534
+[0] L1D B0 S1 LSU entry=0 idx=0 ST C  addr=0000000000000832 set=0 ->          MISS way=0 state=2                                                     
+[0] L1D TRACKER bank 0: entry 0 freed (free next = 6)
+[0] L1D B0 S1 LSU entry=2 idx=5 LD C  addr=0000000000001534 set=1 ->          MISS way=0 state=3                                                     
+[0] L1D B0 S2 LSU  idx=0 ST   addr=0000000000000832 -> MISS: MSHR entry 1 allocated, unique fetch of line 0000000000000800
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry: IDLE -> AR  line=0000000000000800 fetch primary idx=0 ST err=0
+[0] L1D B0 S2 LSU  idx=5 LD   addr=0000000000001534 -> MISS, all MSHR entries busy: entry waits (WANY)
+[0] L1D L2P  REQ RD line bank 0 sub 1 tid 5 us 1 addr 0000000000000800
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[0].u_bank.u_mshr.g_entry[1].u_entry: AR -> DATA  line=0000000000000800 fetch primary idx=0 ST err=0
+[0] L1D B0 S0 ISSUE BOOKED entry 1 port 0 idx=4 LD addr=0000000000001036
+[0] L1D L2P  RESP tid 3 RD bank 3 sub 1 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry R beat 0 of 4 last=0 err=0 data=80adca173c596683a8f5123f44618eab
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry R beat 1 of 4 last=0 err=0 data=507d9aa7cce936537885a2cf14315e7b
+[0] L1D B0 S1 LSU entry=1 idx=4 LD C  addr=0000000000001036 set=0 ->          MISS way=0 state=2                                                     
+[0] L1D B0 S2 LSU  idx=4 LD   addr=0000000000001036 -> MISS, all MSHR entries busy: entry waits (WANY)
+[0] L1D B0 S2 TRAIN port=0 pc=0000000000000000 addr=0000000000001036 LD miss=1 pf_hit=0           
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry R beat 2 of 4 last=0 err=0 data=e00d2a779cb9c6e30855729fa4c1ee0b
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry R beat 3 of 4 last=1 err=0 data=b0ddfa072c4996b3d8e5022f7491bedb
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry: DATA -> MERGE  line=00000000000018c0 fetch primary idx=0 LD err=0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry: MERGE -> TOKEN  line=00000000000018c0 fetch primary idx=0 LD err=0
+[0] L1D B3 S0 ISSUE refill token  mshr=1 line=00000000000018c0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry: TOKEN -> INSTALL  line=00000000000018c0 fetch primary idx=0 LD err=0
+[0] L1D META tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_s1.u_meta set=0 way=0 state 3 -> 2
+[0] L1D META tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_s1.u_meta set=0 way=0 pf_bit -> 1
+[0] L1D B3 S1 REFILL mshr=1 line=00000000000018c0 set=0 victim way=0 state=3 swap=0 slot=0 install=2 pf=1        
+[0] L1D VC   tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_vc insert slot 0 line=0000000000000cc0 dirty=1 as  VALID (old state FREE)
+[0] L1D B3 S2 EVICT line=0000000000000cc0
+[0] L1D B3 S2 REFILL mshr=1 line=00000000000018c0 INSTALLED (line + tag written), entry freed
+[0] L1D B3 S2 victim line 0000000000000cc0 (dirty=1 shared=0) -> victim-cache slot 0
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_r.u_data word write set/way=0/0 data=51be5477be037c54b0ddfa072c4996b3d8e5022f7491bedbe00d2a779cb9c6e30855729fa4c1ee0b507d9aa7cce936537885a2cf14315e7b80adca173c596683a8f5123f44618eab
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_r.u_tags write set=0 ways=01 word=00c0000000000006
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[3].u_bank.u_mshr.g_entry[1].u_entry: INSTALL -> IDLE  line=00000000000018c0 fetch primary idx=0 LD err=0
+[0] L1D L2P  RESP tid 0 RD bank 2 sub 0 us 0 err 0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry R beat 0 of 4 last=0 err=0 data=c0ed0a577c99a6c3e835527f84a1ceeb
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry R beat 1 of 4 last=0 err=0 data=90bddae70c297693b8c5e20f54719ebb
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry R beat 2 of 4 last=0 err=0 data=204d6ab7dcf906234895b2dfe4012e4b
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry R beat 3 of 4 last=1 err=0 data=f01d3a476c89d6f31825426fb4d1fe1b
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry: DATA -> MERGE  line=0000000000001880 fetch primary idx=1 LD err=0
+[0] L1D MERGE bank 2 -> output  idx=1     LD (visible next cycle)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry: MERGE -> RESP  line=0000000000001880 fetch primary idx=1 LD err=0
+[0] L1D B2 S3 RESP from     MSHR  seat=0 idx=1     LD data=00000000f01d3a47 (resp_free=170)
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry: RESP -> TOKEN  line=0000000000001880 fetch primary idx=1 LD err=0
+[0] L1D TOP  DONE  port 0 idx=1 LD C  addr=00000000000018bc latency=87 cycles
+[0] L1D TRACKER bank 3: source 0 (port 0) -> entry 00000001 rank 0 FRESH deps=00000000
+[0] L1D B2 S0 ISSUE refill token  mshr=0 line=0000000000001880
+[0] L1D B3 S0 ISSUE FRESH entry 0 port 0 idx=1 LD addr=00000000000019d0
+[0] L1D MSHR tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_mshr.g_entry[0].u_entry: TOKEN -> INSTALL  line=0000000000001880 fetch primary idx=1 LD err=0
+[0] L1D B3 S1 LSU entry=0 idx=1 LD C  addr=00000000000019d0 set=1 ->          MISS way=0 state=3                                                     
+[0] L1D B2 S1 REFILL mshr=0 line=0000000000001880 set=0 victim way=1 state=0 swap=0 slot=0 install=2 pf=0        
+[0] L1D META tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_s1.u_meta set=0 way=1 state 0 -> 2
+[0] L1D TAG  tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_r.u_tags write set=0 ways=10 word=00c0000000000006
+[0] L1D DATA tb_l1d_random.dut.u_ports.u_dcache.g_bank[2].u_bank.u_r.u_data word write set/way=0/1 data=812861b2b5368714f01d3a476c89d6f31825426fb4d1fe1b204d6ab7dcf906234895b2dfe4012e4b90bddae70c297693b8c5e20f54719ebbc0ed0a577c99a6c3e835527f84a1ceeb
+[0] L1D B2 S2 REFILL mshr=0 line=0000000000001880 INSTALLED (line + tag written), entry freed
+[0] L1D TRACKER bank 3: entry 0 freed (free next = 8)
+[0] L1D B3 S2 LSU  idx=1 LD   addr=00000000000019d0 -> MISS: MSHR entry 1 allocated, shared fetch of line 00000000000019c0
+[0] L1D B3 S2 TRAIN port=0 pc=0000000000000000 addr=00000000000019d0 LD miss=1 pf_hit=0           

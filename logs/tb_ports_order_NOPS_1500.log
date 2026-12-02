@@ -1,0 +1,14 @@
+=== D1 (CC-4): a store waits in its port line, a younger load of the same bytes on another port ===
+  ok: D1 the younger load (P1) returns the store data of P2
+=== D2 (CC-5): a load waits, a younger store to the same bytes on another port ===
+  ok: D2 the older load (P1) returns the OLD data, not the younger store's
+  ok: D2 a later load sees the store
+=== D3: byte stores of different sizes to one word from the store port P2, one after the other ===
+  ok: D3 the bytes are merged in send order (CCCCDDDD AAAA BB 44)
+SLOW 7805000: port 1 idx 7 kind 0 @0000000000028000 took 444 cycles (sent at cycle 336)
+SLOW 8355000: port 2 idx 3 kind 1 @00000000000240d2 took 473 cycles (sent at cycle 362)
+SLOW 9495000: port 2 idx 7 kind 1 @0000000000020072 took 583 cycles (sent at cycle 366)
+SLOW 9665000: port 2 idx 4 kind 1 @000000000001c048 took 567 cycles (sent at cycle 399)
+SLOW 10055000: port 0 idx 6 kind 0 @00000000000101b8 took 623 cycles (sent at cycle 382)
+SLOW 10625000: port 0 idx 2 kind 0 @0000000000010030 took 521 cycles (sent at cycle 541)
+SLOW 10855000: port 1 idx 3 kind 0 @00000000000080fc took 454 cycles (sent at cycle 631)

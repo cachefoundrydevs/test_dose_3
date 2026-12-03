@@ -48,12 +48,12 @@
 //                    set is made ONE CYCLE EARLY: read_set_next names the set the reader will give on read_set in the next
 //                    cycle (the bank's R stage gives the set entering S1). Its effective values (held flops with the pending
 //                    write applied: exactly what read_set reads next cycle, except the write made THIS cycle) are read now
-//                    and registered (early_*_q), together with "this cycle's write is for that set" (early_*_here_q). Next
+//                    and registered (early_*_q), together with "this cycle's write is for that set" (2g5-3: per way, early_*_fwd_q). Next
 //                    cycle the read is early_*_q with the then pending write (= this cycle's write) put over it. The S1 read
 //                    is then a few flops and a 2:1 select, no set decode and no 64-set AND-OR. Same values as WRITE_BEHIND =
 //                    1 in every cycle, given read_set(t+1) = read_set_next(t) outside reset (after reset every set reads 0,
 //                    so the first read is right for any read_set). Example: S1 writes way 2 of set 5 while R holds the next
-//                    op of set 5: early_states_q has set 5 without that write, early_state_here_q = 1, pend_state_en = 0100
+//                    op of set 5: early_states_q has set 5 without that write, early_state_fwd_q = 0100 (2g5-3: was early_state_here_q = 1, pend_state_en = 0100)
 //                    -> next cycle way 2 reads the pending value, ways 0, 1, 3 read early_states_q.
 //   All modes store and read the same values for the same writes.
 //
@@ -298,9 +298,11 @@ module l1d_meta_flops #(
             reg [2*WAYS-1:0]       early_states_q;           // registered: states of read_set (one write behind), 8 bits
             reg [PLRU_NODES-1:0]   early_plru_q;             // registered: PLRU bits of read_set (one write behind), 3 bits
             reg [WAYS-1:0]         early_pf_q;               // registered: pf bits of read_set (one write behind), 4 bits
-            reg                    early_state_here_q;       // the state write of the cycle before is for read_set
-            reg                    early_plru_here_q;        // the PLRU write of the cycle before is for read_set
-            reg                    early_pf_here_q;          // the pf write of the cycle before is for read_set
+            reg [WAYS-1:0]         early_valid_q;            // 2g5-3: registered: way w of read_set valid (one write behind), 4 bits
+            reg [WAYS-1:0]         early_state_fwd_q;        // 2g5-3: the state write of the cycle before is for read_set and way w, 4 bits
+            reg                    early_plru_fwd_q;         // 2g5-3: the PLRU write of the cycle before is for read_set (some way)
+            reg [WAYS-1:0]         early_pf_fwd_q;           // 2g5-3: the pf write of the cycle before is for read_set and way w, 4 bits
+            integer valid_way_idx;                                  // loop variable: way
             integer next_set_idx;                                   // loop variable: set
             always @* begin : early_read_proc
                 early_states_next = {2*WAYS{1'b0}};
@@ -317,25 +319,37 @@ module l1d_meta_flops #(
                     early_states_q <= {2*WAYS{1'b0}};       // = every set after reset (all invalid)
                     early_plru_q   <= {PLRU_NODES{1'b0}};
                     early_pf_q     <= {WAYS{1'b0}};
+                    early_valid_q  <= {WAYS{1'b0}};         // 2g5-3: all invalid
+                    early_state_fwd_q <= {WAYS{1'b0}};      // 2g5-3: pend_state_en resets to 0 too
+                    early_plru_fwd_q  <= 1'b0;              // 2g5-3: pend_plru_en resets to 0 too
+                    early_pf_fwd_q    <= {WAYS{1'b0}};      // 2g5-3: pend_pf_en resets to 0 too
                 end else begin
                     early_states_q <= early_states_next;
                     early_plru_q   <= early_plru_next;
                     early_pf_q     <= early_pf_next;
+                    for (valid_way_idx = 0; valid_way_idx < WAYS; valid_way_idx = valid_way_idx + 1)
+                        early_valid_q[valid_way_idx] <= |early_states_next[2*valid_way_idx +: 2];            // != STATE_INVALID
+                    // TIMING OPT (2g5-3): the write of this cycle becomes the pending write of the next cycle (pend_*_set <=
+                    // *_write_set, pend_*_en <= *_write_way_enable), so "pending write is for read_set and way w" is
+                    // registered here per way: the S1 side reads one flop per way, not here_q AND pend_*_en (test_dose_3
+                    // iteration 2, l1d_bank_s1: early_state_here_q -> 2 BUF -> AND -> valid OR -> victim -> s2_way copy, -24.9 ps).
+                    early_state_fwd_q <= {WAYS{state_write_set == read_set_next}} & state_write_way_enable;   // 4 bits
+                    early_plru_fwd_q  <= (plru_write_set == read_set_next) && (|plru_write_way_enable);
+                    early_pf_fwd_q    <= {WAYS{pf_write_set == read_set_next}} & pf_write_way_enable;         // 4 bits
                 end
-                // the write of this cycle becomes the pending write of the next cycle (pend_*_set <= *_write_set)
-                early_state_here_q <= (state_write_set == read_set_next);
-                early_plru_here_q  <= (plru_write_set == read_set_next);
-                early_pf_here_q    <= (pf_write_set == read_set_next);
             end // always early_read_reg_proc
             // ---- S1 side: the pending write over the registered read (pend_*_en are 0 after reset) ----
             genvar early_way_idx;                                    // loop variable: way
             for (early_way_idx = 0; early_way_idx < WAYS; early_way_idx = early_way_idx + 1) begin : g_early_forward
-                assign read_way_states_flat[2*early_way_idx +: 2] = (early_state_here_q && pend_state_en[early_way_idx]) ? pend_state_value[2*early_way_idx +: 2] :
+                // 2g5-3: early_state_fwd_q[w] = (old) early_state_here_q && pend_state_en[w], in every cycle (both reset to 0)
+                assign read_way_states_flat[2*early_way_idx +: 2] = early_state_fwd_q[early_way_idx] ? pend_state_value[2*early_way_idx +: 2] :
                                                                                                         early_states_q[2*early_way_idx +: 2];
-                assign read_way_valid[early_way_idx] = |read_way_states_flat[2*early_way_idx +: 2];                     // != STATE_INVALID
-                assign read_pf_bits[early_way_idx]   = (early_pf_here_q && pend_pf_en[early_way_idx]) ? pend_pf_value : early_pf_q[early_way_idx];
+                // 2g5-3: = |read_way_states_flat (!= STATE_INVALID), with the OR moved in front of the select on both legs
+                assign read_way_valid[early_way_idx] = early_state_fwd_q[early_way_idx] ? (|pend_state_value[2*early_way_idx +: 2]) :
+                                                                                           early_valid_q[early_way_idx];
+                assign read_pf_bits[early_way_idx]   = early_pf_fwd_q[early_way_idx] ? pend_pf_value : early_pf_q[early_way_idx];
             end
-            assign read_plru_bits   = (early_plru_here_q && (|pend_plru_en)) ? pend_plru_bits : early_plru_q;
+            assign read_plru_bits   = early_plru_fwd_q ? pend_plru_bits : early_plru_q;
             assign read_first_invalid_onehot   = find_first_invalid(read_way_valid);
             assign read_any_invalid = !(&read_way_valid);
         end else if (WRITE_BEHIND == 1) begin : g_read_behind

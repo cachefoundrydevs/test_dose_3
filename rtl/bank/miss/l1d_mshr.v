@@ -198,6 +198,7 @@ module l1d_mshr #(`L1D_PARAMS) (
     //   entry_line_addr its line address   entry_rsp_packet/entry_rsp_seat its response packet and seat   entry_line_data its line buffer   entry_swap_vc_slot its swap slot
     wire [ENTRIES-1:0]               entry_busy, entry_read_addr_req, entry_rsp_req, entry_token_req, entry_is_swap, entry_unique_read, entry_has_data;
     wire [ENTRIES-1:0]               entry_is_prefetch;                      // cache_v6: per entry: it fetches a prefetch, ENTRIES = 8 bits
+    wire [ENTRIES-1:0]               entry_busy_prefetch;                    // 2g5-3: per entry: busy and a prefetch (own flop), 8 bits
     wire [2*ENTRIES-1:0]             entry_install_state;
     wire [ENTRIES*LINE_ADDR_WIDTH-1:0]   entry_line_addr;
     wire [ENTRIES*RSP_WIDTH-1:0]        entry_rsp_packet;
@@ -449,26 +450,35 @@ module l1d_mshr #(`L1D_PARAMS) (
     assign s1_install_state  = entry_install_state[2*s1_install_entry_id +: 2];
     assign s1_install_is_swap   = entry_is_swap[s1_install_entry_id];
     assign s1_install_vc_slot   = entry_swap_vc_slot[s1_install_entry_id*VC_ID_WIDTH +: VC_ID_WIDTH];
-    // TIMING OPT (CB-3, 2026-11-26), part c: the install line is an AND-OR by one-hot copies of the S2
-    // entry number, one copy per 64-bit granule (rule T-4), not the binary index (a 3-level mux tree whose
-    // 3 select bits drove 3584 mux cells). Same value: copy g = decode(s2_mshr_id) in every cycle (l1d_bank_s1),
-    // the bank ties s2_install_entry_id = s2_mshr_id, ENTRIES = 2**MSHR_ID_WIDTH so every index names an entry.
-    // Worked example: s2_mshr_id = 5 -> every copy = 0010_0000 -> granule g = entry_line_data[5*512 + g*64 +: 64].
-    reg     [LINE_WIDTH-1:0] install_line_pick;                     // the picked line, LINE_WIDTH = 512 bits
-    integer              install_granule_idx;                   // loop variable: granule
+    // TIMING OPT (2g5-3, 2026-12-03): the install line is picked in STAGE 1 by s1_install_entry_id and registered (512 flops), so
+    // S2 reads it from flops. test_dose_3 iteration 2 (l1d_bank, 400 ps): s2_mshr_id_onehot_copy -> 5 BUFx2 levels (the 8 granule
+    // copies of CB-3 have equal D inputs; with no keep attribute, SYNTH_RULES S-1, synthesis merges them) -> AND-OR -> l1d_ecc_enc
+    // in l1d_bank_s2 -> data macro b_wdata: -90.9 ps.
+    // Same value whenever the line is used: s2_install_line_data is read only by the refill write in S2 (l1d_bank_s2, the
+    // ~live leg of s2_store_or_refill_line; no other S2 write takes it). A refill of entry e passes S1 with s1_install_entry_id = e
+    // and S2 with s2_install_entry_id = e one cycle later, and e is in ENTRY_INSTALL from its token grant (stage G) on (back
+    // to ENTRY_WAIT_TOKEN when the token is held); line_buffer_q (l1d_mshr_entry) loads only while the entry is free, collecting
+    // beats or merging a store, never in those states, so the line read in S1 is the line the old S2 pick read.
+    // The old pick (CB-3, by the one-hot copies s2_install_entry_onehot) is no longer read: that input is kept on the port list.
+    // Worked example: refill of entry 5 in S1: s1_install_entry_id = 5 -> s2_install_line_q <= entry_line_data[5*512 +: 512];
+    //   next cycle the refill is in S2 and writes it.
+    reg     [LINE_WIDTH-1:0] install_line_pick;                     // the line of entry s1_install_entry_id, LINE_WIDTH = 512 bits
+    reg     [LINE_WIDTH-1:0] s2_install_line_q;                     // 2g5-3: registered pick, read in S2, 512 bits
     integer              install_entry_idx;                     // loop variable: entry
-    always @* begin
+    always @* begin : install_line_pick_proc
         install_line_pick = {LINE_WIDTH{1'b0}};
-        for (install_granule_idx = 0; install_granule_idx < GRANULES; install_granule_idx = install_granule_idx + 1) begin
-            for (install_entry_idx = 0; install_entry_idx < ENTRIES; install_entry_idx = install_entry_idx + 1) begin
-                install_line_pick[install_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH] =
-                    install_line_pick[install_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH] |
-                    ({GRANULE_DATA_WIDTH{s2_install_entry_onehot[install_granule_idx*ENTRIES + install_entry_idx]}} &
-                     entry_line_data[install_entry_idx*LINE_WIDTH + install_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]);
-            end
-        end
-    end
-    assign s2_install_line_data = install_line_pick;
+        for (install_entry_idx = 0; install_entry_idx < ENTRIES; install_entry_idx = install_entry_idx + 1)
+            install_line_pick = install_line_pick |
+                ({LINE_WIDTH{s1_install_entry_id == install_entry_idx}} & entry_line_data[install_entry_idx*LINE_WIDTH +: LINE_WIDTH]);   // entry 0 .. 7 fits MSHR_ID_WIDTH = 3 bits
+    end // always install_line_pick_proc
+    always @(posedge clk) begin : install_line_reg_proc
+        s2_install_line_q <= install_line_pick;                  // no reset: read only by a refill in S2
+    end // always install_line_reg_proc
+    /* verilator lint_off UNUSEDSIGNAL */
+    wire [GRANULES*ENTRIES-1:0] install_entry_onehot_unused;     // 2g5-3: the CB-3 copies, no longer read, 64 bits
+    /* verilator lint_on UNUSEDSIGNAL */
+    assign install_entry_onehot_unused = s2_install_entry_onehot;
+    assign s2_install_line_data = s2_install_line_q;
 
     assign any_entry_busy  = |entry_busy;
     // ---- cache_v6: prefetch entries. The room flag is a flop (rule T-8), conservative by the allocation of this cycle. ----
@@ -479,7 +489,7 @@ module l1d_mshr #(`L1D_PARAMS) (
     always @* begin
         pf_busy_cnt = {(MSHR_ID_WIDTH+1){1'b0}};
         for (pf_entry_idx = 0; pf_entry_idx < ENTRIES; pf_entry_idx = pf_entry_idx + 1)
-            pf_busy_cnt = pf_busy_cnt + {{MSHR_ID_WIDTH{1'b0}}, (entry_busy[pf_entry_idx] & entry_is_prefetch[pf_entry_idx])};
+            pf_busy_cnt = pf_busy_cnt + {{MSHR_ID_WIDTH{1'b0}}, entry_busy_prefetch[pf_entry_idx]};   // 2g5-3: = busy & is_prefetch, own flop
     end
     // TIMING OPT (CB-3, 2026-11-26), part a: no adder behind the late allocate bit.
     // Before: pf_room_q <= (pf_busy_cnt + (allocate_valid & allocate_is_prefetch)) < PF_MSHR_MAX.
@@ -564,7 +574,8 @@ module l1d_mshr #(`L1D_PARAMS) (
                 .entry_is_swap           (entry_is_swap[entry_idx]),
                 .entry_swap_vc_slot      (entry_swap_vc_slot[entry_idx*VC_ID_WIDTH +: VC_ID_WIDTH]),
                 .entry_freed_pulse       (entry_freed_pulses[entry_idx]),
-                .entry_is_prefetch       (entry_is_prefetch[entry_idx])
+                .entry_is_prefetch       (entry_is_prefetch[entry_idx]),
+                .entry_busy_prefetch     (entry_busy_prefetch[entry_idx])                 // 2g5-3
             );
             // TIMING OPT (CB-4): the look-ahead match flop of entry g (proof and cycle table at "lookup").
             // The select entry_busy[g] is a flop; each compare reads the S1 line (58 bits, 4 levels).

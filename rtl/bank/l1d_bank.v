@@ -353,6 +353,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     wire [SCRUB_CHECK_WIDTH-1:0] s2_scrub_check;              // CB-6: its check bits, from the stored ones (u_bank_s2 -> u_bank_r), 64 bits
     wire [GRANULES-1:0]     s2_scrub_granule_mask;         // CB-6: 1 = the S2 write is a scrub, per granule (u_bank_s2 -> u_bank_r), 8 bits
     wire [TAG_WIDTH-1:0]        s2_write_tag;                 // the tag S2 writes, TAG_WIDTH = 50 bits
+    wire [TAG_HAMMING_WIDTH:0]  s2_write_tag_check;           // 2g5-3: its check bits, encoded in u_bank_s2 (u_bank_s2 -> u_bank_r), 7 bits
     wire                    s2_needs_unique;                      // the request needs the line in E / M
     wire                    s2_is_amo;                      // the request is a one-request AMO
     wire                    s2_allocate_is_write;            // an MSHR allocation is a write
@@ -579,7 +580,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_store_or_refill_line (s2_store_or_refill_line), .s2_store_or_refill_check (s2_store_or_refill_check),   // 2g5-2
         .s2_scrub_line (s2_scrub_line),                                                                 // CB-6
         .s2_scrub_check (s2_scrub_check), .s2_scrub_granule_mask (s2_scrub_granule_mask),                 // CB-6
-        .s2_write_tag (s2_write_tag),
+        .s2_write_tag (s2_write_tag), .s2_write_tag_check (s2_write_tag_check),   // 2g5-3
         .s3_amo_valid (s3_amo_valid), .s3_way (s3_way), .s3_line_addr (s3_line_addr), .s3_merged_line (s3_merged_line),
         .s1_valid (s1_valid), .s1_kind (s1_kind), .s1_seat (s1_seat), .s1_req (s1_req), .s1_mshr_id (s1_mshr_id),
         .s1_line_addr (s1_line_addr), .s1_maintenance_way (s1_maintenance_way), .s1_maintenance_is_flush (s1_maintenance_is_flush), .s1_snp_inv (s1_snp_inv), .s1_snp_id (s1_snp_id),
@@ -645,7 +646,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_store_or_refill_line (s2_store_or_refill_line), .s2_store_or_refill_check (s2_store_or_refill_check),   // 2g5-2
         .s2_scrub_line (s2_scrub_line),                                                                 // CB-6
         .s2_scrub_check (s2_scrub_check), .s2_scrub_granule_mask (s2_scrub_granule_mask),                 // CB-6
-        .s2_write_tag (s2_write_tag),
+        .s2_write_tag (s2_write_tag), .s2_write_tag_check (s2_write_tag_check),   // 2g5-3
         .s2_needs_unique (s2_needs_unique), .s2_is_amo (s2_is_amo), .s2_allocate_is_write (s2_allocate_is_write),
         .s2_allocate_no_response (s2_allocate_no_response), .s2_allocate_is_pf (s2_allocate_is_pf),
         .s2_line_answer (s2_line_answer), .vector_release_valid (vector_release_valid), .vector_release_slot (vector_release_slot),

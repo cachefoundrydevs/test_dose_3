@@ -336,6 +336,9 @@ module tb_eq_s2_write #(`L1D_PARAMS) ();
         .ecc_correctable(gold_ecc_correctable),
         .ecc_uncorrectable(gold_ecc_uncorrectable));
     wire [SCRUB_CHECK_WIDTH-1:0] gold_check;
+    wire [TAG_HAMMING_WIDTH:0] s2_write_tag_check;
+    wire [TAG_HAMMING_WIDTH:0] gold_tag_check;
+    l1d_ecc_enc #(.DATA_WIDTH(TAG_WIDTH), .HAMMING_WIDTH(TAG_HAMMING_WIDTH)) u_tag_enc (.data (gold_s2_write_tag), .check_bits (gold_tag_check));
     genvar gi;
     generate for (gi = 0; gi < GRANULES; gi = gi + 1) begin : g_enc
         l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_enc (
@@ -426,6 +429,7 @@ module tb_eq_s2_write #(`L1D_PARAMS) ();
             randomize_inputs;
             #1;
             if (s2_store_or_refill_line !== gold_s2_store_or_refill_line) begin errors = errors + 1; if (errors < 5) $display("line mismatch cyc %0d", cyc); end
+            if (HAS_ECC != 0 && s2_write_tag_check !== gold_tag_check) begin errors = errors + 1; if (errors < 5) $display("tag check mismatch cyc %0d", cyc); end
             if (HAS_ECC != 0 && s2_store_or_refill_check !== gold_check) begin errors = errors + 1; if (errors < 5) $display("check mismatch cyc %0d", cyc); end
             if (s2_refill_install !== gold_s2_refill_install) begin errors = errors + 1; if (errors < 5) $display("s2_refill_install mismatch cyc %0d", cyc); end
             if (s2_maintenance_valid !== gold_s2_maintenance_valid) begin errors = errors + 1; if (errors < 5) $display("s2_maintenance_valid mismatch cyc %0d", cyc); end

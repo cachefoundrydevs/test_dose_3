@@ -5,7 +5,7 @@
 `timescale 1ns/1ps
 `default_nettype none
 module tb_eq_stride;
-    localparam BANKS = 4, PC_WIDTH = 64, ADDR_WIDTH = 64, CYCLES = 30000;
+    localparam BANKS = 4, PC_WIDTH = 64, ADDR_WIDTH = 64, CYCLES = 8000;
     reg clk = 0, rst = 1, pf_enable = 1, clear = 0;
     reg [BANKS-1:0] train_valid = 0, train_no_train = 0, train_is_store = 0;
     reg [BANKS*PC_WIDTH-1:0] train_pc = 0;

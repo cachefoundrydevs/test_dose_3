@@ -103,6 +103,8 @@
 //   s2_line_wr                          out  1      a line is written in way s2_write_way now: merged store line or corrected line
 //   s2_store_or_refill_line           out  512    (CB-6) per granule: the merged store line (live op) or the refill line;
 //                                                 never the scrub line (l1d_bank_r encodes it)
+//   s2_write_tag_check                out  7      (2g5-3) check bits of s2_write_tag: enc(line tag), or the scrub way's fixed tag
+//                                                 encoded per way before the way pick
 //   s2_store_or_refill_check          out  64     (2g5-2) the check bits of s2_store_or_refill_line (8 per granule), encoded here
 //                                                 per source and per way (ECC is linear), the way picked after the encoders
 //   s2_new_byte_sel / s2_keep_byte_sel in  64/64  (2g5-2) flops of u_s1: live && be[b] / live && !be[b]
@@ -180,7 +182,7 @@ module l1d_bank_s2 #(
     vc_hit, vc_hit_slot, vc_hit_slot_state, vc_hit_line_data, vc_hit_dirty,
     nc_can_allocate,
     s2_refill_install, s2_maintenance_valid, s2_line_wr, s2_tag_scrub_wr, s2_write_way, s2_write_way_onehot,
-    s2_store_or_refill_line, s2_store_or_refill_check, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag,
+    s2_store_or_refill_line, s2_store_or_refill_check, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag, s2_write_tag_check,
     s2_needs_unique, s2_is_amo, s2_allocate_is_write, s2_allocate_no_response, s2_allocate_is_pf,
     s2_line_answer, vector_release_valid, vector_release_slot,
     s2_used_way_line,
@@ -332,6 +334,7 @@ module l1d_bank_s2 #(
     output wire [GRANULES-1:0]         s2_scrub_granule_mask;     // CB-6 (port; was a local wire): = ecc_data_scrub, one copy per
                                                                  // granule (u_r's scrub select), GRANULES = 8 bits
     output wire [TAG_WIDTH-1:0]            s2_write_tag;             // the tag S2 writes: the refill's tag, or the corrected tag, 50 bits
+    output wire [TAG_HAMMING_WIDTH:0]      s2_write_tag_check;       // 2g5-3: its check bits (encoded here, per way for the scrub), 7 bits (0 without ECC)
     output wire                        s2_needs_unique;                  // the request needs the line in E / M (store, atomic, unique prefetch)
     output wire                        s2_is_amo;                  // the request is a one-request AMO
     output wire                        s2_allocate_is_write;        // an MSHR allocation is a write (an AMO miss is fetched like a read)
@@ -614,15 +617,55 @@ module l1d_bank_s2 #(
                        hit_stored_check[fix_granule_idx*DATA_ECC_WIDTH +: DATA_ECC_WIDTH] ^
                        ({DATA_ECC_WIDTH{~granule_flips_data}} & granule_check_delta);
             end
-            l1d_ecc_fix #(.DATA_WIDTH(TAG_WIDTH), .HAMMING_WIDTH(TAG_HAMMING_WIDTH)) u_tag_ecc_fix (
-                .data       (tag_scrub_raw_tag),
-                .syndrome   (tag_scrub_syndrome),
-                .fix_enable (tag_correctable_any),
-                .fixed_data      (scrub_fixed_tag)
+            // TIMING OPT (2g5-3, 2026-12-03): the tag fix and its encoder per way, the way pick behind them. test_dose_3
+            // iteration 1 (ASAP7, 400 ps, l1d_bank): s2_tag_correctable[1] -> 2 BUF -> find-first NAND -> 2 BUF -> raw tag
+            // AND-OR -> l1d_ecc_fix -> s2_write_tag -> l1d_ecc_enc in l1d_bank_r -> tag macro b_wdata: -74.4 ps.
+            // Old: fixed = fix(raw tag of the picked way, its syndrome, enable = tag_correctable_any), check = enc(s2_write_tag).
+            // New: fixed_w = fix(s2_tags[w], syndrome_w, enable = s2_tag_correctable[w]) and check_w = enc(fixed_w) from flops
+            // only, then one AND-OR by tag_scrub_way_onehot. Exact: the picked way k has s2_tag_correctable[k] = 1 =
+            // tag_correctable_any, so fixed_k is the old fixed tag; no way picked (tag_correctable_any = 0): the old fix with
+            // enable 0 gave the raw tag 0 (AND-OR of nothing), the new pick gives 0 too.
+            // Worked example: way 2 tag with bit 7 flipped, ways 0, 1 clean: onehot = 0100 -> fixed_2 (bit 7 put right) and
+            //   enc(fixed_2).
+            genvar fix_way_idx;                                          // loop variable: way
+            wire [WAYS*TAG_WIDTH-1:0]           way_fixed_tag;           // fix(s2_tags[w]), 4*50 = 200 bits
+            wire [WAYS*(TAG_HAMMING_WIDTH+1)-1:0] way_fixed_tag_check;   // enc(way_fixed_tag[w]), 4*7 = 28 bits
+            for (fix_way_idx = 0; fix_way_idx < WAYS; fix_way_idx = fix_way_idx + 1) begin : g_tag_fix_way
+                l1d_ecc_fix #(.DATA_WIDTH(TAG_WIDTH), .HAMMING_WIDTH(TAG_HAMMING_WIDTH)) u_tag_ecc_fix (
+                    .data       (s2_tags[fix_way_idx*TAG_WIDTH +: TAG_WIDTH]),
+                    .syndrome   (s2_tag_syndrome[fix_way_idx*TAG_HAMMING_WIDTH +: TAG_HAMMING_WIDTH]),
+                    .fix_enable (s2_tag_correctable[fix_way_idx]),
+                    .fixed_data (way_fixed_tag[fix_way_idx*TAG_WIDTH +: TAG_WIDTH])
+                );
+                l1d_ecc_enc #(.DATA_WIDTH(TAG_WIDTH), .HAMMING_WIDTH(TAG_HAMMING_WIDTH)) u_fixed_tag_ecc_enc (
+                    .data       (way_fixed_tag[fix_way_idx*TAG_WIDTH +: TAG_WIDTH]),
+                    .check_bits (way_fixed_tag_check[fix_way_idx*(TAG_HAMMING_WIDTH+1) +: TAG_HAMMING_WIDTH+1])
+                );
+            end
+            reg [TAG_WIDTH-1:0]         picked_fixed_tag;                // the scrub way's fixed tag, 50 bits
+            reg [TAG_HAMMING_WIDTH:0]   picked_fixed_tag_check;          // its check bits, 7 bits
+            wire [TAG_HAMMING_WIDTH:0]  line_tag_check;                  // enc(the S2 line's tag), 7 bits
+            integer pick_way_idx;                                        // loop variable: way
+            always @* begin : fixed_tag_pick_proc
+                picked_fixed_tag       = {TAG_WIDTH{1'b0}};
+                picked_fixed_tag_check = {(TAG_HAMMING_WIDTH+1){1'b0}};
+                for (pick_way_idx = 0; pick_way_idx < WAYS; pick_way_idx = pick_way_idx + 1) begin
+                    picked_fixed_tag       = picked_fixed_tag | ({TAG_WIDTH{tag_scrub_way_onehot[pick_way_idx]}} &
+                                             way_fixed_tag[pick_way_idx*TAG_WIDTH +: TAG_WIDTH]);
+                    picked_fixed_tag_check = picked_fixed_tag_check | ({(TAG_HAMMING_WIDTH+1){tag_scrub_way_onehot[pick_way_idx]}} &
+                                             way_fixed_tag_check[pick_way_idx*(TAG_HAMMING_WIDTH+1) +: TAG_HAMMING_WIDTH+1]);
+                end
+            end // always fixed_tag_pick_proc
+            l1d_ecc_enc #(.DATA_WIDTH(TAG_WIDTH), .HAMMING_WIDTH(TAG_HAMMING_WIDTH)) u_line_tag_ecc_enc (
+                .data       (s2_line_addr[LINE_ADDR_TAG_LSB +: TAG_WIDTH]),
+                .check_bits (line_tag_check)
             );
+            assign scrub_fixed_tag    = picked_fixed_tag;
+            assign s2_write_tag_check = ecc_tag_scrub_wr ? picked_fixed_tag_check : line_tag_check;   // = enc(s2_write_tag), 7 bits
         end else begin : g_no_ecc_fix
             assign s2_scrub_line = s2_used_way_line;
             assign scrub_fixed_tag  = tag_scrub_raw_tag;
+            assign s2_write_tag_check = {(TAG_HAMMING_WIDTH+1){1'b0}};   // 2g5-3: no tag check bits without ECC, 7 bits
             assign s2_scrub_check = {SCRUB_CHECK_WIDTH{1'b0}};       // CB-6: no check bits without ECC, 64 bits
         end
     endgenerate

@@ -23,7 +23,7 @@
 //   write port (CB-6): store / refill line + check (S2, 2g5-2) --+
 //                      AMO line (S3)            --> 8 encoders --+--> AND-OR per pin --> data SRAM
 //                      ECC fix line + its check bits (S2) -------+
-//                      refill / ECC fix tag (S2) --> encoder --> tag SRAM
+//                      refill / ECC fix tag + check (S2, 2g5-3) --> tag SRAM
 //
 // STAGE / CYCLE
 //   Cycle c0+1 of a hit. Inputs: the grant and set (combinational from stage G), the r_* registers, the dependency bits of the
@@ -54,6 +54,7 @@
 //   s2_scrub_check               in   64     (CB-6) its check bits, from the stored ones (u_s2)
 //   s2_scrub_granule_mask         in   8      (CB-6) 1 = the S2 write is a scrub (= ecc_data_scrub), per granule
 //   s2_write_tag                 in   50     the tag S2 writes (the refill's tag, or the corrected tag)
+//   s2_write_tag_check           in   7      (2g5-3) its check bits, encoded in u_s2 (the scrub fix per way before the way pick)
 //   s3_amo_valid, s3_way, s3_line_addr    in   1/2/58 S3 AMO write: way and line
 //   s3_merged_line                    in   512    the AMO's merged line
 //   s1_valid ... s1_snp_id, s1_kill out  regs   the S1 registers (fields of the operation now in S1); s1_kill = cancelled
@@ -82,7 +83,7 @@ module l1d_bank_r #(
     r_valid, r_kind, r_seat, r_req, r_fresh_issue, r_mshr_id, r_line_addr, r_maintenance_way, r_maintenance_is_flush, r_snp_inv, r_snp_id,
     r_seat_dependencies,
     s2_refill_install, s2_line_wr, s2_tag_scrub_wr, s2_write_way, s2_write_way_onehot, s2_line_addr,
-    s2_store_or_refill_line, s2_store_or_refill_check, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag,
+    s2_store_or_refill_line, s2_store_or_refill_check, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag, s2_write_tag_check,
     s3_amo_valid, s3_way, s3_line_addr, s3_merged_line,
     s1_valid, s1_kind, s1_seat, s1_req, s1_mshr_id, s1_line_addr, s1_maintenance_way, s1_maintenance_is_flush, s1_snp_inv, s1_snp_id, s1_kill,
     s1_coded_tags, s1_coded_lines, s1_store_byte_en
@@ -126,6 +127,7 @@ module l1d_bank_r #(
     input  wire [SCRUB_CHECK_WIDTH-1:0]    s2_scrub_check;           // CB-6: its check bits, from the stored ones (u_s2), 64 bits
     input  wire [GRANULES-1:0]         s2_scrub_granule_mask;     // CB-6: 1 = the S2 write is a scrub (= ecc_data_scrub), per granule, 8 bits
     input  wire [TAG_WIDTH-1:0]            s2_write_tag;             // the tag S2 writes, TAG_WIDTH = 50 bits
+    input  wire [TAG_HAMMING_WIDTH:0]      s2_write_tag_check;       // 2g5-3: its check bits, encoded in u_s2 (0 without ECC), 7 bits
     input  wire                        s3_amo_valid;                 // S3 holds an AMO hit: it writes its line
     input  wire [WAY_WIDTH-1:0]            s3_way;                   // its way, 2 bits
     input  wire [LINE_ADDR_WIDTH-1:0]      s3_line_addr;                  // its line address, 58 bits
@@ -224,10 +226,8 @@ module l1d_bank_r #(
                        ({DATA_ECC_WIDTH{scrub_granule_sel[encode_granule_idx]}}             & s2_scrub_check[encode_granule_idx*DATA_ECC_WIDTH +: DATA_ECC_WIDTH]) |
                        ({DATA_ECC_WIDTH{store_or_refill_granule_sel[encode_granule_idx]}} & store_or_refill_granule_check);
             end
-            l1d_ecc_enc #(.DATA_WIDTH(TAG_WIDTH), .HAMMING_WIDTH(TAG_HAMMING_WIDTH)) u_tag_ecc_enc (      // unchanged
-                .data  (s2_write_tag),
-                .check_bits (tag_wr_check)
-            );
+            // 2g5-3: the tag check bits come encoded from u_s2 (= enc(s2_write_tag), the scrub fix and encoder per way there)
+            assign tag_wr_check = s2_write_tag_check[TAG_ECC_WIDTH-1:0];
             assign data_wr_word = {data_wr_check, data_wr_line};
             assign tag_wr_word  = {tag_wr_check, s2_write_tag};
         end else begin : g_no_ecc_enc

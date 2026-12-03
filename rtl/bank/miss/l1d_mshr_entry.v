@@ -108,7 +108,8 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     response_taken, refill_token_granted, refill_token_held_by_s1, install_done_by_s2,
     entry_busy, entry_line_addr, axi_read_addr_request, axi_read_is_unique, response_request, response_packet, response_seat, refill_token_request,
     axi_read_addr_request_control, response_request_control, refill_token_request_control,
-    line_buffer_data, install_state, line_buffer_has_data, entry_is_swap, entry_swap_vc_slot, entry_freed_pulse, entry_is_prefetch
+    line_buffer_data, install_state, line_buffer_has_data, entry_is_swap, entry_swap_vc_slot, entry_freed_pulse, entry_is_prefetch,
+    entry_busy_prefetch
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
@@ -167,6 +168,7 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     output wire [VC_ID_WIDTH-1:0]          entry_swap_vc_slot;  // victim-cache slot of the swap
     output wire                        entry_freed_pulse; // one-cycle pulse: the entry became free
     output wire                        entry_is_prefetch; // cache_v6: the entry fetches a prefetch (flop)
+    output wire                        entry_busy_prefetch; // 2g5-3: = entry_busy && entry_is_prefetch, a flop of its own
 
     // state numbers of the entry (see the header)
     localparam [2:0] ENTRY_IDLE    = 3'd0;
@@ -393,6 +395,23 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
         else     busy_q <= busy_q ? !entry_freed_pulse : allocate_valid;
     end
     assign entry_busy      = busy_q;
+    // TIMING OPT (2g5-3, 2026-12-03): busy and prefetch as one flop of its own, for the prefetch-room count of l1d_mshr.
+    // test_dose_3 iteration 2 (l1d_mshr, 400 ps): busy_q -> 5 BUFx2 levels (busy_q drives the whole free-entry logic,
+    // 120 ps) -> popcount -> pf_room_q: -30.7 ps. This flop has another D (no tool merges it with busy_q), one load.
+    // Exact, every cycle and for any input: the D is the AND of the two D inputs (busy_q: busy_q ? !entry_freed_pulse :
+    // allocate_valid; is_prefetch_q: loads allocate_is_prefetch in ENTRY_IDLE with allocate_valid, else holds); reset: 0, as both.
+    // Worked example: a prefetch allocation: next cycle busy_q = 1, is_prefetch_q = 1, busy_prefetch_q = 1; the free
+    //   pulse: next cycle busy_q = 0 and busy_prefetch_q = 0.
+    reg  busy_prefetch_q;                                        // 2g5-3: = busy_q && is_prefetch_q
+    wire is_prefetch_next;                                       // 2g5-3: the D of is_prefetch_q (outside reset)
+    wire busy_next;                                              // 2g5-3: the D of busy_q (outside reset)
+    assign is_prefetch_next = ((entry_state == ENTRY_IDLE) && allocate_valid) ? allocate_is_prefetch : is_prefetch_q;
+    assign busy_next        = busy_q ? !entry_freed_pulse : allocate_valid;
+    always @(posedge clk) begin : busy_prefetch_proc
+        if (rst) busy_prefetch_q <= 1'b0;
+        else     busy_prefetch_q <= busy_next && is_prefetch_next;
+    end // always busy_prefetch_proc
+    assign entry_busy_prefetch = busy_prefetch_q;
     assign entry_line_addr      = line_addr_q;
     // TIMING OPT (O-8): the three request outputs come straight from flops (a one-hot copy of the state) and not from a decode of the 3 state
     // bits (INV, OR4, AND5 = about 100 ps before the arbiters in l1d_mshr). Each flop equals (state == E_x) in every cycle:

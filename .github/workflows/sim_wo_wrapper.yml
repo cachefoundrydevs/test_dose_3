@@ -10,7 +10,7 @@ on:
       - 'request/sim_wo_wrapper_request.txt'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   sim:
     runs-on: ubuntu-24.04
@@ -59,3 +59,16 @@ jobs:
           name: sim-wo-wrapper-L2-logs
           path: logs
           if-no-files-found: warn
+      - name: publish the logs to the branch sim-wo-wrapper-L2-results (readable without a login)
+        if: always()
+        shell: bash
+        run: |
+          set -u
+          mkdir -p /tmp/res
+          cp logs/result.txt logs/compile.log /tmp/res/ 2>/dev/null || true
+          tail -n 4000 logs/run.log > /tmp/res/run_tail.log 2>/dev/null || true
+          grep -n "ERROR\|PASS:" logs/run.log > /tmp/res/checks.log 2>/dev/null || true
+          git config user.name dev; git config user.email dev@example.invalid
+          B=sim-wo-wrapper-L2-results
+          git checkout --orphan "$B"; git rm -rq --cached . ; git clean -fdq
+          cp -r /tmp/res/* . ; git add -A; git commit -qm "sim wo wrapper L2 result"; git push -f origin "$B"

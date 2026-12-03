@@ -1,0 +1,61 @@
+name: sim wo wrapper L2
+# Smoke simulation of rtl/ (cache_v7 without the single-port wrapper, L2 side = the four L1-L2 document packets).
+# Compiles the RTL files of filelists/rtl.f plus tb_wo/l2_pkt_model.v and tb_wo/tb_smoke_wo_wrapper_L2.v with iverilog
+# (top tb_smoke_wo_wrapper_L2) and runs it. PASS only if the log has "TEST PASSED" and no line containing "ERROR".
+# Started by a push that changes request/sim_wo_wrapper_request.txt (any content), or by hand.
+# Does NOT use filelists/dummy_l2.f, filelists/single_port.f, dummy_l2/, wrapper/ or tb/ (they belong to the old RTL).
+on:
+  push:
+    paths:
+      - 'request/sim_wo_wrapper_request.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: compile and run tb_smoke_wo_wrapper_L2
+        shell: bash
+        run: |
+          set -u
+          mkdir -p build logs
+          RTL=$(grep -v '^[-#]' filelists/rtl.f | sed '/^\s*$/d' | tr -d '\r')
+          TB="tb_wo/l2_pkt_model.v tb_wo/tb_smoke_wo_wrapper_L2.v"
+          res=FAIL; why=compile
+          : > logs/run.log
+          if iverilog -g2012 -Irtl/include -Itb_wo -s tb_smoke_wo_wrapper_L2 -o build/tb.vvp $RTL $TB > logs/compile.log 2>&1; then
+            why=run; start=$(date +%s)
+            timeout 1800 vvp -n build/tb.vvp > logs/run.log 2>&1; rc=$?
+            secs=$(( $(date +%s) - start ))
+            if grep -q "TEST PASSED" logs/run.log && ! grep -q "ERROR" logs/run.log; then
+              res=PASS; why="$secs s"
+            elif [ $rc -eq 124 ]; then
+              why="timeout after $secs s"
+            else
+              why="no TEST PASSED or an ERROR line (exit $rc, $secs s)"
+            fi
+          fi
+          echo "$res tb_smoke_wo_wrapper_L2 ($why)" > logs/result.txt
+          cat logs/result.txt
+          {
+            echo "## sim wo wrapper L2: $(cat logs/result.txt)"
+            echo "commit: $(git rev-parse HEAD)"
+            echo "### compile log (first 60 lines)"
+            echo '```'; head -n 60 logs/compile.log; echo '```'
+            echo "### ERROR lines in the run log (first 100)"
+            echo '```'; grep -n "ERROR" logs/run.log | head -n 100; echo '```'
+            echo "### run log (last 40 lines)"
+            echo '```'; tail -n 40 logs/run.log; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          head -n 60 logs/compile.log; tail -n 40 logs/run.log
+          [ "$res" = PASS ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim-wo-wrapper-L2-logs
+          path: logs
+          if-no-files-found: warn

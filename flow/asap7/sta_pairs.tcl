@@ -13,8 +13,8 @@ set prefix $::env(REPORT_PREFIX)
 proc group_of {full} {
     set n [string map [list "\\" ""] $full]
     if {[regexp {^g_bank\[([0-9]+)\]} $n -> i]} { return bank$i }
-    if {[regexp {^u_merge_([0-9]+)} $n -> i]}   { return merge$i }
-    if {[string match u_front* $n]}             { return front }
+    if {[regexp {^u_rsp_merge_([0-9]+)} $n -> i]}   { return merge$i }
+    if {[string match u_port_front* $n]}             { return front }
     if {[string match u_snoop* $n]}             { return snoop }
     if {[string match g_prefetch* $n]}          { return prefetch }
     if {[string match *l2* $n]}                 { return l2port }

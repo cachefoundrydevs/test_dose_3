@@ -1,5 +1,5 @@
 // ==========================================================================
-// l1d_pf3_mux4oh.v - a W-bit 4:1 select with one-hot selects, kept as its
+// l1d_pf3_mux4oh.v - a WIDTH-bit 4:1 select with one-hot selects, kept as its
 //                    own level of hierarchy (rule T-9, two late bits)
 // ==========================================================================
 // IN SIMPLE WORDS : out = the input whose select bit is 1 (an AND-OR).
@@ -13,48 +13,47 @@
 //
 // STAGE / CYCLE   : combinational, the last level of the parent's stage.
 // INSTANTIATED BY : l1d_pf3_rank (stream / SMS decisions and the output
-//   line per bank, by s_valid and t_valid); one instance per select.
+//   line per bank, by stride_valid and stream_valid); one instance per select.
 //
 // PARAMETERS:
 //   name   default unit  meaning
 //   W      32      bits  width
-//   SEL_N  4       -     inputs (fixed at 4: in3 .. in0)
+//   NUM_INPUTS  4       -     inputs (fixed at 4: value_3 .. value_0)
 //
 // PORTS:
-//   sel_oh  in  4  one-hot selects: bit k picks in_k (all 0: out = 0)
-//   in3     in  W  the result for sel_oh[3]
-//   in2     in  W  the result for sel_oh[2]
-//   in1     in  W  the result for sel_oh[1]
-//   in0     in  W  the result for sel_oh[0]
+//   sel_onehot  in  4  one-hot selects: bit k picks in_k (all 0: out = 0)
+//   value_3     in  W  the result for sel_onehot[3]
+//   value_2     in  W  the result for sel_onehot[2]
+//   value_1     in  W  the result for sel_onehot[1]
+//   value_0     in  W  the result for sel_onehot[0]
 //   out     out W  the chosen result
 //
-// WORKED EXAMPLE: W = 4, in3 = 4'b1000, in2 = 4'b0100, in1 = 4'b0010,
-//   in0 = 4'b0001, sel_oh = 4'b0100 -> out = 4'b0100.
+// WORKED EXAMPLE: WIDTH = 4, value_3 = 4'b1000, value_2 = 4'b0100, value_1 = 4'b0010,
+//   value_0 = 4'b0001, sel_onehot = 4'b0100 -> out = 4'b0100.
 //
 // LOGIC LEVELS (T-9): 2 (AO22 x 2 + OR2 per bit, or AO222 + AO21).
-// ASSUMPTIONS (V-9.2): A1 sel_oh has at most one bit set (the parent
+// ASSUMPTIONS (V-9.2): A1 sel_onehot has at most one bit set (the parent
 //   decodes it from two bits, so it is one-hot by construction).
 // ==========================================================================
 `ifndef L1D_PF3_MUX4OH_V
 `define L1D_PF3_MUX4OH_V
 `default_nettype none
 
-(* keep_hierarchy *)
 module l1d_pf3_mux4oh #(
-    parameter W     = 32, // default 32 bits: width
-    parameter SEL_N = 4   // default 4 inputs (fixed: in3 .. in0)
+    parameter WIDTH     = 32, // default 32 bits: width
+    parameter NUM_INPUTS = 4   // default 4 inputs (fixed: value_3 .. value_0)
 ) (
-    input  wire [SEL_N-1:0] sel_oh, // SEL_N = 4: one-hot selects
-    input  wire [W-1:0] in3,    // W = 32 bits: result if sel_oh[3]
-    input  wire [W-1:0] in2,    // W = 32 bits: result if sel_oh[2]
-    input  wire [W-1:0] in1,    // W = 32 bits: result if sel_oh[1]
-    input  wire [W-1:0] in0,    // W = 32 bits: result if sel_oh[0]
-    output wire [W-1:0] out     // W = 32 bits: the chosen result
+    input  wire [NUM_INPUTS-1:0] sel_onehot, // NUM_INPUTS = 4: one-hot selects
+    input  wire [WIDTH-1:0] value_3,    // WIDTH = 32 bits: result if sel_onehot[3]
+    input  wire [WIDTH-1:0] value_2,    // WIDTH = 32 bits: result if sel_onehot[2]
+    input  wire [WIDTH-1:0] value_1,    // WIDTH = 32 bits: result if sel_onehot[1]
+    input  wire [WIDTH-1:0] value_0,    // WIDTH = 32 bits: result if sel_onehot[0]
+    output wire [WIDTH-1:0] selected_value     // WIDTH = 32 bits: the chosen result
 );
 
     // ---- the select: one AND-OR level ----
-    assign out = ({W{sel_oh[3]}} & in3) | ({W{sel_oh[2]}} & in2)
-               | ({W{sel_oh[1]}} & in1) | ({W{sel_oh[0]}} & in0);
+    assign selected_value = ({WIDTH{sel_onehot[3]}} & value_3) | ({WIDTH{sel_onehot[2]}} & value_2)
+               | ({WIDTH{sel_onehot[1]}} & value_1) | ({WIDTH{sel_onehot[0]}} & value_0);
 
 endmodule
 

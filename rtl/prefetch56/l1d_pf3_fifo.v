@@ -58,54 +58,54 @@ module l1d_pf3_fifo #(
 );
 
     // ---- local constants (value at the default) ----
-    localparam PTR_W = $clog2(DEPTH);            // 2 bits pointer
-    localparam CNT_W = $clog2(DEPTH + 1);        // 3 bits count 0..4
-    localparam [CNT_W-1:0] DEPTH_V = DEPTH;      // 4, as a count value
+    localparam PTR_WIDTH = $clog2(DEPTH);            // 2 bits pointer
+    localparam CNT_WIDTH = $clog2(DEPTH + 1);        // 3 bits count 0..4
+    localparam [CNT_WIDTH-1:0] DEPTH_AT_CNT_WIDTH = DEPTH;      // 4, as a count value
 
-    reg  [DEPTH*WIDTH-1:0] mem_q;     // 4 x 79: record storage
-    reg  [PTR_W-1:0]       wr_ptr_q;  // 2: next slot to write
-    reg  [PTR_W-1:0]       rd_ptr_q;  // 2: oldest slot
-    reg  [CNT_W-1:0]       count_q;   // 3: records held
+    reg  [DEPTH*WIDTH-1:0] entry_data_q;     // 4 x 79: record storage
+    reg  [PTR_WIDTH-1:0]       wr_ptr_q;  // 2: next slot to write
+    reg  [PTR_WIDTH-1:0]       rd_ptr_q;  // 2: oldest slot
+    reg  [CNT_WIDTH-1:0]       used_cnt_q;   // 3: records held
     wire                   full;      // no room
-    wire                   push_ok;   // the push is kept
-    wire                   pop_ok;    // the pop takes a record
+    wire                   push_accepted;   // the push is kept
+    wire                   pop_accepted;    // the pop takes a record
 
-    assign full       = (count_q == DEPTH_V);
-    assign push_ok    = push_valid & ~full;
-    assign head_valid = (count_q != {CNT_W{1'b0}});
-    assign pop_ok     = pop_en & head_valid;
-    assign head_data  = mem_q[rd_ptr_q*WIDTH +: WIDTH];
+    assign full       = (used_cnt_q == DEPTH_AT_CNT_WIDTH);
+    assign push_accepted    = push_valid & ~full;
+    assign head_valid = (used_cnt_q != {CNT_WIDTH{1'b0}});
+    assign pop_accepted     = pop_en & head_valid;
+    assign head_data  = entry_data_q[rd_ptr_q*WIDTH +: WIDTH];
 
     // ---- data: the free slot is written every cycle, kept only if pushed
     //      (the slot past the tail is not part of the queue) ----
-    always @(posedge clk) begin : data_proc
+    always @(posedge clk) begin : entry_write_proc
         if (!full) begin
-            mem_q[wr_ptr_q*WIDTH +: WIDTH] <= stage_data;
+            entry_data_q[wr_ptr_q*WIDTH +: WIDTH] <= stage_data;
         end
-    end // always data_proc
+    end // always entry_write_proc
 
     // ---- pointers and count ----
-    always @(posedge clk) begin : ptr_proc
+    always @(posedge clk) begin : ptr_cnt_proc
         if (rst) begin
-            wr_ptr_q <= {PTR_W{1'b0}};
-            rd_ptr_q <= {PTR_W{1'b0}};
-            count_q  <= {CNT_W{1'b0}};
+            wr_ptr_q <= {PTR_WIDTH{1'b0}};
+            rd_ptr_q <= {PTR_WIDTH{1'b0}};
+            used_cnt_q  <= {CNT_WIDTH{1'b0}};
         end
         else begin
-            if (push_ok) begin
+            if (push_accepted) begin
                 wr_ptr_q <= wr_ptr_q + 1'b1;
             end
-            if (pop_ok) begin
+            if (pop_accepted) begin
                 rd_ptr_q <= rd_ptr_q + 1'b1;
             end
-            if (push_ok && !pop_ok) begin
-                count_q <= count_q + 1'b1;
+            if (push_accepted && !pop_accepted) begin
+                used_cnt_q <= used_cnt_q + 1'b1;
             end
-            else if (!push_ok && pop_ok) begin
-                count_q <= count_q - 1'b1;
+            else if (!push_accepted && pop_accepted) begin
+                used_cnt_q <= used_cnt_q - 1'b1;
             end // else if (pop only)
         end // else (run)
-    end // always ptr_proc
+    end // always ptr_cnt_proc
 
 endmodule
 

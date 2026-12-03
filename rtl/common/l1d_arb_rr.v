@@ -7,7 +7,7 @@
 //   fair turns: after requester k was served, the search for the next winner starts at
 //   k+1, so nobody can be starved by a busier neighbour.
 //
-//   Example, N = 4, everybody keeps asking (request_bits = 1111) and every grant is taken:
+//   Example, REQUESTERS = 4, everybody keeps asking (request_bits = 1111) and every grant is taken:
 //        cycle:         1   2   3   4   5 ...
 //        grant_index:   0   1   2   3   0 ...
 //   Example, request_bits = 0101 (requesters 0 and 2), last served was 0:
@@ -48,81 +48,81 @@
 
 // TIMING OPT (O-5): same grants in every cycle, built differently.
 //   Old: `last` (binary) -> (last + k) % N for every k -> a rotating priority chain (buffers on `last`, adders, 400+ ps with the muxes).
-//   New: a registered mask `mask_r` = the requesters ABOVE `last` (thermometer code), kept next to the grant register, so nothing is decoded
+//   New: a registered mask `after_last_grant_mask_q` = the requesters ABOVE `last` (thermometer code), kept next to the grant register, so nothing is decoded
 //        from a number in the grant cycle:
-//          masked = request_bits & mask_r
+//          masked = request_bits & after_last_grant_mask_q
 //          winner = lowest set bit of `masked` if there is one, else lowest set bit of request_bits    (both computed in parallel)
-//        This is the same order as before: last+1 ... N-1, then 0 ... last. After reset mask_r = 0, so requester 0 is served first.
+//        This is the same order as before: last+1 ... REQUESTERS-1, then 0 ... last. After reset after_last_grant_mask_q = 0, so requester 0 is served first.
 //   Ports, grant_taken rule ("a grant that is not taken keeps its turn") and all outputs are unchanged.
 // ============================================================================
 
 `default_nettype none
 
 module l1d_arb_rr #(
-    parameter N     = 4,
-    parameter IDX_W = (N > 1) ? $clog2(N) : 1
+    parameter REQUESTERS     = 4,
+    parameter IDX_WIDTH = (REQUESTERS > 1) ? $clog2(REQUESTERS) : 1
 ) (
     input  wire             clk,                          // clock: all registers change on its rising edge
     input  wire             rst,                          // synchronous reset, active high (control state goes to its idle value)
-    input  wire [N-1:0]     request_bits,                 // one bit per requester that wants the resource
+    input  wire [REQUESTERS-1:0]     request_bits,                 // one bit per requester that wants the resource
     input  wire             grant_taken,                  // 1 = the current grant was used this cycle, so the turn pointer moves on
-    output reg  [N-1:0]     grant_onehot,                 // one-hot grant (zero when nobody asks)
-    output reg  [IDX_W-1:0] grant_index,                  // number of the granted requester
+    output reg  [REQUESTERS-1:0]     grant_onehot,                 // one-hot grant (zero when nobody asks)
+    output reg  [IDX_WIDTH-1:0] grant_index,                  // number of the granted requester
     output wire             any_request                   // 1 when at least one requester asks
 );
 
-    reg  [N-1:0] mask_r;                                  // requesters above the one served last (bit j = 1 when j > last), N bits; 0 after reset
-    wire [N-1:0] masked = request_bits & mask_r;          // requests that come after `last` in this round
-    wire         use_masked = |masked;
+    reg  [REQUESTERS-1:0] after_last_grant_mask_q;                                  // requesters above the one served last (bit j = 1 when j > last), N bits; 0 after reset
+    wire [REQUESTERS-1:0] masked_requests = request_bits & after_last_grant_mask_q;          // requests that come after `last` in this round
+    wire         any_masked_request = |masked_requests;
 
     // TIMING OPT (M-4): each prefix is a reduction over the input bits,
     // not a procedural seen-bit chain. For bit j, a lower request exists iff
     // the prefix below j is nonzero. Compute both rounds in parallel.
-    wire [N-1:0] gm, gu;                               // N = 4 (8 inside MSHR) bits
-    wire [N-1:0] mm, mu;                               // lower-request prefixes, N bits
-    genvar j, ib, ie;
+    wire [REQUESTERS-1:0] masked_grant_onehot, unmasked_grant_onehot;                               // REQUESTERS = 4 (8 inside MSHR) bits
+    wire [REQUESTERS-1:0] masked_lower_request, unmasked_lower_request;                               // lower-request prefixes, N bits
+    genvar requester_idx, index_bit_idx, term_requester_idx;
     generate
-        for (j = 0; j < N; j = j + 1) begin : g_m4_prefix
-            if (j == 0) begin : g_first
-                assign mm[j] = 1'b0;
-                assign mu[j] = 1'b0;
+        for (requester_idx = 0; requester_idx < REQUESTERS; requester_idx = requester_idx + 1) begin : g_prefix
+            if (requester_idx == 0) begin : g_first
+                assign masked_lower_request[requester_idx] = 1'b0;
+                assign unmasked_lower_request[requester_idx] = 1'b0;
             end else begin : g_rest
-                assign mm[j] = |masked[j-1:0];
-                assign mu[j] = |request_bits[j-1:0];
+                assign masked_lower_request[requester_idx] = |masked_requests[requester_idx-1:0];
+                assign unmasked_lower_request[requester_idx] = |request_bits[requester_idx-1:0];
             end
-            assign gm[j] = masked[j] & ~mm[j];
-            assign gu[j] = request_bits[j] & ~mu[j];
+            assign masked_grant_onehot[requester_idx] = masked_requests[requester_idx] & ~masked_lower_request[requester_idx];
+            assign unmasked_grant_onehot[requester_idx] = request_bits[requester_idx] & ~unmasked_lower_request[requester_idx];
         end
     endgenerate
     // A lower request exists iff its lowest-set-bit grant is below j:
-    // OR(gm[j-1:0]) == OR(masked[j-1:0]), likewise for gu. Thus mm/mu
+    // OR(masked_grant_onehot[j-1:0]) == OR(masked_requests[j-1:0]), likewise for gu. Thus mm/mu
     // are also exactly the old next-mask candidates, including no requests.
-    wire [IDX_W-1:0] picked_index;                     // IDX_W = 2 (3 inside MSHR) bits
+    wire [IDX_WIDTH-1:0] picked_index;                     // IDX_WIDTH = 2 (3 inside MSHR) bits
     generate
-        for (ib = 0; ib < IDX_W; ib = ib + 1) begin : g_m4_index
-            wire [N-1:0] terms;                        // N encoded grant terms per bit
-            for (ie = 0; ie < N; ie = ie + 1) begin : g_term
-                if ((ie >> ib) & 1) begin : g_set
-                    assign terms[ie] = grant_onehot[ie];
+        for (index_bit_idx = 0; index_bit_idx < IDX_WIDTH; index_bit_idx = index_bit_idx + 1) begin : g_index_bit
+            wire [REQUESTERS-1:0] index_terms;                        // REQUESTERS encoded grant terms per bit
+            for (term_requester_idx = 0; term_requester_idx < REQUESTERS; term_requester_idx = term_requester_idx + 1) begin : g_term
+                if (((term_requester_idx >> index_bit_idx) & 1) != 0) begin : g_set          // bit index_bit_idx of the requester number, 1-bit test
+                    assign index_terms[term_requester_idx] = grant_onehot[term_requester_idx];
                 end else begin : g_clear
-                    assign terms[ie] = 1'b0;
+                    assign index_terms[term_requester_idx] = 1'b0;
                 end
             end
-            assign picked_index[ib] = |terms;
+            assign picked_index[index_bit_idx] = |index_terms;
         end
     endgenerate
     always @* begin
-        grant_onehot = use_masked ? gm : gu;
+        grant_onehot = any_masked_request ? masked_grant_onehot : unmasked_grant_onehot;
         grant_index = picked_index;
     end
     assign any_request = |request_bits;
 
-    wire [N-1:0] mask_next = use_masked ? mm : mu;
+    wire [REQUESTERS-1:0] after_last_grant_mask_next = any_masked_request ? masked_lower_request : unmasked_lower_request;
     always @(posedge clk) begin
         if (rst)
-            mask_r <= {N{1'b0}};
+            after_last_grant_mask_q <= {REQUESTERS{1'b0}};
         else if (grant_taken && any_request)
-            mask_r <= mask_next;
+            after_last_grant_mask_q <= after_last_grant_mask_next;
     end
 
 endmodule

@@ -9,21 +9,22 @@
 //      _1  port 1: loads and LR
 //      _2  port 2: stores, SC (store-conditional) and AMO (atomic read-modify-write)
 //      _3  port 3: VPU, whole-line (64-byte) vector load and vector store
-//   On the other side one L2 packet port (requests and answers, no AXI); a third port carries "snoops" from other cores.
+//   On the other side the L1 <-> L2 interface of the document "L2 <-> L1 Interface Packets" (cache_v7, no AXI): four
+//   channels, each valid / data / ready (L1 request, L1 response, snoop request, snoop response), see L2 INTERFACE.
 //   4 banks inside. Any port can reach any bank.
 //
 //      port 0..3 pins --> l1d_port_front (bank decode, port skids, one l1d_bank_order per bank) --> l1d_bank x NUM_BANKS (4)
-//      l1d_bank x 4 --(answer carries its port)--> l1d_resp_merge u_merge_0 .. u_merge_3 --> final_r_*_from_scheduler_0 .. _3
-//      l1d_bank x 4 <--> l1d_l2_port <--> L2 packet port (l2_req_* / l2_resp_*, unique / shared bit us)
-//      snoop port (snoop_request_*) --> l1d_snoop_ctrl --> the snoop buffer of the addressed bank
-//      l1d_bank x 4 --> l1d_snoop_ctrl --> snoop answers (snoop_response_*)
+//      l1d_bank x 4 --(answer carries its port)--> l1d_resp_merge u_rsp_merge_0 .. u_rsp_merge_3 --> final_r_*_from_scheduler_0 .. _3
+//      l1d_bank x 4 <--> l1d_l2_port <--> L1 request (l1_dcache_req_*) / L1 response (l1d_rsp_*)
+//      snoop request (l1d_snp_*) --> decode --> l1d_snoop_ctrl --> the snoop buffer of the addressed bank
+//      l1d_bank x 4 --> l1d_snoop_ctrl --> snoop response (l1d_ans_*)
 //      l1d_bank x 4 --(training records, evictions, feedback)--> l1d_prefetch_unit --(one hint per bank)--> l1d_bank x 4
 //      flush / clean --> l1d_maint in every bank --> flush_complete / clean_complete
 //
 // NEW IN cache_v6 (PLAN_v6.md)
 //   - every bank has a REQUEST TRACKER (8 entries) that takes up to 4 arrivals per cycle: the port front sends a port's
 //     request straight to its bank (bank_arrival_request_N) and keeps a skid only when the bank has no room;
-//   - pc_cpu_0 / _1 / _2: the instruction PC of the request on ports 0..2 (the stride and SMS prefetchers train on it; the
+//   - cpu_request_pc_0 / _1 / _2: the instruction PC of the request on ports 0..2 (the stride and SMS prefetchers train on it; the
 //     VPU port has no PC, open item O-8); pf_enable turns the prefetchers on;
 //   - SECDED ECC on the data and tag arrays (HAS_ECC): ecc_correctable_pulse = a scrub was written (one cycle),
 //     ecc_uncorrectable_sticky = an uncorrectable error was seen (cleared only by reset);
@@ -38,22 +39,49 @@
 //   zero, no sign extension.
 //
 // PORT 3: THE VPU PORT (cache_v5 C-20, parameter HAS_VPU, default 1)
-//   A vector load answers the whole 64-byte line (final_r_data_from_scheduler_3, 512 bits); a vector store
-//   (rd_wr_cpu_3 = 1) writes the whole line from data_from_cpu_3 (no byte mask) and answers a write acknowledge
-//   (final_r_hit_rd_wr_from_scheduler_3 = 1). PC_from_cpu_3 must be 64-byte aligned. No atomics on port 3. With
-//   HAS_VPU = 0 the port 3 pins are unused (stop_3 = 1, no answers).
+//   A vector load answers the whole 64-byte line (lsu_response_data_3, 512 bits); a vector store
+//   (cpu_request_is_write_3 = 1) writes the whole line from cpu_request_line_data_3 (no byte mask) and answers a write acknowledge
+//   (lsu_response_is_write_ack_3 = 1). cpu_request_addr_3 must be 64-byte aligned. No atomics on port 3. With
+//   HAS_VPU = 0 the port 3 pins are unused (cpu_request_stop_3 = 1, no answers).
 //
 // ATOMICS
-//   LR = is_lr_cpu_0 / is_lr_cpu_1 on ports 0 / 1; SC = is_sc_cpu_2 and AMO = is_amo_cpu_2 (operation amo_op_cpu_2) on
+//   LR = cpu_request_is_lr_0 / cpu_request_is_lr_1 on ports 0 / 1; SC = cpu_request_is_sc_2 and AMO = cpu_request_is_amo_2 (operation cpu_request_amo_operation_2) on
 //   port 2. An SC answers in the data word: 0 = success, 1 = fail. There is ONE LR/SC reservation for the whole cache: each
-//   bank keeps its reservation unit, and an LR or SC in one bank clears the reservation in the others (other_rsv_event_q).
-//   amo_err is set if an AMO lock ever timed out (its AMO write never came).
-// SNOOPS
-//   snoop_request_valid / _ready / _addr / _invalidate in; snoop_response_* out; one answer per snoop.
-//   Contract for the L2: no response packet for a line is sent while a snoop on that line is unanswered.
+//   bank keeps its reservation unit, and an LR or SC in one bank clears the reservation in the others (other_bank_reservation_event_q).
+//   amo_lock_timeout_sticky is reserved and always 0: the AMO lock is retired (cache_v2_bank_pipe; its registers were
+//   removed in cache_v7 step 4). AMO atomicity does not need it (one-request AMO, store-class booking).
+// L2 INTERFACE (cache_v7, document "L2 <-> L1 Interface Packets"; packets MSB first; no AXI in the cache)
+//   Every channel: transfer when valid && ready; once valid is 1 it stays 1 and the data stays stable until then.
+//   L1 request  (L1 -> L2) l1_dcache_req_valid / l1_dcache_req [587:0] / s0_dcache_req_ready
+//     [587:524] address 64 | [523] RW | [522:521] MID (01 = L1D) | [520:515] TRID 6 | [514:3] data 512 | [2] IS |
+//     [1] PD | [0] RU. Read = RW 0 RU 0; ReadUnique = RW 0 RU 1; dirty write-back = RW 1 IS 0 PD 1 RU 0.
+//     Side pins (user decision, NC kept outside the packet), valid and stable with the request:
+//     l1_dcache_req_nc (1 = non-cacheable) and l1_dcache_req_mask [63:0] (byte mask; all ones for a line).
+//     NC read = RW 0 RU 0 + nc + mask; NC write = RW 1 IS 0 PD 0 RU 0 + nc + mask, data at its place in the line.
+//     Packing and the field table: l1d_l2_port.v header.
+//   L1 response (L2 -> L1) l1d_rsp_valid / l1d_rsp_data [521:0] / l1d_rsp_ready, side pin l1d_rsp_err
+//     [521:520] MID | [519:514] TRID | [513:2] data 512 | [1] IS | [0] PD. IS 0 PD 0 = UC (install E),
+//     IS 1 PD 0 = SC (install S), IS 0 PD 1 = UD (install M); IS 1 PD 1 (undefined) installs S. Write ack: data 0.
+//     l1d_rsp_ready depends only on the L2 port's answer register (at most 3 cycles low after a line), never on the
+//     cache's own outstanding requests.
+//   Snoop request (L2 -> L1) l1d_snp_valid / l1d_snp_data [64:0] / l1d_snp_ready
+//     [64:5] address 60 | [4:2] SID 3 | [1:0] action (00 invalidate, 01 downgrade, 10 / 11 reserved).
+//     Decoded here: snoop_request_addr = {0, address field} zero-extended to ADDR_WIDTH (ASSUMPTION SNP-ADDR: the
+//     field is PA[59:0]; the document says PA[5:0] = 0, the cache ignores the low 6 bits anyway);
+//     snoop_request_invalidate = (action == 00); 01, 10 and 11 are taken as downgrade (invalidate = 0).
+//   Snoop response (L1 -> L2) l1d_ans_valid / l1d_ans_data [515:0] / l1d_ans_ready
+//     [515:4] data 512 | [3] dirty | [2:0] SID. One answer per snoop.
+//   REQUIREMENTS ON THE L2 beyond the document (README section 6):
+//   (1) no response packet for a line is sent while a snoop on that line is unanswered (rule kept from cache_v5, NOT in the
+//       document; the cache relies on it: a snoop that finds the MSHR entry without data answers "not present", so a response
+//       sent after it would install a line the L2 thinks is gone);
+//   (2) the L2 acks every write-back without waiting for this cache to accept a snoop: a snoop that hits a victim-cache slot
+//       being written back waits for that ack (l1d_bank_s2 SNP_ACTION_WAIT_VC; the document rule "a write-back in flight goes
+//       first") and fills the bank snoop buffer, so l1d_snp_ready and the answer depend on the cache own write-back;
+//   (3) the L2 accepts the side pins l1_dcache_req_nc / l1_dcache_req_mask and drives l1d_rsp_err (not in the document).
 // MESI
-//   request bit us = 1 asks for the line UNIQUE (store, LR, SC, AMO). Response bit us = 1 on a plain read means another cache
-//   keeps a copy, so the line is installed as S.
+//   Request bit RU = 1 asks for the line UNIQUE (store, LR, SC, AMO). Response IS = 1 on a line read means another
+//   cache keeps a copy, so the line is installed as S; PD = 1 (IS = 0) installs it as M (bank_read_data_dirty).
 //
 // THE BANKS
 //   l1d_bank.v is ONE file, instantiated NUM_BANKS times by a generate loop; BANK_ID is the loop index. The bank for an
@@ -63,15 +91,15 @@
 //   flush / clean                        flush_request / clean_request      write back all dirty lines (flush also invalidates)
 //   valid_cpu_N                          ld0/ld1/st/vpu_req_valid           a request on port N this cycle
 //   cacheable_N                          *_req_cacheable                    1 = cacheable, 0 = non-cacheable
-//   rd_wr_cpu_3                          vpu_req_is_write                   port 3: 1 = vector store, 0 = vector load
+//   cpu_request_is_write_3                          vpu_req_is_write                   port 3: 1 = vector store, 0 = vector load
 //   mem_size_cpu_N (N = 0, 1, 2)         *_req_size                         0 = 8, 1 = 16, 2 = 32, 3 = 64 bits
 //   master_id_from_cpu_N                 *_req_master_id                    0 = LSU, 1 = MMU
 //   idx_from_cpu_N                       *_req_rob_index                    ROB index, returned with the answer
 //   PC_from_cpu_N                        *_req_addr                         byte address (port 3: line address)
-//   data_from_cpu_2 / data_from_cpu_3    st_req_data / vpu_req_wdata        store, SC, AMO operand (64 bits) / vector line (512)
-//   is_lr_cpu_0 / is_lr_cpu_1            ld0_req_is_lr / ld1_req_is_lr      the load is an LR
-//   is_sc_cpu_2 / is_amo_cpu_2           st_req_is_sc / st_req_is_amo       the store is an SC / an AMO
-//   amo_op_cpu_2                         st_req_amo_op                      which AMO (AMO_SWAP .. AMO_MAXU)
+//   cpu_request_store_data_2 / cpu_request_line_data_3    st_req_data / vpu_req_wdata        store, SC, AMO operand (64 bits) / vector line (512)
+//   cpu_request_is_lr_0 / cpu_request_is_lr_1            ld0_req_is_lr / ld1_req_is_lr      the load is an LR
+//   cpu_request_is_sc_2 / cpu_request_is_amo_2           st_req_is_sc / st_req_is_amo       the store is an SC / an AMO
+//   cpu_request_amo_operation_2                         st_req_amo_op                      which AMO (AMO_SWAP .. AMO_MAX_UNSIGNED)
 //   stop_N                               *_req_stop                         port N must not send (registered)
 //   read_enable_from_lsu_N               *_resp_read_enable                 the LSU takes the current answer of port N
 //   final_r_cache_hit_from_scheduler_N   *_resp_valid                       an answer is shown on port N
@@ -81,13 +109,31 @@
 //   final_r_idx_from_scheduler_N         *_resp_rob_index                   copy of the request idx
 //   final_r_data_from_scheduler_N        *_resp_data                        load / LR data, SC result, AMO old value, 0 for a
 //                                                                           store; port 3: the 512-bit line
-//   mem_err                              l2_error_sticky                    sticky: an L2 answer came with an error
-//   amo_err                              amo_lock_timeout_sticky            sticky: an AMO lock timed out
+//   l2_error_sticky                              l2_error_sticky                    sticky: an L2 answer came with l1d_rsp_err = 1
+//   amo_lock_timeout_sticky                              amo_lock_timeout_sticky            reserved, always 0 (the AMO lock is retired)
 //   pc_cpu_N (N = 0, 1, 2)               (cache_v6)                         instruction PC of the request on port N (training)
 //   pf_enable                            (cache_v6)                         1 = the prefetchers train and send hints
 //   ecc_correctable_pulse                (cache_v6)                         one cycle per ECC scrub written in some bank
 //   ecc_uncorrectable_sticky             (cache_v6)                         sticky: an uncorrectable ECC error was seen
-//   snoop_* , l2_req_* , l2_resp_* , flush_complete , clean_complete       unchanged
+//   flush_complete , clean_complete                                         unchanged
+//
+// L2 INTERFACE PINS (cache_v7; replace l2_req_* / l2_rsp_* (643-bit packet) and snoop_request_* / snoop_response_*)
+//   name                  dir  width  meaning
+//   l1_dcache_req_valid   out  1      a request packet is offered (registered)
+//   l1_dcache_req         out  588    L1 request packet (registered, stable while valid)
+//   l1_dcache_req_nc      out  1      side pin: the request is non-cacheable (registered)
+//   l1_dcache_req_mask    out  64     side pin: byte mask of the request (registered)
+//   s0_dcache_req_ready   in   1      the L2 takes the request
+//   l1d_rsp_valid         in   1      a response packet is offered
+//   l1d_rsp_data          in   522    L1 response packet
+//   l1d_rsp_err           in   1      side pin: the response is an error (sets l2_error_sticky)
+//   l1d_rsp_ready         out  1      the cache takes the response
+//   l1d_snp_valid         in   1      a snoop request is offered
+//   l1d_snp_data          in   65     snoop request packet
+//   l1d_snp_ready         out  1      the cache takes the snoop (addressed bank's snoop buffer not full)
+//   l1d_ans_valid         out  1      a snoop answer is offered
+//   l1d_ans_data          out  516    snoop answer packet
+//   l1d_ans_ready         in   1      the L2 takes the answer
 // ============================================================================
 
 `default_nettype none
@@ -95,56 +141,67 @@
 
 module l1d_top #(
     // Address and organisation
-    parameter ADDR_W           = `L1D_ADDR_W,
+    parameter ADDR_WIDTH           = `L1D_ADDR_W,
     parameter LINE_BYTES       = `L1D_LINE_BYTES,
     parameter NUM_BANKS        = `L1D_NUM_BANKS,
     parameter SETS             = `L1D_SETS,
     parameter WAYS             = `L1D_WAYS,
     // LSU port
     parameter WRITE_DATA_WIDTH = `L1D_WRITE_DATA_WIDTH,
-    parameter MEM_SIZE_BITS    = `L1D_MEM_SIZE_BITS,
-    parameter MASTER_ID_BITS   = `L1D_MASTER_ID_BITS,
-    parameter IDX_BITS         = `L1D_IDX_BITS,
+    parameter ACCESS_SIZE_WIDTH    = `L1D_MEM_SIZE_BITS,
+    parameter MASTER_ID_WIDTH   = `L1D_MASTER_ID_BITS,
+    parameter ROB_IDX_WIDTH         = `L1D_IDX_BITS,
     parameter PORT_QUEUE_DEPTH = `L1D_PORT_QUEUE_DEPTH,   // default 2: skid places per request port (lean S0, l1d_port_front)
     // Per-bank resources
     parameter LSU_BUF_DEPTH    = `L1D_LSU_BUF_DEPTH,
-    parameter TRK_ENTRIES      = `L1D_TRK_ENTRIES,      // reserved (v1: the request buffer seats are the tracker)
-    parameter TRK_REFILL_RSV   = `L1D_TRK_REFILL_RSV,   // reserved
+    parameter TRACKER_ENTRIES      = `L1D_TRK_ENTRIES,      // reserved (v1: the request buffer seats are the tracker)
+    parameter TRACKER_REFILL_RESERVED   = `L1D_TRK_REFILL_RSV,   // reserved
     parameter MSHR_ENTRIES     = `L1D_MSHR_ENTRIES,
     parameter MSHR_NC_ENTRIES  = `L1D_MSHR_NC_ENTRIES,
     parameter VC_SLOTS         = `L1D_VC_SLOTS,
-    parameter RESP_FIFO_DEPTH  = `L1D_RESP_FIFO_DEPTH,
-    parameter REFILL_SKIP      = `L1D_REFILL_SKIP,
+    parameter RSP_FIFO_DEPTH  = `L1D_RESP_FIFO_DEPTH,
+    parameter REFILL_SKIP_CYCLES      = `L1D_REFILL_SKIP,
     // FIFO stage, snoops and atomics (v2)
     parameter SNP_BUF_DEPTH    = `L1D_SNP_BUF_DEPTH,
-    parameter SNP_RESP_DEPTH   = `L1D_SNP_RESP_DEPTH,
+    parameter SNP_RSP_FIFO_DEPTH   = `L1D_SNP_RESP_DEPTH,
     parameter PF_FIFO_DEPTH    = `L1D_PF_FIFO_DEPTH,
-    parameter SNP_STARVE       = `L1D_SNP_STARVE,
-    parameter LOCK_TIMEOUT     = `L1D_LOCK_TIMEOUT,
-    parameter RSV_CLR_ON_EVICT = `L1D_RSV_CLR_ON_EVICT,
+    parameter REFILL_SNP_LOSS_MAX       = `L1D_SNP_STARVE,
+    parameter AMO_LOCK_TIMEOUT     = `L1D_LOCK_TIMEOUT,
+    parameter RESERVATION_CLEAR_ON_EVICT = `L1D_RSV_CLR_ON_EVICT,
     parameter HAS_SNOOP        = `L1D_HAS_SNOOP,
     parameter HAS_AMO          = `L1D_HAS_AMO,
-    // Beat width and address width inside the cache (the banks' MSHRs take a line as AXI_DATA_W-bit beats; the names stay
+    // Beat width and address width inside the cache (the banks' MSHRs take a line as AXI_DATA_WIDTH-bit beats; the names stay
     // from cache_v2_bank_pipe, there is no AXI bus in cache_v5)
-    parameter AXI_DATA_W       = `L1D_AXI_DATA_W,   // default 128: beat width between the L2 port and the banks
-    parameter AXI_ADDR_W       = `L1D_AXI_ADDR_W,   // default 64: address width of the bank requests
-    // L2 packet port (cache_v5)
-    parameter L2_ADDR_W        = 56,                // default 56: packet address bits (Rev K physical address)
-    parameter L2_MID_W         = 2,                 // default 2: packet master id bits
-    parameter L2_TID_W         = 6,                 // default 6: packet transaction id bits
-    parameter L2_MASTER_ID     = 0,                 // default 0: master id this cache puts in every request
-    parameter L2_PKT_W         = 1 + L2_ADDR_W + 1 + L2_MID_W + L2_TID_W + 1 + LINE_BYTES + LINE_BYTES*8,  // default 643 bits (derived, do not override)
+    parameter AXI_DATA_WIDTH       = `L1D_AXI_DATA_W,   // default 128: beat width between the L2 port and the banks
+    parameter AXI_ADDR_WIDTH       = `L1D_AXI_ADDR_W,   // default 64: address width of the bank requests
+    // L2 interface (cache_v7, document "L2 <-> L1 Interface Packets"): named field widths
+    parameter L2_ADDR_WIDTH        = 56,   // default 56: address bits used (Rev K PA), zero-extended in the request
+    parameter L2_PACKET_ADDR_WIDTH = 64,   // default 64: address field of the L1 request packet (document)
+    parameter L2_MASTER_ID_WIDTH   = 2,    // default 2: MID field bits (document)
+    parameter L2_ID_WIDTH          = 6,    // default 6: TRID field bits (document, 64 tids)
+    parameter L2_MASTER_ID         = 1,    // default 1 (2'b01): MID of the L1D in every request (document)
+    parameter L2_SNP_ADDR_WIDTH    = 60,   // default 60: address field of the snoop request (document)
+    parameter L2_SNP_ID_WIDTH      = 3,    // default 3: SID field (document); passed to l1d_snoop_ctrl SNP_SID_WIDTH
+    parameter L2_SNP_ACTION_WIDTH  = 2,    // default 2: action field of the snoop request (document)
+    // The four document packet widths. DERIVED, DO NOT OVERRIDE. They are parameters, not localparams, because the
+    // ANSI port list below uses them and Verilog-2005 allows neither a localparam in #( ) nor a body localparam in a
+    // port width (declare before use). 1 = RW bit, 3 = IS + PD + RU bits, 2 = IS + PD bits, 1 = dirty bit.
+    parameter L2_REQ_PACKET_WIDTH  = L2_PACKET_ADDR_WIDTH + 1 + L2_MASTER_ID_WIDTH + L2_ID_WIDTH
+                                     + LINE_BYTES*8 + 3,                  // default 64+1+2+6+512+3 = 588 bits
+    parameter L2_RSP_PACKET_WIDTH  = L2_MASTER_ID_WIDTH + L2_ID_WIDTH + LINE_BYTES*8 + 2,   // default 2+6+512+2 = 522
+    parameter L2_SNP_PACKET_WIDTH  = L2_SNP_ADDR_WIDTH + L2_SNP_ID_WIDTH + L2_SNP_ACTION_WIDTH,   // default 60+3+2 = 65
+    parameter L2_ANS_PACKET_WIDTH  = LINE_BYTES*8 + 1 + L2_SNP_ID_WIDTH,   // default 512+1+3 = 516 bits
     // Front end and feature switches (A2: LSU_PORTS request ports, default 4; the feature switches are kept for later versions)
     parameter LSU_PORTS        = `L1D_LSU_PORTS,          // default 4: request ports, each with its own response port
     parameter HAS_MISS         = `L1D_HAS_MISS,
     parameter HAS_VC           = `L1D_HAS_VC,
     parameter HAS_NC           = `L1D_HAS_NC,
-    // cache_v5 C-20: 1 = request port 3 is the 512-bit VPU port (valid_cpu_3 .. final_r_data_from_scheduler_3, all the
-    // _3 pins); 0 = no VPU (port 3 pins unused, stop_3 = 1)
+    // cache_v5 C-20: 1 = request port 3 is the 512-bit VPU port (cpu_request_valid_3 .. lsu_response_data_3, all the
+    // _3 pins); 0 = no VPU (port 3 pins unused, cpu_request_stop_3 = 1)
     parameter HAS_VPU          = `L1D_HAS_VPU,            // default 1
     // cache_v6: tracker, prefetch and ECC settings (l1d_defines.vh)
-    parameter PC_W             = `L1D_PC_W,               // default 64: instruction PC bits (pc_cpu_N pins, tracker entries)
-    parameter TRK_ALLOC_MAX    = `L1D_TRK_ALLOC_MAX,      // default 4: arrivals a bank tracker allocates in one cycle
+    parameter PC_WIDTH             = `L1D_PC_W,               // default 64: instruction PC bits (pc_cpu_N pins, tracker entries)
+    parameter TRACKER_ALLOCATE_MAX    = `L1D_TRK_ALLOC_MAX,      // default 4: arrivals a bank tracker allocates in one cycle
     parameter PF_MSHR_MAX      = `L1D_PF_MSHR_MAX,        // default 2: MSHR entries per bank a prefetch may hold
     parameter HAS_ECC          = `L1D_HAS_ECC,            // default 1: SECDED on the data and tag arrays
     parameter HAS_PF           = `L1D_HAS_PF              // default 1: the prefetch unit is built
@@ -153,169 +210,157 @@ module l1d_top #(
     input  wire                         rst,              // synchronous reset, active high (control state goes to its idle value)
 
     // Cache maintenance (cache_v1_4 names)
-    input  wire                         flush,            // write back all dirty lines, then invalidate all
-    input  wire                         clean,            // write back all dirty lines, keep them valid
+    input  wire                         flush_request,            // write back all dirty lines, then invalidate all
+    input  wire                         clean_request,            // write back all dirty lines, keep them valid
     output reg                          flush_complete,   // one-cycle pulse: a flush has finished in every bank
     output reg                          clean_complete,   // one-cycle pulse: a clean has finished in every bank
 
     // ---- request port 0: load, LR ----
-    input  wire                         valid_cpu_0,            // a load / LR this cycle
-    input  wire                         cacheable_0,            // 1 = cacheable, 0 = non-cacheable
-    input  wire [MEM_SIZE_BITS-1:0]     mem_size_cpu_0,         // 0 = 8, 1 = 16, 2 = 32, 3 = 64 bits; MEM_SIZE_BITS = 2 bits
-    input  wire [MASTER_ID_BITS-1:0]    master_id_from_cpu_0,   // 0 = LSU, 1 = MMU; MASTER_ID_BITS = 2 bits
-    input  wire [IDX_BITS-1:0]          idx_from_cpu_0,         // ROB index, returned with the answer; IDX_BITS = 3 bits
-    input  wire [ADDR_W-1:0]            PC_from_cpu_0,          // byte address; ADDR_W = 64 bits
-    input  wire                         is_lr_cpu_0,            // 1 = LR (load-reserved); at most one LR in flight on ports 0 + 1
-    output wire                         stop_0,                 // do not send (registered)
+    input  wire                         cpu_request_valid_0,            // a load / LR this cycle
+    input  wire                         cpu_request_cacheable_0,            // 1 = cacheable, 0 = non-cacheable
+    input  wire [ACCESS_SIZE_WIDTH-1:0]     cpu_request_size_0,         // 0 = 8, 1 = 16, 2 = 32, 3 = 64 bits; ACCESS_SIZE_WIDTH = 2 bits
+    input  wire [MASTER_ID_WIDTH-1:0]    cpu_request_master_id_0,   // 0 = LSU, 1 = MMU; MASTER_ID_WIDTH = 2 bits
+    input  wire [ROB_IDX_WIDTH-1:0]          cpu_request_rob_index_0,         // ROB index, returned with the answer; ROB_IDX_WIDTH = 3 bits
+    input  wire [ADDR_WIDTH-1:0]            cpu_request_addr_0,          // byte address; ADDR_WIDTH = 64 bits
+    input  wire                         cpu_request_is_lr_0,            // 1 = LR (load-reserved); at most one LR in flight on ports 0 + 1
+    output wire                         cpu_request_stop_0,                 // do not send (registered)
     // ---- request port 1: load, LR (same pins as port 0) ----
-    input  wire                         valid_cpu_1,            // a load / LR this cycle
-    input  wire                         cacheable_1,            // 1 = cacheable
-    input  wire [MEM_SIZE_BITS-1:0]     mem_size_cpu_1,         // access size, 2 bits
-    input  wire [MASTER_ID_BITS-1:0]    master_id_from_cpu_1,   // master id, 2 bits
-    input  wire [IDX_BITS-1:0]          idx_from_cpu_1,         // ROB index, 3 bits
-    input  wire [ADDR_W-1:0]            PC_from_cpu_1,          // byte address, 64 bits
-    input  wire                         is_lr_cpu_1,            // 1 = LR
-    output wire                         stop_1,                 // do not send (registered)
+    input  wire                         cpu_request_valid_1,            // a load / LR this cycle
+    input  wire                         cpu_request_cacheable_1,            // 1 = cacheable
+    input  wire [ACCESS_SIZE_WIDTH-1:0]     cpu_request_size_1,         // access size, 2 bits
+    input  wire [MASTER_ID_WIDTH-1:0]    cpu_request_master_id_1,   // master id, 2 bits
+    input  wire [ROB_IDX_WIDTH-1:0]          cpu_request_rob_index_1,         // ROB index, 3 bits
+    input  wire [ADDR_WIDTH-1:0]            cpu_request_addr_1,          // byte address, 64 bits
+    input  wire                         cpu_request_is_lr_1,            // 1 = LR
+    output wire                         cpu_request_stop_1,                 // do not send (registered)
     // ---- request port 2: store, SC, AMO ----
-    input  wire                         valid_cpu_2,            // a store / SC / AMO this cycle
-    input  wire                         cacheable_2,            // 1 = cacheable
-    input  wire [MEM_SIZE_BITS-1:0]     mem_size_cpu_2,         // access size, 2 bits
-    input  wire [MASTER_ID_BITS-1:0]    master_id_from_cpu_2,   // master id, 2 bits
-    input  wire [IDX_BITS-1:0]          idx_from_cpu_2,         // ROB index, 3 bits
-    input  wire [ADDR_W-1:0]            PC_from_cpu_2,          // byte address, 64 bits
-    input  wire [WRITE_DATA_WIDTH-1:0]  data_from_cpu_2,        // store data, SC data, AMO operand (low bits); 64 bits
-    input  wire                         is_sc_cpu_2,            // 1 = SC (sent only after its LR was answered)
-    input  wire                         is_amo_cpu_2,           // 1 = AMO (one request, computed in the cache)
-    input  wire [3:0]                   amo_op_cpu_2,           // which AMO (AMO_SWAP .. AMO_MAXU, l1d_encodings.vh)
-    output wire                         stop_2,                 // do not send (registered)
+    input  wire                         cpu_request_valid_2,            // a store / SC / AMO this cycle
+    input  wire                         cpu_request_cacheable_2,            // 1 = cacheable
+    input  wire [ACCESS_SIZE_WIDTH-1:0]     cpu_request_size_2,         // access size, 2 bits
+    input  wire [MASTER_ID_WIDTH-1:0]    cpu_request_master_id_2,   // master id, 2 bits
+    input  wire [ROB_IDX_WIDTH-1:0]          cpu_request_rob_index_2,         // ROB index, 3 bits
+    input  wire [ADDR_WIDTH-1:0]            cpu_request_addr_2,          // byte address, 64 bits
+    input  wire [WRITE_DATA_WIDTH-1:0]  cpu_request_store_data_2,        // store data, SC data, AMO operand (low bits); 64 bits
+    input  wire                         cpu_request_is_sc_2,            // 1 = SC (sent only after its LR was answered)
+    input  wire                         cpu_request_is_amo_2,           // 1 = AMO (one request, computed in the cache)
+    input  wire [3:0]                   cpu_request_amo_operation_2,           // which AMO (AMO_SWAP .. AMO_MAX_UNSIGNED, l1d_encodings.vh)
+    output wire                         cpu_request_stop_2,                 // do not send (registered)
     // ---- request port 3: VPU, whole line (used when HAS_VPU = 1) ----
-    input  wire                         valid_cpu_3,            // a vector request this cycle
-    input  wire                         rd_wr_cpu_3,            // 1 = vector store, 0 = vector load
-    input  wire                         cacheable_3,            // must be 1 in this version (non-cacheable vector access: open item PO-6)
-    input  wire [MASTER_ID_BITS-1:0]    master_id_from_cpu_3,   // master id, 2 bits
-    input  wire [IDX_BITS-1:0]          idx_from_cpu_3,         // ROB index, 3 bits
-    input  wire [ADDR_W-1:0]            PC_from_cpu_3,          // line address (bits [5:0] = 0), 64 bits
-    input  wire [LINE_BYTES*8-1:0]      data_from_cpu_3,        // vector store data, byte k at bits [8k +: 8]; 512 bits
-    output wire                         stop_3,                 // do not send (registered; always 1 when HAS_VPU = 0)
+    input  wire                         cpu_request_valid_3,            // a vector request this cycle
+    input  wire                         cpu_request_is_write_3,            // 1 = vector store, 0 = vector load
+    input  wire                         cpu_request_cacheable_3,            // must be 1 in this version (non-cacheable vector access: open item PO-6)
+    input  wire [MASTER_ID_WIDTH-1:0]    cpu_request_master_id_3,   // master id, 2 bits
+    input  wire [ROB_IDX_WIDTH-1:0]          cpu_request_rob_index_3,         // ROB index, 3 bits
+    input  wire [ADDR_WIDTH-1:0]            cpu_request_addr_3,          // line address (bits [5:0] = 0), 64 bits
+    input  wire [LINE_BYTES*8-1:0]      cpu_request_line_data_3,        // vector store data, byte k at bits [8k +: 8]; 512 bits
+    output wire                         cpu_request_stop_3,                 // do not send (registered; always 1 when HAS_VPU = 0)
     // ---- cache_v6: the instruction PC of the request on ports 0..2 (prefetch training) and the prefetch switch ----
-    input  wire [PC_W-1:0]              pc_cpu_0,               // PC of the port 0 request, PC_W = 64 bits (valid with valid_cpu_0)
-    input  wire [PC_W-1:0]              pc_cpu_1,               // PC of the port 1 request, 64 bits
-    input  wire [PC_W-1:0]              pc_cpu_2,               // PC of the port 2 request, 64 bits
+    input  wire [PC_WIDTH-1:0]              cpu_request_pc_0,               // PC of the port 0 request, PC_WIDTH = 64 bits (valid with cpu_request_valid_0)
+    input  wire [PC_WIDTH-1:0]              cpu_request_pc_1,               // PC of the port 1 request, 64 bits
+    input  wire [PC_WIDTH-1:0]              cpu_request_pc_2,               // PC of the port 2 request, 64 bits
     input  wire                         pf_enable,              // 1 = the prefetchers train and send hints
 
-    // ---- response port 0 (an answer is held until read_enable_from_lsu_0 = 1) ----
-    input  wire                         read_enable_from_lsu_0,               // the LSU takes the current port 0 answer
-    output wire                         final_r_cache_hit_from_scheduler_0,   // a port 0 answer is shown
-    output wire [MEM_SIZE_BITS-1:0]     final_r_mem_size_from_scheduler_0,    // copy of the request size, 2 bits
-    output wire [MASTER_ID_BITS-1:0]    final_r_master_id_from_scheduler_0,   // copy of the request master id, 2 bits
-    output wire [IDX_BITS-1:0]          final_r_idx_from_scheduler_0,         // copy of the request idx, 3 bits
-    output wire [WRITE_DATA_WIDTH-1:0]  final_r_data_from_scheduler_0,        // load / LR data from bit 0, no sign extension, 64 bits
+    // ---- response port 0 (an answer is held until lsu_response_read_enable_0 = 1) ----
+    input  wire                         lsu_response_read_enable_0,               // the LSU takes the current port 0 answer
+    output wire                         lsu_response_valid_0,   // a port 0 answer is shown
+    output wire [ACCESS_SIZE_WIDTH-1:0]     lsu_response_size_0,    // copy of the request size, 2 bits
+    output wire [MASTER_ID_WIDTH-1:0]    lsu_response_master_id_0,   // copy of the request master id, 2 bits
+    output wire [ROB_IDX_WIDTH-1:0]          lsu_response_rob_index_0,         // copy of the request idx, 3 bits
+    output wire [WRITE_DATA_WIDTH-1:0]  lsu_response_data_0,        // load / LR data from bit 0, no sign extension, 64 bits
     // ---- response port 1 ----
-    input  wire                         read_enable_from_lsu_1,               // the LSU takes the current port 1 answer
-    output wire                         final_r_cache_hit_from_scheduler_1,   // a port 1 answer is shown
-    output wire [MEM_SIZE_BITS-1:0]     final_r_mem_size_from_scheduler_1,    // 2 bits
-    output wire [MASTER_ID_BITS-1:0]    final_r_master_id_from_scheduler_1,   // 2 bits
-    output wire [IDX_BITS-1:0]          final_r_idx_from_scheduler_1,         // 3 bits
-    output wire [WRITE_DATA_WIDTH-1:0]  final_r_data_from_scheduler_1,        // 64 bits
+    input  wire                         lsu_response_read_enable_1,               // the LSU takes the current port 1 answer
+    output wire                         lsu_response_valid_1,   // a port 1 answer is shown
+    output wire [ACCESS_SIZE_WIDTH-1:0]     lsu_response_size_1,    // 2 bits
+    output wire [MASTER_ID_WIDTH-1:0]    lsu_response_master_id_1,   // 2 bits
+    output wire [ROB_IDX_WIDTH-1:0]          lsu_response_rob_index_1,         // 3 bits
+    output wire [WRITE_DATA_WIDTH-1:0]  lsu_response_data_1,        // 64 bits
     // ---- response port 2 ----
-    input  wire                         read_enable_from_lsu_2,               // the LSU takes the current port 2 answer
-    output wire                         final_r_cache_hit_from_scheduler_2,   // a port 2 answer is shown
-    output wire                         final_r_hit_rd_wr_from_scheduler_2,   // 1 = store / SC acknowledge, 0 = AMO old value
-    output wire [MEM_SIZE_BITS-1:0]     final_r_mem_size_from_scheduler_2,    // 2 bits
-    output wire [MASTER_ID_BITS-1:0]    final_r_master_id_from_scheduler_2,   // 2 bits
-    output wire [IDX_BITS-1:0]          final_r_idx_from_scheduler_2,         // 3 bits
-    output wire [WRITE_DATA_WIDTH-1:0]  final_r_data_from_scheduler_2,        // SC result (0 = success, 1 = fail), AMO old value, else 0
+    input  wire                         lsu_response_read_enable_2,               // the LSU takes the current port 2 answer
+    output wire                         lsu_response_valid_2,   // a port 2 answer is shown
+    output wire                         lsu_response_is_write_ack_2,   // 1 = store / SC acknowledge, 0 = AMO old value
+    output wire [ACCESS_SIZE_WIDTH-1:0]     lsu_response_size_2,    // 2 bits
+    output wire [MASTER_ID_WIDTH-1:0]    lsu_response_master_id_2,   // 2 bits
+    output wire [ROB_IDX_WIDTH-1:0]          lsu_response_rob_index_2,         // 3 bits
+    output wire [WRITE_DATA_WIDTH-1:0]  lsu_response_data_2,        // SC result (0 = success, 1 = fail), AMO old value, else 0
     // ---- response port 3 (VPU) ----
-    input  wire                         read_enable_from_lsu_3,               // the VPU takes the current port 3 answer
-    output wire                         final_r_cache_hit_from_scheduler_3,   // a port 3 answer is shown
-    output wire                         final_r_hit_rd_wr_from_scheduler_3,   // 1 = vector store acknowledge, 0 = vector load data
-    output wire [MASTER_ID_BITS-1:0]    final_r_master_id_from_scheduler_3,   // 2 bits
-    output wire [IDX_BITS-1:0]          final_r_idx_from_scheduler_3,         // 3 bits
-    output wire [LINE_BYTES*8-1:0]      final_r_data_from_scheduler_3,        // vector load data (the whole line), 512 bits
+    input  wire                         lsu_response_read_enable_3,               // the VPU takes the current port 3 answer
+    output wire                         lsu_response_valid_3,   // a port 3 answer is shown
+    output wire                         lsu_response_is_write_ack_3,   // 1 = vector store acknowledge, 0 = vector load data
+    output wire [MASTER_ID_WIDTH-1:0]    lsu_response_master_id_3,   // 2 bits
+    output wire [ROB_IDX_WIDTH-1:0]          lsu_response_rob_index_3,         // 3 bits
+    output wire [LINE_BYTES*8-1:0]      lsu_response_data_3,        // vector load data (the whole line), 512 bits
 
-    // Snoop request (another core reads or writes a line)
-    input  wire                         snoop_request_valid,  // a snoop request from outside
-    output wire                         snoop_request_ready,  // the cache can take it
-    input  wire [ADDR_W-1:0]            snoop_request_addr,  // any address inside the line
-    input  wire                         snoop_request_invalidate,  // 1 = invalidate, 0 = read
-    // Snoop answer (one per snoop; held until snoop_response_ready = 1)
-    output wire                         snoop_response_valid,  // a snoop answer is shown
-    input  wire                         snoop_response_ready,  // the receiver takes the answer
-    output wire [ADDR_W-1:0]            snoop_response_addr,  // line address of the answered snoop
-    output wire                         snoop_response_present,  // the cache held the line
-    output wire                         snoop_response_dirty,  // snoop_response_data is a dirty line to write to memory
-    output wire [LINE_BYTES*8-1:0]      snoop_response_data,  // the line
+    // ---- snoop request channel, L2 -> L1 (document): {address 60, SID 3, action 2} ----
+    input  wire                         l1d_snp_valid,    // active high: a snoop request is offered
+    input  wire [L2_SNP_PACKET_WIDTH-1:0] l1d_snp_data,   // L2_SNP_PACKET_WIDTH = 65 bits: the snoop request packet
+    output wire                         l1d_snp_ready,    // active high, comb.: the addressed bank's snoop buffer has room
+    // ---- snoop response channel, L1 -> L2 (document): {data 512, dirty 1, SID 3}, one per snoop ----
+    output wire                         l1d_ans_valid,    // active high: a snoop answer is offered (held until taken)
+    output wire [L2_ANS_PACKET_WIDTH-1:0] l1d_ans_data,   // L2_ANS_PACKET_WIDTH = 516 bits: the snoop answer packet
+    input  wire                         l1d_ans_ready,    // active high: the L2 takes the answer
     // Status (cache_v1_4 names)
-    output reg                          mem_err,          // sticky: an L2 answer came with l2_resp_err = 1
-    output reg                          amo_err,          // sticky: an AMO lock timed out
+    output reg                          l2_error_sticky,          // sticky: an L2 answer came with l1d_rsp_err = 1
+    output wire                         amo_lock_timeout_sticky,          // reserved, always 0: the AMO lock is retired (cache_v2_bank_pipe)
     output reg                          ecc_correctable_pulse,    // cache_v6: one cycle per ECC scrub written (some bank)
     output reg                          ecc_uncorrectable_sticky, // cache_v6: sticky: an uncorrectable ECC error was seen
 
-    // L2 packet port (packet layout in rtl/l2/l1d_l2_port.v, L2_PKT_W = 643 bits)
-    output wire                         l2_req_valid,     // a request packet is offered to the L2
-    input  wire                         l2_req_ready,     // the L2 takes it
-    output wire [L2_PKT_W-1:0]          l2_req_pkt,       // request packet: us | addr 56 | rw | mid 2 | tid 6 | nc | mask 64 | data 512
-    input  wire                         l2_resp_valid,    // a response packet is offered by the L2
-    output wire                         l2_resp_ready,    // the cache takes it
-    input  wire [L2_PKT_W-1:0]          l2_resp_pkt,      // response packet, same layout (us = 1: install the line shared)
-    input  wire                         l2_resp_err       // the response is an error (sets mem_err)
+    // ---- L1 request channel, L1 -> L2 (document; packing in l1d_l2_port.v), all outputs registered ----
+    output wire                         l1_dcache_req_valid,  // active high: a request packet is offered to the L2
+    output wire [L2_REQ_PACKET_WIDTH-1:0] l1_dcache_req,      // L2_REQ_PACKET_WIDTH = 588 bits: addr 64 | RW | MID 2 |
+                                                              //   TRID 6 | data 512 | IS | PD | RU
+    output wire                         l1_dcache_req_nc,     // side pin: 1 = non-cacheable request (valid with the packet)
+    output wire [LINE_BYTES-1:0]        l1_dcache_req_mask,   // side pin: LINE_BYTES = 64 bits, byte mask of the request
+    input  wire                         s0_dcache_req_ready,  // active high: the L2 takes the request
+    // ---- L1 response channel, L2 -> L1 (document) ----
+    input  wire                         l1d_rsp_valid,    // active high: a response packet is offered by the L2
+    input  wire [L2_RSP_PACKET_WIDTH-1:0] l1d_rsp_data,   // L2_RSP_PACKET_WIDTH = 522 bits: MID 2 | TRID 6 | data 512 | IS | PD
+    input  wire                         l1d_rsp_err,      // side pin: 1 = the response is an error (sets l2_error_sticky)
+    output wire                         l1d_rsp_ready     // active high, comb. from flops: the cache takes the response
 );
 
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
 
-    // NB = number of banks
-    localparam NB = NUM_BANKS;
+    // BANKS = number of banks
+    localparam BANKS = NUM_BANKS;
 
     // ======================================================================
     // REQUEST PACKETS: every port builds its own request packet from its pins:
-    //   | line | port | amo_op | seq | amo | rd_wr | cacheable | size | master_id | idx | addr | data |   (field positions: l1d_fields.vh)
+    //   | line | port | amo_operation | seq | amo | rd_wr | cacheable | size | master_id | idx | addr | data |   (field positions: l1d_fields.vh)
     // The port number is put into the packet, travels through the bank / MSHR / NC queue with the request and comes back in
-    // the answer, where it picks the response port (u_merge_0 .. u_merge_3 below).
+    // the answer, where it picks the response port (u_rsp_merge_0 .. u_rsp_merge_3 below).
     //   ports 0 / 1: amo = is_lr (an LR), never a write, never an AMO;
     //   port 2: always a write (store, SC, AMO: rd_wr = 1), amo = is_sc | is_amo, seq = is_amo (the atomic is an AMO);
-    //   port 3: line = 1 (whole line), rd_wr = rd_wr_cpu_3, never atomic, cacheable forced to 1 (PO-6), size field all ones,
+    //   port 3: line = 1 (whole line), rd_wr = cpu_request_is_write_3, never atomic, cacheable forced to 1 (PO-6), size field all ones,
     //           data field 0 (the bank puts the number of the vector data place there); its 512-bit line goes beside the packet.
-    // amo / seq / amo_op are 0 when atomics are not built (HAS_AMO = 0).
-    // Example: port 2 AMO_ADD on 0x1C0 -> req_packet_2 = {1'b0, 2'd2, AMO_ADD, 1, 1, 1, cacheable_2, size, mid, idx, 0x1C0, data}
-    // cache_v6: the two top bits (REQ_PFU_BIT, REQ_PF_BIT) are 0 for every pins request (a prefetch op is made inside the bank).
+    // amo / seq / amo_operation are 0 when atomics are not built (HAS_AMO = 0).
+    // Example: port 2 AMO_ADD on 0x1C0 -> req_packet_2 = {1'b0, 2'd2, AMO_ADD, 1, 1, 1, cpu_request_cacheable_2, size, mid, idx, 0x1C0, data}
+    // cache_v6: the two top bits (REQ_PF_UNIQUE_BIT, REQ_PF_BIT) are 0 for every pins request (a prefetch op is made inside the bank).
     // ======================================================================
-    wire [1:0]        no_pf_bits   = 2'b00;                                             // {REQ_PFU_BIT, REQ_PF_BIT} of a pins request
-    wire              lr_0         = (HAS_AMO != 0) && is_lr_cpu_0;                    // port 0 request is an LR (built)
-    wire              lr_1         = (HAS_AMO != 0) && is_lr_cpu_1;                    // port 1 request is an LR (built)
-    wire              atomic_2     = (HAS_AMO != 0) && (is_sc_cpu_2 || is_amo_cpu_2);  // port 2 request is an SC or AMO (built)
-    wire              amo_2        = atomic_2 && is_amo_cpu_2;                         // port 2 request is an AMO
-    wire [AMOOP_W-1:0] amo_op_2    = amo_2 ? amo_op_cpu_2[AMOOP_W-1:0] : {AMOOP_W{1'b0}};   // its operation, AMOOP_W = 4 bits
-    wire              req_valid_0  = valid_cpu_0;                                      // port 0 request this cycle
-    wire              req_valid_1  = valid_cpu_1;                                      // port 1 request this cycle
-    wire              req_valid_2  = valid_cpu_2;                                      // port 2 request this cycle
-    wire              req_valid_3  = (HAS_VPU != 0) && valid_cpu_3;                    // port 3 request this cycle (only with a VPU)
-    wire [REQ_W-1:0]  req_packet_0 = {no_pf_bits, 1'b0, 2'd0, {AMOOP_W{1'b0}}, 1'b0, lr_0, 1'b0, cacheable_0,   // port 0 packet, REQ_W = 148 bits
-                                      mem_size_cpu_0, master_id_from_cpu_0, idx_from_cpu_0, PC_from_cpu_0,
+    wire [1:0]        no_pf_bits   = 2'b00;                                             // {REQ_PF_UNIQUE_BIT, REQ_PF_BIT} of a pins request
+    wire              is_lr_0         = (HAS_AMO != 0) && cpu_request_is_lr_0;                    // port 0 request is an LR (built)
+    wire              is_lr_1         = (HAS_AMO != 0) && cpu_request_is_lr_1;                    // port 1 request is an LR (built)
+    wire              is_atomic_2     = (HAS_AMO != 0) && (cpu_request_is_sc_2 || cpu_request_is_amo_2);  // port 2 request is an SC or AMO (built)
+    wire              is_amo_2        = is_atomic_2 && cpu_request_is_amo_2;                         // port 2 request is an AMO
+    wire [AMO_OPERATION_WIDTH-1:0] amo_operation_2    = is_amo_2 ? cpu_request_amo_operation_2[AMO_OPERATION_WIDTH-1:0] : {AMO_OPERATION_WIDTH{1'b0}};   // its operation, AMO_OPERATION_WIDTH = 4 bits
+    wire              req_valid_0  = cpu_request_valid_0;                                      // port 0 request this cycle
+    wire              req_valid_1  = cpu_request_valid_1;                                      // port 1 request this cycle
+    wire              req_valid_2  = cpu_request_valid_2;                                      // port 2 request this cycle
+    wire              req_valid_3  = (HAS_VPU != 0) && cpu_request_valid_3;                    // port 3 request this cycle (only with a VPU)
+    wire [REQ_WIDTH-1:0]  req_packet_0 = {no_pf_bits, 1'b0, 2'd0, {AMO_OPERATION_WIDTH{1'b0}}, 1'b0, is_lr_0, 1'b0, cpu_request_cacheable_0,   // port 0 packet, REQ_WIDTH = 148 bits
+                                      cpu_request_size_0, cpu_request_master_id_0, cpu_request_rob_index_0, cpu_request_addr_0,
                                       {WRITE_DATA_WIDTH{1'b0}}};
-    wire [REQ_W-1:0]  req_packet_1 = {no_pf_bits, 1'b0, 2'd1, {AMOOP_W{1'b0}}, 1'b0, lr_1, 1'b0, cacheable_1,   // port 1 packet, 148 bits
-                                      mem_size_cpu_1, master_id_from_cpu_1, idx_from_cpu_1, PC_from_cpu_1,
+    wire [REQ_WIDTH-1:0]  req_packet_1 = {no_pf_bits, 1'b0, 2'd1, {AMO_OPERATION_WIDTH{1'b0}}, 1'b0, is_lr_1, 1'b0, cpu_request_cacheable_1,   // port 1 packet, 148 bits
+                                      cpu_request_size_1, cpu_request_master_id_1, cpu_request_rob_index_1, cpu_request_addr_1,
                                       {WRITE_DATA_WIDTH{1'b0}}};
-    wire [REQ_W-1:0]  req_packet_2 = {no_pf_bits, 1'b0, 2'd2, amo_op_2, amo_2, atomic_2, 1'b1, cacheable_2,      // port 2 packet, 148 bits
-                                      mem_size_cpu_2, master_id_from_cpu_2, idx_from_cpu_2, PC_from_cpu_2,
-                                      data_from_cpu_2};
-    wire [REQ_W-1:0]  req_packet_3 = {no_pf_bits, 1'b1, 2'd3, {AMOOP_W{1'b0}}, 1'b0, 1'b0, rd_wr_cpu_3, 1'b1,     // port 3 packet, 148 bits
-                                      {MEM_SIZE_BITS{1'b1}}, master_id_from_cpu_3, idx_from_cpu_3, PC_from_cpu_3,
+    wire [REQ_WIDTH-1:0]  req_packet_2 = {no_pf_bits, 1'b0, 2'd2, amo_operation_2, is_amo_2, is_atomic_2, 1'b1, cpu_request_cacheable_2,      // port 2 packet, 148 bits
+                                      cpu_request_size_2, cpu_request_master_id_2, cpu_request_rob_index_2, cpu_request_addr_2,
+                                      cpu_request_store_data_2};
+    wire [REQ_WIDTH-1:0]  req_packet_3 = {no_pf_bits, 1'b1, 2'd3, {AMO_OPERATION_WIDTH{1'b0}}, 1'b0, 1'b0, cpu_request_is_write_3, 1'b1,     // port 3 packet, 148 bits
+                                      {ACCESS_SIZE_WIDTH{1'b1}}, cpu_request_master_id_3, cpu_request_rob_index_3, cpu_request_addr_3,
                                       {WRITE_DATA_WIDTH{1'b0}}};
 
     // ---- simulation checks: exactly 4 ports; the port 3 request rules (address aligned; non-cacheable vector not built) ----
-`ifndef SYNTHESIS
-    initial if (LSU_PORTS != 4)
-        $display("L1D TOP  ERROR LSU_PORTS = %0d: the named ports _0 .. _3 need LSU_PORTS = 4", LSU_PORTS);
-    always @(posedge clk) begin
-        if (!rst && (HAS_VPU != 0) && valid_cpu_3) begin
-            if (PC_from_cpu_3[OFFSET_W-1:0] != {OFFSET_W{1'b0}})
-                $display("[%0t] L1D TOP  ERROR VPU request idx %0d address %h is not 64-byte aligned", $time, idx_from_cpu_3, PC_from_cpu_3);
-            if (!cacheable_3)
-                $display("[%0t] L1D TOP  ERROR VPU request idx %0d is non-cacheable: not built (open item PO-6), done as cacheable", $time, idx_from_cpu_3);
-        end
-    end
-`endif
 
     // ======================================================================
     // PORT FRONT (l1d_port_front, cache_v6, PLAN_v6.md 4.5): decodes the bank of every port's request and sends it to that
@@ -325,26 +370,26 @@ module l1d_top #(
     // one per cycle. The room rule is computed from the banks' flops (tracker free count, vector data place) on both sides:
     // no grant comes back from a bank to the front (rule T-1).
     // ======================================================================
-    wire [NB-1:0]           bk_arrival_req_0;        // per bank: port 0's pins request is for it (ring empty), 4 bits
-    wire [NB-1:0]           bk_arrival_req_1;        // ... port 1
-    wire [NB-1:0]           bk_arrival_req_2;        // ... port 2
-    wire [NB-1:0]           bk_arrival_req_3;        // ... port 3
-    wire [NB-1:0]           bk_drain_req;            // per bank: the oldest skidded request for it asks for an entry, 4 bits
-    wire [NB*REQ_W-1:0]     bk_drain_pkt;            // per bank: its packet, 4*148 = 592 bits
-    wire [NB*PC_W-1:0]      bk_drain_pc;             // per bank: its PC, 4*64 bits
-    wire [NB*LINE_W-1:0]    bk_arrival_line;         // per bank: the line of an arriving vector store, 4*512 bits
-    wire [NB-1:0]           bk_arrival_alloc_0;      // per bank: the tracker took port 0's arrival (front check), 4 bits
-    wire [NB-1:0]           bk_arrival_alloc_1;      // ... port 1
-    wire [NB-1:0]           bk_arrival_alloc_2;      // ... port 2
-    wire [NB-1:0]           bk_arrival_alloc_3;      // ... port 3
-    wire [NB-1:0]           bk_drain_alloc;          // per bank: the tracker took the drained request (front check), 4 bits
-    wire [NB*TRK_CNT_W-1:0] bk_tracker_free;         // per bank: free tracker entries (flops), 4*4 = 16 bits
-    wire [NB-1:0]           bk_vec_slot_ok;          // per bank: a vector store data place is free, 4 bits
+    wire [BANKS-1:0]           bank_arrival_request_0;        // per bank: port 0's pins request is for it (ring empty), 4 bits
+    wire [BANKS-1:0]           bank_arrival_request_1;        // ... port 1
+    wire [BANKS-1:0]           bank_arrival_request_2;        // ... port 2
+    wire [BANKS-1:0]           bank_arrival_request_3;        // ... port 3
+    wire [BANKS-1:0]           bank_drain_request;            // per bank: the oldest skidded request for it asks for an entry, 4 bits
+    wire [BANKS*REQ_WIDTH-1:0]     bank_drain_packet;            // per bank: its packet, 4*148 = 592 bits
+    wire [BANKS*PC_WIDTH-1:0]      bank_drain_pc;             // per bank: its PC, 4*64 bits
+    wire [BANKS*LINE_WIDTH-1:0]    bank_arrival_line_data;         // per bank: the line of an arriving vector store, 4*512 bits
+    wire [BANKS-1:0]           bank_arrival_allocated_0;      // per bank: the tracker took port 0's arrival (front check), 4 bits
+    wire [BANKS-1:0]           bank_arrival_allocated_1;      // ... port 1
+    wire [BANKS-1:0]           bank_arrival_allocated_2;      // ... port 2
+    wire [BANKS-1:0]           bank_arrival_allocated_3;      // ... port 3
+    wire [BANKS-1:0]           bank_drain_allocated;          // per bank: the tracker took the drained request (front check), 4 bits
+    wire [BANKS*TRACKER_FREE_CNT_WIDTH-1:0] bank_tracker_free_count;         // per bank: free tracker entries (flops), 4*4 = 16 bits
+    wire [BANKS-1:0]           bank_vector_slot_available;          // per bank: a vector store data place is free, 4 bits
     wire                    port_stop_3;             // port 3 stop from the front (used only with a VPU)
-    wire [PC_W-1:0]         pc_none;                 // the VPU port has no PC pin: its PC is 0 (open item O-8), 64 bits
-    assign pc_none = {PC_W{1'b0}};
+    wire [PC_WIDTH-1:0]         vpu_pc_zero;                 // the VPU port has no PC pin: its PC is 0 (open item O-8), 64 bits
+    assign vpu_pc_zero = {PC_WIDTH{1'b0}};
 
-    l1d_port_front #(`L1D_PARAMS_PASS, .PORT_QUEUE_DEPTH(PORT_QUEUE_DEPTH), .LINE_PORT_ON(HAS_VPU)) u_front (
+    l1d_port_front #(`L1D_PARAMS_PASS, .PORT_QUEUE_DEPTH(PORT_QUEUE_DEPTH), .HAS_LINE_PORT(HAS_VPU)) u_port_front (
         .clk                      (clk),
         .rst                      (rst),
         .port_request_valid_0     (req_valid_0),
@@ -355,33 +400,33 @@ module l1d_top #(
         .port_request_packet_1    (req_packet_1),
         .port_request_packet_2    (req_packet_2),
         .port_request_packet_3    (req_packet_3),
-        .port_request_pc_0        (pc_cpu_0),
-        .port_request_pc_1        (pc_cpu_1),
-        .port_request_pc_2        (pc_cpu_2),
-        .port_request_pc_3        (pc_none),
-        .port_stop_0              (stop_0),
-        .port_stop_1              (stop_1),
-        .port_stop_2              (stop_2),
+        .port_request_pc_0        (cpu_request_pc_0),
+        .port_request_pc_1        (cpu_request_pc_1),
+        .port_request_pc_2        (cpu_request_pc_2),
+        .port_request_pc_3        (vpu_pc_zero),
+        .port_stop_0              (cpu_request_stop_0),
+        .port_stop_1              (cpu_request_stop_1),
+        .port_stop_2              (cpu_request_stop_2),
         .port_stop_3              (port_stop_3),
-        .port_request_line_3      (data_from_cpu_3),    // the VPU line (ignored when HAS_VPU = 0)
-        .bank_tracker_free_count  (bk_tracker_free),
-        .bank_vec_slot_available  (bk_vec_slot_ok),
-        .bank_arrival_request_0   (bk_arrival_req_0),
-        .bank_arrival_request_1   (bk_arrival_req_1),
-        .bank_arrival_request_2   (bk_arrival_req_2),
-        .bank_arrival_request_3   (bk_arrival_req_3),
-        .bank_drain_request       (bk_drain_req),
-        .bank_drain_packet        (bk_drain_pkt),
-        .bank_drain_pc            (bk_drain_pc),
-        .bank_arrival_line_data   (bk_arrival_line),
-        .bank_arrival_allocated_0 (bk_arrival_alloc_0),
-        .bank_arrival_allocated_1 (bk_arrival_alloc_1),
-        .bank_arrival_allocated_2 (bk_arrival_alloc_2),
-        .bank_arrival_allocated_3 (bk_arrival_alloc_3),
-        .bank_drain_allocated     (bk_drain_alloc)
+        .port_request_line_3      (cpu_request_line_data_3),    // the VPU line (ignored when HAS_VPU = 0)
+        .bank_tracker_free_count  (bank_tracker_free_count),
+        .bank_vector_slot_available  (bank_vector_slot_available),
+        .bank_arrival_request_0   (bank_arrival_request_0),
+        .bank_arrival_request_1   (bank_arrival_request_1),
+        .bank_arrival_request_2   (bank_arrival_request_2),
+        .bank_arrival_request_3   (bank_arrival_request_3),
+        .bank_drain_request       (bank_drain_request),
+        .bank_drain_packet        (bank_drain_packet),
+        .bank_drain_pc            (bank_drain_pc),
+        .bank_arrival_line_data   (bank_arrival_line_data),
+        .bank_arrival_allocated_0 (bank_arrival_allocated_0),
+        .bank_arrival_allocated_1 (bank_arrival_allocated_1),
+        .bank_arrival_allocated_2 (bank_arrival_allocated_2),
+        .bank_arrival_allocated_3 (bank_arrival_allocated_3),
+        .bank_drain_allocated     (bank_drain_allocated)
     );
     // port 3 never sends without a VPU: its stop is then always 1
-    assign stop_3 = (HAS_VPU != 0) ? port_stop_3 : 1'b1;
+    assign cpu_request_stop_3 = (HAS_VPU != 0) ? port_stop_3 : 1'b1;
 
     // ======================================================================
     // Banks (one file, NUM_BANKS instances)
@@ -389,185 +434,187 @@ module l1d_top #(
     // ======================================================================
     // BANKS (one file, NUM_BANKS instances). The signals below are the buses between the banks and the shared units:
     //   bk_resp_*   each bank's response (carries its port number) and the credit of the bank's FIFO in every port's merger
-    //   bk_rsv_event / other_rsv_event_q   A2 global LR/SC reservation: LR/SC done in a bank, and 'done in another bank' back
+    //   bank_reservation_event / other_bank_reservation_event_q   A2 global LR/SC reservation: LR/SC done in a bank, and 'done in another bank' back
     //   bk_rd_* bk_r_*   read requests to the AXI master and the read data / id coming back
     //   bk_wr_* bk_b_*   write requests to the AXI master and the write response coming back
     //   mt_*        flush/clean start (to all banks), the operation, and the done pulse of each bank
     //   bk_snp_* bk_snpr_*  snoops to the banks and their answers to the snoop controller
     // ======================================================================
-    wire [NB-1:0]               bk_resp_valid;
-    wire [NB*RESP_W-1:0]        bk_resp;
-    wire [NB*LINE_W-1:0]        bk_resp_line;       // C-20: per bank: the line a vector load answers with, 4*512 = 2048 bits
-    wire [NB*RCNT_W-1:0]        resp_free_by_bank_0;   // port 0 merger: free places of each bank's FIFO (bank b = bits [b*3 +: 3]), 12 bits
-    wire [NB*RCNT_W-1:0]        resp_free_by_bank_1;   // port 1 merger, 12 bits
-    wire [NB*RCNT_W-1:0]        resp_free_by_bank_2;   // port 2 merger, 12 bits
-    wire [NB*RCNT_W-1:0]        resp_free_by_bank_3;   // port 3 (VPU) merger, 12 bits
-    wire [NB*RCNT_W-1:0]        resp_free_next_by_bank_0;  // cache_v6: port 0 merger: free places after this cycle (next credit), 12 bits
-    wire [NB*RCNT_W-1:0]        resp_free_next_by_bank_1;  // port 1, 12 bits
-    wire [NB*RCNT_W-1:0]        resp_free_next_by_bank_2;  // port 2, 12 bits
-    wire [NB*RCNT_W-1:0]        resp_free_next_by_bank_3;  // port 3, 12 bits
-    wire [NB-1:0]               bk_rsv_event;       // per bank: an LR or SC completed in Stage 2 this cycle
-    reg  [NB-1:0]               other_rsv_event_q;  // per bank: an LR or SC completed in ANOTHER bank last cycle (flops)
+    wire [BANKS-1:0]               bank_rsp_valid;
+    wire [BANKS*RSP_WIDTH-1:0]        bank_rsp_packet;
+    wire [BANKS*LINE_WIDTH-1:0]        bank_rsp_line_data;       // C-20: per bank: the line a vector load answers with, 4*512 = 2048 bits
+    wire [BANKS*RSP_FREE_CNT_WIDTH-1:0]        rsp_free_by_bank_0;   // port 0 merger: free places of each bank's FIFO (bank b = bits [b*3 +: 3]), 12 bits
+    wire [BANKS*RSP_FREE_CNT_WIDTH-1:0]        rsp_free_by_bank_1;   // port 1 merger, 12 bits
+    wire [BANKS*RSP_FREE_CNT_WIDTH-1:0]        rsp_free_by_bank_2;   // port 2 merger, 12 bits
+    wire [BANKS*RSP_FREE_CNT_WIDTH-1:0]        rsp_free_by_bank_3;   // port 3 (VPU) merger, 12 bits
+    wire [BANKS*RSP_FREE_CNT_WIDTH-1:0]        rsp_free_next_by_bank_0;  // cache_v6: port 0 merger: free places after this cycle (next credit), 12 bits
+    wire [BANKS*RSP_FREE_CNT_WIDTH-1:0]        rsp_free_next_by_bank_1;  // port 1, 12 bits
+    wire [BANKS*RSP_FREE_CNT_WIDTH-1:0]        rsp_free_next_by_bank_2;  // port 2, 12 bits
+    wire [BANKS*RSP_FREE_CNT_WIDTH-1:0]        rsp_free_next_by_bank_3;  // port 3, 12 bits
+    wire [BANKS-1:0]               bank_reservation_event;       // per bank: an LR or SC completed in Stage 2 this cycle
+    reg  [BANKS-1:0]               other_bank_reservation_event_q;  // per bank: an LR or SC completed in ANOTHER bank last cycle (flops)
     // cache_v6: prefetch hints to the banks, and the banks' records for the prefetch unit
-    wire [NB-1:0]               pf_hint_valid;      // per bank: a prefetch hint, 4 bits
-    wire [NB*LINE_ADDR_W-1:0]   pf_hint_line;       // per bank: its line address, 4*58 bits
-    wire [NB-1:0]               pf_hint_unique;     // per bank: it wants the line unique, 4 bits
-    wire [NB-1:0]               pf_hint_ready;      // per bank: the bank's prefetch register may take a hint, 4 bits
-    wire [NB-1:0]               bk_train_valid;     // per bank: a training record, 4 bits
-    wire [NB*PORT_W-1:0]        bk_train_port;      // per bank: its port (unused by the unit: SMS uses bank lanes), 4*2 bits
-    wire [NB*PC_W-1:0]          bk_train_pc;        // per bank: its PC, 4*64 bits
-    wire [NB*ADDR_W-1:0]        bk_train_addr;      // per bank: its byte address, 4*64 bits
-    wire [NB-1:0]               bk_train_is_store;  // per bank: store class, 4 bits
-    wire [NB-1:0]               bk_train_miss;      // per bank: it missed, 4 bits
-    wire [NB-1:0]               bk_train_pf_hit;    // per bank: it hit a prefetched line, 4 bits
-    wire [NB-1:0]               bk_train_no_train;  // per bank: ignore the record, 4 bits
-    wire [NB-1:0]               bk_evict_valid;     // per bank: a line left the array, 4 bits
-    wire [NB*LINE_ADDR_W-1:0]   bk_evict_line;      // per bank: its line address, 4*58 bits
-    wire [NB-1:0]               bk_pf_fb_valid;     // per bank: feedback for a hint, 4 bits
-    wire [NB*LINE_ADDR_W-1:0]   bk_pf_fb_line;      // per bank: its line address, 4*58 bits
-    wire [NB*2-1:0]             bk_pf_fb_result;    // per bank: PF_FB_*, 4*2 bits
-    wire [NB-1:0]               bk_ecc_ce;          // per bank: a scrub was written (pulse), 4 bits
-    wire [NB-1:0]               bk_ecc_ue;          // per bank: an uncorrectable error was seen (pulse), 4 bits
+    wire [BANKS-1:0]               pf_hint_valid;      // per bank: a prefetch hint, 4 bits
+    wire [BANKS*LINE_ADDR_WIDTH-1:0]   pf_hint_line_addr;       // per bank: its line address, 4*58 bits
+    wire [BANKS-1:0]               pf_hint_unique;     // per bank: it wants the line unique, 4 bits
+    wire [BANKS-1:0]               pf_hint_ready;      // per bank: the bank's prefetch register may take a hint, 4 bits
+    wire [BANKS-1:0]               bank_train_valid;     // per bank: a training record, 4 bits
+    wire [BANKS*PORT_IDX_WIDTH-1:0]        bank_train_port;      // per bank: its port (unused by the unit: SMS uses bank lanes), 4*2 bits
+    wire [BANKS*PC_WIDTH-1:0]          bank_train_pc;        // per bank: its PC, 4*64 bits
+    wire [BANKS*ADDR_WIDTH-1:0]        bank_train_addr;      // per bank: its byte address, 4*64 bits
+    wire [BANKS-1:0]               bank_train_is_store;  // per bank: store class, 4 bits
+    wire [BANKS-1:0]               bank_train_miss;      // per bank: it missed, 4 bits
+    wire [BANKS-1:0]               bank_train_pf_hit;    // per bank: it hit a prefetched line, 4 bits
+    wire [BANKS-1:0]               bank_train_no_train;  // per bank: ignore the record, 4 bits
+    wire [BANKS-1:0]               bank_evict_valid;     // per bank: a line left the array, 4 bits
+    wire [BANKS*LINE_ADDR_WIDTH-1:0]   bank_evict_line_addr;      // per bank: its line address, 4*58 bits
+    wire [BANKS-1:0]               bank_pf_feedback_valid;     // per bank: feedback for a hint, 4 bits
+    wire [BANKS*LINE_ADDR_WIDTH-1:0]   bank_pf_feedback_line_addr;      // per bank: its line address, 4*58 bits
+    wire [BANKS*2-1:0]             bank_pf_feedback_result;    // per bank: PF_FB_*, 4*2 bits
+    wire [BANKS-1:0]               bank_ecc_correctable;          // per bank: a scrub was written (pulse), 4 bits
+    wire [BANKS-1:0]               bank_ecc_uncorrectable;          // per bank: an uncorrectable error was seen (pulse), 4 bits
 
-    wire [NB-1:0]               bk_rd_valid, bk_rd_ready, bk_rd_nc, bk_rd_unique;
-    wire [NB*AXI_ADDR_W-1:0]    bk_rd_addr;
-    wire [NB*8-1:0]             bk_rd_len;
-    wire [NB*3-1:0]             bk_rd_size;
-    wire [NB*AXI_SUBID_W-1:0]   bk_rd_sub;
-    wire [NB-1:0]               bk_r_valid;
-    wire [AXI_SUBID_W-1:0]      bk_r_sub;
-    wire                        bk_r_nc, bk_r_last, bk_r_err, bk_r_shared;
-    wire [AXI_DATA_W-1:0]       bk_r_data;
+    wire [BANKS-1:0]               bank_read_req_valid, bank_read_req_ready, bank_read_req_non_cacheable, bank_read_req_unique;
+    wire [BANKS*AXI_ADDR_WIDTH-1:0]    bank_read_req_addr;
+    wire [BANKS*8-1:0]             bank_read_req_burst_len;
+    wire [BANKS*3-1:0]             bank_read_req_size;
+    wire [BANKS*AXI_SUB_ID_WIDTH-1:0]   bank_read_req_sub_id;
+    wire [BANKS-1:0]               bank_read_data_valid;
+    wire [AXI_SUB_ID_WIDTH-1:0]      bank_read_data_sub_id;
+    wire                        bank_read_data_non_cacheable, bank_read_data_last, bank_read_data_error, bank_read_data_shared;
+    wire                        bank_read_data_dirty;      // cache_v7: the line read was granted UD (PD = 1): install M
+    wire [AXI_DATA_WIDTH-1:0]       bank_read_data;
 
-    wire [NB-1:0]               bk_wr_valid, bk_wr_ready, bk_wr_nc;
-    wire [NB*AXI_ADDR_W-1:0]    bk_wr_addr;
-    wire [NB*8-1:0]             bk_wr_len;
-    wire [NB*3-1:0]             bk_wr_size;
-    wire [NB*AXI_SUBID_W-1:0]   bk_wr_sub;
-    wire [NB*LINE_W-1:0]        bk_wr_data;
-    wire [NB*AXI_STRB_W-1:0]    bk_wr_strb;
-    wire [NB-1:0]               bk_b_valid;
-    wire [AXI_SUBID_W-1:0]      bk_b_sub;
-    wire                        bk_b_nc, bk_b_err;
+    wire [BANKS-1:0]               bank_write_req_valid, bank_write_req_ready, bank_write_req_non_cacheable;
+    wire [BANKS*AXI_ADDR_WIDTH-1:0]    bank_write_req_addr;
+    wire [BANKS*8-1:0]             bank_write_req_burst_len;
+    wire [BANKS*3-1:0]             bank_write_req_size;
+    wire [BANKS*AXI_SUB_ID_WIDTH-1:0]   bank_write_req_sub_id;
+    wire [BANKS*LINE_WIDTH-1:0]        bank_write_req_data;
+    wire [BANKS*AXI_STROBE_WIDTH-1:0]    bank_write_req_strobe;
+    wire [BANKS-1:0]               bank_write_rsp_valid;
+    wire [AXI_SUB_ID_WIDTH-1:0]      bank_write_rsp_sub_id;
+    wire                        bank_write_rsp_non_cacheable, bank_write_rsp_error;
 
-    reg                         mt_start;      // pulse to every bank
-    reg                         mt_op;         // MAINT_CLEAN / MAINT_FLUSH
-    wire [NB-1:0]               mt_done;       // pulse from each bank
-    wire [NB-1:0]               bk_lock_err;   // AMO lock time-out pulse from each bank
-    wire                        l2_err;        // cache_v5: one-cycle pulse: an L2 answer came with l2_resp_err = 1
-    wire [NB-1:0]               refill_busy;   // cache_v5: NB = 4 bits: the L2 port is handing a line to bank b (hold its snoops)
+    reg                         maintenance_start_q;      // pulse to every bank
+    reg                         maintenance_operation_q;         // MAINTENANCE_CLEAN / MAINTENANCE_FLUSH
+    wire [BANKS-1:0]               bank_maintenance_done;       // pulse from each bank
+    wire [BANKS-1:0]               bank_amo_lock_timeout;   // AMO lock time-out pulse from each bank (reserved, always 0; unread since step 4)
+    wire                        l2_error_pulse;        // cache_v5: one-cycle pulse: an L2 answer came with l1d_rsp_err = 1
+    wire [BANKS-1:0]               bank_refill_handover_busy;   // cache_v5: BANKS = 4 bits: the L2 port is handing a line to bank b (hold its snoops)
 
-    wire [NB-1:0]               bk_snp_valid, bk_snp_ready;
-    wire [LINE_ADDR_W-1:0]      bk_snp_line;
-    wire                        bk_snp_inv;
-    wire [NB-1:0]               bk_snpr_valid;
-    wire [NB*SNPR_W-1:0]        bk_snpr_pkt;
-    wire [NB*SNPR_CNT_W-1:0]    bk_snpr_free;
+    wire [BANKS-1:0]               bank_snoop_valid, bank_snoop_ready;
+    wire [LINE_ADDR_WIDTH-1:0]      bank_snoop_line_addr;
+    wire                        bank_snoop_invalidate;
+    wire [BANKS-1:0]               bank_snoop_response_valid;
+    wire [BANKS*SNP_RSP_WIDTH-1:0]        bank_snoop_response_packet;
+    wire [BANKS*SNP_RSP_FREE_CNT_WIDTH-1:0]    bank_snoop_response_fifo_free;
 
-    // bank b: all its buses are slices of the wide signals (bk_xxx[b*W +: W]); the shared inputs (bk_snp_line, bk_r_data ...) go to every bank
-    genvar b;
+    // bank b: all its buses are slices of the wide signals (bk_xxx[b*W +: W]); the shared inputs (bank_snoop_line_addr, bank_read_data ...) go to every bank
+    genvar bank_idx;
     generate
-        for (b = 0; b < NB; b = b + 1) begin : g_bank
-            l1d_bank #(`L1D_PARAMS_PASS, .BANK_ID(b)) u_bank (
+        for (bank_idx = 0; bank_idx < BANKS; bank_idx = bank_idx + 1) begin : g_bank
+            l1d_bank #(`L1D_PARAMS_PASS, .BANK_ID(bank_idx)) u_bank (
                 .clk                          (clk),
                 .rst                          (rst),
                 // cache_v6: the arrivals of the four ports (pins packets, bank selected by the front) and the drained request
-                .arrival_request_0            (bk_arrival_req_0[b]),
-                .arrival_request_1            (bk_arrival_req_1[b]),
-                .arrival_request_2            (bk_arrival_req_2[b]),
-                .arrival_request_3            (bk_arrival_req_3[b]),
+                .arrival_request_0            (bank_arrival_request_0[bank_idx]),
+                .arrival_request_1            (bank_arrival_request_1[bank_idx]),
+                .arrival_request_2            (bank_arrival_request_2[bank_idx]),
+                .arrival_request_3            (bank_arrival_request_3[bank_idx]),
                 .arrival_packet_0             (req_packet_0),
                 .arrival_packet_1             (req_packet_1),
                 .arrival_packet_2             (req_packet_2),
                 .arrival_packet_3             (req_packet_3),
-                .arrival_pc_0                 (pc_cpu_0),
-                .arrival_pc_1                 (pc_cpu_1),
-                .arrival_pc_2                 (pc_cpu_2),
-                .arrival_pc_3                 (pc_none),
-                .drain_request                (bk_drain_req[b]),
-                .drain_packet                 (bk_drain_pkt[b*REQ_W +: REQ_W]),
-                .drain_pc                     (bk_drain_pc[b*PC_W +: PC_W]),
-                .arrival_allocated_0          (bk_arrival_alloc_0[b]),
-                .arrival_allocated_1          (bk_arrival_alloc_1[b]),
-                .arrival_allocated_2          (bk_arrival_alloc_2[b]),
-                .arrival_allocated_3          (bk_arrival_alloc_3[b]),
-                .drain_allocated              (bk_drain_alloc[b]),
-                .tracker_free_count_q         (bk_tracker_free[b*TRK_CNT_W +: TRK_CNT_W]),
-                .vec_slot_available           (bk_vec_slot_ok[b]),
-                .lsu_request_line_data        (bk_arrival_line[b*LINE_W +: LINE_W]),      // C-20: vector store line at the bank door
-                .lsu_response_valid           (bk_resp_valid[b]),
-                .lsu_response_packet          (bk_resp[b*RESP_W +: RESP_W]),
-                .lsu_response_line_data       (bk_resp_line[b*LINE_W +: LINE_W]),        // C-20: vector load line beside the answer
-                .lsu_response_fifo_free_0     (resp_free_by_bank_0[b*RCNT_W +: RCNT_W]),   // this bank's credit in the port 0 merger
-                .lsu_response_fifo_free_1     (resp_free_by_bank_1[b*RCNT_W +: RCNT_W]),   // ... port 1
-                .lsu_response_fifo_free_2     (resp_free_by_bank_2[b*RCNT_W +: RCNT_W]),   // ... port 2
-                .lsu_response_fifo_free_3     (resp_free_by_bank_3[b*RCNT_W +: RCNT_W]),   // ... port 3
-                .lsu_response_fifo_free_next_0 (resp_free_next_by_bank_0[b*RCNT_W +: RCNT_W]),   // the same after this cycle
-                .lsu_response_fifo_free_next_1 (resp_free_next_by_bank_1[b*RCNT_W +: RCNT_W]),
-                .lsu_response_fifo_free_next_2 (resp_free_next_by_bank_2[b*RCNT_W +: RCNT_W]),
-                .lsu_response_fifo_free_next_3 (resp_free_next_by_bank_3[b*RCNT_W +: RCNT_W]),
-                .snoop_request_valid          (bk_snp_valid[b]),
-                .snoop_request_line_addr      (bk_snp_line),
-                .snoop_request_invalidate     (bk_snp_inv),
-                .snoop_request_ready          (bk_snp_ready[b]),
-                .snoop_response_valid         (bk_snpr_valid[b]),
-                .snoop_response_packet        (bk_snpr_pkt[b*SNPR_W +: SNPR_W]),
-                .snoop_response_fifo_free     (bk_snpr_free[b*SNPR_CNT_W +: SNPR_CNT_W]),
-                .prefetch_request_valid       (pf_hint_valid[b]),
-                .prefetch_request_line_addr   (pf_hint_line[b*LINE_ADDR_W +: LINE_ADDR_W]),
-                .prefetch_request_unique      (pf_hint_unique[b]),
-                .prefetch_request_ready       (pf_hint_ready[b]),
-                .axi_read_req_valid           (bk_rd_valid[b]),
-                .axi_read_req_ready           (bk_rd_ready[b]),
-                .axi_read_req_addr            (bk_rd_addr[b*AXI_ADDR_W +: AXI_ADDR_W]),
-                .axi_read_req_burst_len       (bk_rd_len[b*8 +: 8]),
-                .axi_read_req_size            (bk_rd_size[b*3 +: 3]),
-                .axi_read_req_sub_id          (bk_rd_sub[b*AXI_SUBID_W +: AXI_SUBID_W]),
-                .axi_read_req_non_cacheable   (bk_rd_nc[b]),
-                .axi_read_req_unique          (bk_rd_unique[b]),
-                .axi_read_data_valid          (bk_r_valid[b]),
-                .axi_read_data_sub_id         (bk_r_sub),
-                .axi_read_data_non_cacheable  (bk_r_nc),
-                .axi_read_data                (bk_r_data),
-                .axi_read_data_last           (bk_r_last),
-                .axi_read_data_error          (bk_r_err),
-                .axi_read_data_shared         (bk_r_shared),
-                .axi_write_req_valid          (bk_wr_valid[b]),
-                .axi_write_req_ready          (bk_wr_ready[b]),
-                .axi_write_req_addr           (bk_wr_addr[b*AXI_ADDR_W +: AXI_ADDR_W]),
-                .axi_write_req_burst_len      (bk_wr_len[b*8 +: 8]),
-                .axi_write_req_size           (bk_wr_size[b*3 +: 3]),
-                .axi_write_req_sub_id         (bk_wr_sub[b*AXI_SUBID_W +: AXI_SUBID_W]),
-                .axi_write_req_non_cacheable  (bk_wr_nc[b]),
-                .axi_write_req_data           (bk_wr_data[b*LINE_W +: LINE_W]),
-                .axi_write_req_strobe         (bk_wr_strb[b*AXI_STRB_W +: AXI_STRB_W]),
-                .axi_write_resp_valid         (bk_b_valid[b]),
-                .axi_write_resp_sub_id        (bk_b_sub),
-                .axi_write_resp_non_cacheable (bk_b_nc),
-                .axi_write_resp_error         (bk_b_err),
-                .refill_handover_busy         (refill_busy[b]),
-                .maint_start                  (mt_start),
-                .maint_op_is_flush            (mt_op),
-                .maint_done                   (mt_done[b]),
-                .amo_lock_timeout_pulse       (bk_lock_err[b]),
-                .rsv_event_pulse              (bk_rsv_event[b]),            // A2: LR/SC done in this bank
-                .other_bank_rsv_event         (other_rsv_event_q[b]),       // A2: LR/SC done in another bank last cycle
+                .arrival_pc_0                 (cpu_request_pc_0),
+                .arrival_pc_1                 (cpu_request_pc_1),
+                .arrival_pc_2                 (cpu_request_pc_2),
+                .arrival_pc_3                 (vpu_pc_zero),
+                .drain_request                (bank_drain_request[bank_idx]),
+                .drain_packet                 (bank_drain_packet[bank_idx*REQ_WIDTH +: REQ_WIDTH]),
+                .drain_pc                     (bank_drain_pc[bank_idx*PC_WIDTH +: PC_WIDTH]),
+                .arrival_allocated_0          (bank_arrival_allocated_0[bank_idx]),
+                .arrival_allocated_1          (bank_arrival_allocated_1[bank_idx]),
+                .arrival_allocated_2          (bank_arrival_allocated_2[bank_idx]),
+                .arrival_allocated_3          (bank_arrival_allocated_3[bank_idx]),
+                .drain_allocated              (bank_drain_allocated[bank_idx]),
+                .tracker_free_cnt         (bank_tracker_free_count[bank_idx*TRACKER_FREE_CNT_WIDTH +: TRACKER_FREE_CNT_WIDTH]),
+                .vector_slot_available           (bank_vector_slot_available[bank_idx]),
+                .lsu_request_line_data        (bank_arrival_line_data[bank_idx*LINE_WIDTH +: LINE_WIDTH]),      // C-20: vector store line at the bank door
+                .lsu_response_valid           (bank_rsp_valid[bank_idx]),
+                .lsu_response_packet          (bank_rsp_packet[bank_idx*RSP_WIDTH +: RSP_WIDTH]),
+                .lsu_response_line_data       (bank_rsp_line_data[bank_idx*LINE_WIDTH +: LINE_WIDTH]),        // C-20: vector load line beside the answer
+                .lsu_response_fifo_free_0     (rsp_free_by_bank_0[bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH]),   // this bank's credit in the port 0 merger
+                .lsu_response_fifo_free_1     (rsp_free_by_bank_1[bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH]),   // ... port 1
+                .lsu_response_fifo_free_2     (rsp_free_by_bank_2[bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH]),   // ... port 2
+                .lsu_response_fifo_free_3     (rsp_free_by_bank_3[bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH]),   // ... port 3
+                .lsu_response_fifo_free_next_0 (rsp_free_next_by_bank_0[bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH]),   // the same after this cycle
+                .lsu_response_fifo_free_next_1 (rsp_free_next_by_bank_1[bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH]),
+                .lsu_response_fifo_free_next_2 (rsp_free_next_by_bank_2[bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH]),
+                .lsu_response_fifo_free_next_3 (rsp_free_next_by_bank_3[bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH]),
+                .snoop_request_valid          (bank_snoop_valid[bank_idx]),
+                .snoop_request_line_addr      (bank_snoop_line_addr),
+                .snoop_request_invalidate     (bank_snoop_invalidate),
+                .snoop_request_ready          (bank_snoop_ready[bank_idx]),
+                .snoop_response_valid         (bank_snoop_response_valid[bank_idx]),
+                .snoop_response_packet        (bank_snoop_response_packet[bank_idx*SNP_RSP_WIDTH +: SNP_RSP_WIDTH]),
+                .snoop_response_fifo_free     (bank_snoop_response_fifo_free[bank_idx*SNP_RSP_FREE_CNT_WIDTH +: SNP_RSP_FREE_CNT_WIDTH]),
+                .prefetch_request_valid       (pf_hint_valid[bank_idx]),
+                .prefetch_request_line_addr   (pf_hint_line_addr[bank_idx*LINE_ADDR_WIDTH +: LINE_ADDR_WIDTH]),
+                .prefetch_request_unique      (pf_hint_unique[bank_idx]),
+                .prefetch_request_ready       (pf_hint_ready[bank_idx]),
+                .axi_read_req_valid           (bank_read_req_valid[bank_idx]),
+                .axi_read_req_ready           (bank_read_req_ready[bank_idx]),
+                .axi_read_req_addr            (bank_read_req_addr[bank_idx*AXI_ADDR_WIDTH +: AXI_ADDR_WIDTH]),
+                .axi_read_req_burst_len       (bank_read_req_burst_len[bank_idx*8 +: 8]),
+                .axi_read_req_size            (bank_read_req_size[bank_idx*3 +: 3]),
+                .axi_read_req_sub_id          (bank_read_req_sub_id[bank_idx*AXI_SUB_ID_WIDTH +: AXI_SUB_ID_WIDTH]),
+                .axi_read_req_non_cacheable   (bank_read_req_non_cacheable[bank_idx]),
+                .axi_read_req_unique          (bank_read_req_unique[bank_idx]),
+                .axi_read_data_valid          (bank_read_data_valid[bank_idx]),
+                .axi_read_data_sub_id         (bank_read_data_sub_id),
+                .axi_read_data_non_cacheable  (bank_read_data_non_cacheable),
+                .axi_read_data                (bank_read_data),
+                .axi_read_data_last           (bank_read_data_last),
+                .axi_read_data_error          (bank_read_data_error),
+                .axi_read_data_shared         (bank_read_data_shared),
+                .axi_read_data_dirty          (bank_read_data_dirty),          // cache_v7: install M (UD granted)
+                .axi_write_req_valid          (bank_write_req_valid[bank_idx]),
+                .axi_write_req_ready          (bank_write_req_ready[bank_idx]),
+                .axi_write_req_addr           (bank_write_req_addr[bank_idx*AXI_ADDR_WIDTH +: AXI_ADDR_WIDTH]),
+                .axi_write_req_burst_len      (bank_write_req_burst_len[bank_idx*8 +: 8]),
+                .axi_write_req_size           (bank_write_req_size[bank_idx*3 +: 3]),
+                .axi_write_req_sub_id         (bank_write_req_sub_id[bank_idx*AXI_SUB_ID_WIDTH +: AXI_SUB_ID_WIDTH]),
+                .axi_write_req_non_cacheable  (bank_write_req_non_cacheable[bank_idx]),
+                .axi_write_req_data           (bank_write_req_data[bank_idx*LINE_WIDTH +: LINE_WIDTH]),
+                .axi_write_req_strobe         (bank_write_req_strobe[bank_idx*AXI_STROBE_WIDTH +: AXI_STROBE_WIDTH]),
+                .axi_write_rsp_valid         (bank_write_rsp_valid[bank_idx]),
+                .axi_write_rsp_sub_id        (bank_write_rsp_sub_id),
+                .axi_write_rsp_non_cacheable (bank_write_rsp_non_cacheable),
+                .axi_write_rsp_error         (bank_write_rsp_error),
+                .refill_handover_busy         (bank_refill_handover_busy[bank_idx]),
+                .maintenance_start                  (maintenance_start_q),
+                .maintenance_is_flush            (maintenance_operation_q),
+                .maintenance_done                   (bank_maintenance_done[bank_idx]),
+                .amo_lock_timeout_pulse       (bank_amo_lock_timeout[bank_idx]),
+                .reservation_event_pulse              (bank_reservation_event[bank_idx]),            // A2: LR/SC done in this bank
+                .other_bank_reservation_event         (other_bank_reservation_event_q[bank_idx]),       // A2: LR/SC done in another bank last cycle
                 // cache_v6: records for the prefetch unit and the ECC pulses
-                .train_valid                  (bk_train_valid[b]),
-                .train_port                   (bk_train_port[b*PORT_W +: PORT_W]),
-                .train_pc                     (bk_train_pc[b*PC_W +: PC_W]),
-                .train_addr                   (bk_train_addr[b*ADDR_W +: ADDR_W]),
-                .train_is_store               (bk_train_is_store[b]),
-                .train_miss                   (bk_train_miss[b]),
-                .train_pf_hit                 (bk_train_pf_hit[b]),
-                .train_no_train               (bk_train_no_train[b]),
-                .evict_valid                  (bk_evict_valid[b]),
-                .evict_line_addr              (bk_evict_line[b*LINE_ADDR_W +: LINE_ADDR_W]),
-                .pf_fb_valid                  (bk_pf_fb_valid[b]),
-                .pf_fb_line_addr              (bk_pf_fb_line[b*LINE_ADDR_W +: LINE_ADDR_W]),
-                .pf_fb_result                 (bk_pf_fb_result[b*2 +: 2]),
-                .ecc_correctable              (bk_ecc_ce[b]),
-                .ecc_uncorrectable            (bk_ecc_ue[b])
+                .train_valid                  (bank_train_valid[bank_idx]),
+                .train_port                   (bank_train_port[bank_idx*PORT_IDX_WIDTH +: PORT_IDX_WIDTH]),
+                .train_pc                     (bank_train_pc[bank_idx*PC_WIDTH +: PC_WIDTH]),
+                .train_addr                   (bank_train_addr[bank_idx*ADDR_WIDTH +: ADDR_WIDTH]),
+                .train_is_store               (bank_train_is_store[bank_idx]),
+                .train_miss                   (bank_train_miss[bank_idx]),
+                .train_pf_hit                 (bank_train_pf_hit[bank_idx]),
+                .train_no_train               (bank_train_no_train[bank_idx]),
+                .evict_valid                  (bank_evict_valid[bank_idx]),
+                .evict_line_addr              (bank_evict_line_addr[bank_idx*LINE_ADDR_WIDTH +: LINE_ADDR_WIDTH]),
+                .pf_feedback_valid                  (bank_pf_feedback_valid[bank_idx]),
+                .pf_feedback_line_addr              (bank_pf_feedback_line_addr[bank_idx*LINE_ADDR_WIDTH +: LINE_ADDR_WIDTH]),
+                .pf_feedback_result                 (bank_pf_feedback_result[bank_idx*2 +: 2]),
+                .ecc_correctable              (bank_ecc_correctable[bank_idx]),
+                .ecc_uncorrectable            (bank_ecc_uncorrectable[bank_idx])
             );
         end
     endgenerate
@@ -579,31 +626,31 @@ module l1d_top #(
     // ======================================================================
     generate
         if (HAS_PF != 0) begin : g_prefetch
-            l1d_prefetch_unit #(`L1D_PARAMS_PASS) u_prefetch (
+            l1d_prefetch_unit #(`L1D_PARAMS_PASS) u_prefetch_unit (
                 .clk              (clk),
                 .rst              (rst),
                 .pf_enable        (pf_enable),
-                .train_valid      (bk_train_valid),
-                .train_pc         (bk_train_pc),
-                .train_addr       (bk_train_addr),
-                .train_is_store   (bk_train_is_store),
-                .train_miss       (bk_train_miss),
-                .train_pf_hit     (bk_train_pf_hit),
-                .train_no_train   (bk_train_no_train),
-                .evict_valid      (bk_evict_valid),
-                .evict_line_addr  (bk_evict_line),
-                .pf_fb_valid      (bk_pf_fb_valid),
-                .pf_fb_line_addr  (bk_pf_fb_line),
-                .pf_fb_result     (bk_pf_fb_result),
+                .train_valid      (bank_train_valid),
+                .train_pc         (bank_train_pc),
+                .train_addr       (bank_train_addr),
+                .train_is_store   (bank_train_is_store),
+                .train_miss       (bank_train_miss),
+                .train_pf_hit     (bank_train_pf_hit),
+                .train_no_train   (bank_train_no_train),
+                .evict_valid      (bank_evict_valid),
+                .evict_line_addr  (bank_evict_line_addr),
+                .pf_feedback_valid      (bank_pf_feedback_valid),
+                .pf_feedback_line_addr  (bank_pf_feedback_line_addr),
+                .pf_feedback_result     (bank_pf_feedback_result),
                 .pf_req_ready     (pf_hint_ready),
                 .pf_req_valid     (pf_hint_valid),
-                .pf_req_line_addr (pf_hint_line),
+                .pf_req_line_addr (pf_hint_line_addr),
                 .pf_req_unique    (pf_hint_unique)
             );
         end else begin : g_no_prefetch
-            assign pf_hint_valid  = {NB{1'b0}};
-            assign pf_hint_line   = {(NB*LINE_ADDR_W){1'b0}};
-            assign pf_hint_unique = {NB{1'b0}};
+            assign pf_hint_valid  = {BANKS{1'b0}};
+            assign pf_hint_line_addr   = {(BANKS*LINE_ADDR_WIDTH){1'b0}};
+            assign pf_hint_unique = {BANKS{1'b0}};
         end
     endgenerate
 
@@ -615,8 +662,8 @@ module l1d_top #(
             ecc_correctable_pulse    <= 1'b0;
             ecc_uncorrectable_sticky <= 1'b0;
         end else begin
-            ecc_correctable_pulse <= |bk_ecc_ce;
-            if (|bk_ecc_ue) ecc_uncorrectable_sticky <= 1'b1;
+            ecc_correctable_pulse <= |bank_ecc_correctable;
+            if (|bank_ecc_uncorrectable) ecc_uncorrectable_sticky <= 1'b1;
         end
     end // always ecc_status_proc
 
@@ -626,126 +673,166 @@ module l1d_top #(
     // ======================================================================
     // SNOOP CONTROL UNIT: routes snoops to the addressed bank and merges the banks' answers
     // ======================================================================
-    l1d_snoop_ctrl #(`L1D_PARAMS_PASS) u_snoop (
+    // ---- cache_v7: the document snoop channels. Pure wiring except the action decode (one NOR2 level). ----
+    // Snoop request packet l1d_snp_data (65 bits, MSB first): [64:5] address 60 | [4:2] SID 3 | [1:0] action 2.
+    // ASSUMPTION SNP-ADDR: the 60-bit address field is PA[59:0] (the document says PA[5:0] = 0); it is zero-extended
+    // to ADDR_WIDTH = 64 bits. The snoop controller and the banks use only the line address (bits above the 6 offset
+    // bits), so the low 6 bits are ignored whatever they hold.
+    // Action: 00 = invalidate -> snoop_request_invalidate = 1 (NOTE the polarity: code 00 means invalidate);
+    //         01 = downgrade, 10 / 11 = reserved -> all taken as downgrade, snoop_request_invalidate = 0.
+    // Snoop answer packet l1d_ans_data (516 bits, MSB first): [515:4] data 512 | [3] dirty | [2:0] SID.
+    localparam L2_SNP_ACTION_LSB    = 0;                                        // 0: action field
+    localparam L2_SNP_ID_LSB        = L2_SNP_ACTION_LSB + L2_SNP_ACTION_WIDTH;  // 2: SID field, 3 bits
+    localparam L2_SNP_ADDR_LSB      = L2_SNP_ID_LSB + L2_SNP_ID_WIDTH;          // 5: address field, 60 bits
+    localparam SNP_ADDR_PAD_WIDTH   = ADDR_WIDTH - L2_SNP_ADDR_WIDTH;           // 4: zero bits PA[63:60]
+    localparam [L2_SNP_ACTION_WIDTH-1:0] L2_SNP_ACTION_INVALIDATE = 0;          // 2'b00: the invalidate action
+    wire [L2_SNP_ADDR_WIDTH-1:0]   snoop_packet_addr;        // L2_SNP_ADDR_WIDTH = 60 bits: address field (PA[59:0])
+    wire [L2_SNP_ACTION_WIDTH-1:0] snoop_packet_action;      // 2 bits: action field (00 invalidate, else downgrade)
+    wire                         snoop_request_valid;        // = l1d_snp_valid: a snoop request is offered
+    wire                         snoop_request_ready;        // snoop controller: the addressed bank can take it
+    wire [ADDR_WIDTH-1:0]          snoop_request_addr;       // ADDR_WIDTH = 64 bits: snoop address, zero-extended
+    wire [L2_SNP_ID_WIDTH-1:0]     snoop_request_sid;        // 3 bits: SID of the snoop, returned in the answer
+    wire                         snoop_request_invalidate;   // 1 = invalidate (action 00), 0 = downgrade
+    wire                         snoop_response_valid;       // snoop controller: an answer is offered
+    wire                         snoop_response_ready;       // = l1d_ans_ready: the L2 takes the answer
+    wire [L2_SNP_ID_WIDTH-1:0]     snoop_response_sid;       // 3 bits: SID of the answered snoop
+    wire                         snoop_response_dirty;       // the answer carries a dirty line
+    wire [LINE_WIDTH-1:0]          snoop_response_data;      // LINE_WIDTH = 512 bits: the line of the answer
+    // request decode: field slices, zero-extended address, action compare (the only gate: NOR2 of 2 bits)
+    assign snoop_packet_addr        = l1d_snp_data[L2_SNP_ADDR_LSB +: L2_SNP_ADDR_WIDTH];       // [64:5]
+    assign snoop_packet_action      = l1d_snp_data[L2_SNP_ACTION_LSB +: L2_SNP_ACTION_WIDTH];   // [1:0]
+    assign snoop_request_sid        = l1d_snp_data[L2_SNP_ID_LSB +: L2_SNP_ID_WIDTH];           // [4:2]
+    assign snoop_request_addr       = {{SNP_ADDR_PAD_WIDTH{1'b0}}, snoop_packet_addr};          // 4 zeros + 60 bits
+    assign snoop_request_invalidate = (snoop_packet_action == L2_SNP_ACTION_INVALIDATE);        // 00 -> 1, else 0
+    assign snoop_request_valid      = l1d_snp_valid;           // valid straight through
+    assign l1d_snp_ready            = snoop_request_ready;     // ready straight back
+    // answer pack: {data, dirty, SID}, wiring only
+    assign l1d_ans_valid            = snoop_response_valid;    // valid straight out
+    assign snoop_response_ready     = l1d_ans_ready;           // ready straight in
+    assign l1d_ans_data             = {snoop_response_data,    // [515:4] data 512
+                                       snoop_response_dirty,   // [3]     dirty
+                                       snoop_response_sid};    // [2:0]   SID
+
+    l1d_snoop_ctrl #(`L1D_PARAMS_PASS, .SNP_SID_WIDTH(L2_SNP_ID_WIDTH)) u_snoop_control (   // SID 3 bits
         .clk                           (clk),
         .rst                           (rst),
         .snoop_request_valid           (snoop_request_valid),
         .snoop_request_ready           (snoop_request_ready),
+        .snoop_request_sid             (snoop_request_sid),
         .snoop_request_addr            (snoop_request_addr),
         .snoop_request_invalidate      (snoop_request_invalidate),
-        .bank_snoop_valid              (bk_snp_valid),
-        .bank_snoop_line_addr          (bk_snp_line),
-        .bank_snoop_invalidate         (bk_snp_inv),
-        .bank_snoop_ready              (bk_snp_ready),
-        .bank_snoop_response_valid     (bk_snpr_valid),
-        .bank_snoop_response_packet    (bk_snpr_pkt),
-        .bank_snoop_response_fifo_free (bk_snpr_free),
+        .bank_snoop_valid              (bank_snoop_valid),
+        .bank_snoop_line_addr          (bank_snoop_line_addr),
+        .bank_snoop_invalidate         (bank_snoop_invalidate),
+        .bank_snoop_ready              (bank_snoop_ready),
+        .bank_snoop_response_valid     (bank_snoop_response_valid),
+        .bank_snoop_response_packet    (bank_snoop_response_packet),
+        .bank_snoop_response_fifo_free (bank_snoop_response_fifo_free),
         .snoop_response_valid          (snoop_response_valid),
         .snoop_response_ready          (snoop_response_ready),
-        .snoop_response_addr           (snoop_response_addr),
-        .snoop_response_present        (snoop_response_present),
+        .snoop_response_sid            (snoop_response_sid),
         .snoop_response_dirty          (snoop_response_dirty),
         .snoop_response_data           (snoop_response_data)
     );
 
     // ======================================================================
-    // RESPONSE PORTS: every bank answer carries the number of the port that asked (RESP_PORT_LSB field). Each port has its own
-    // l1d_resp_merge (u_merge_0 .. u_merge_3) with one FIFO per bank; a bank answer is pushed only into the merger of its port
+    // RESPONSE PORTS: every bank answer carries the number of the port that asked (RSP_PORT_LSB field). Each port has its own
+    // l1d_resp_merge (u_rsp_merge_0 .. u_rsp_merge_3) with one FIFO per bank; a bank answer is pushed only into the merger of its port
     // (resp_for_port_N, one bit per bank). Each merger's free counts go back to the banks (resp_free_by_bank_N), so a bank
     // issues a request only when its port's FIFO has room (credit_q in l1d_bank_s0, from the free_next counts).
-    // Example: bank 1 answers a load of port 0 -> resp_for_port_0 = 4'b0010; the answer appears on final_r_*_0 while the
+    // Example: bank 1 answers a load of port 0 -> rsp_for_port_0 = 4'b0010; the answer appears on final_r_*_0 while the
     //          other ports keep showing their own answers.
-    // Port 3 (VPU, HAS_VPU = 1): its merger is 586 bits wide (EXTRA_W = LINE_W) and stores {line, answer packet with its 64-bit
+    // Port 3 (VPU, HAS_VPU = 1): its merger is 586 bits wide (EXTRA_WIDTH = LINE_WIDTH) and stores {line, answer packet with its 64-bit
     // data field set to 0}.
     // ======================================================================
-    localparam VPKT_W = RESP_W + LINE_W;             // VPU answer stored in its merger: 74 + 512 = 586 bits
-    localparam [RESP_W-1:0] RESP_DATA_MASK = {{(RESP_W-WRITE_DATA_WIDTH){1'b0}}, {WRITE_DATA_WIDTH{1'b1}}} << RESP_DATA_LSB;  // the 64-bit data field
-    localparam [RCNT_W-1:0] RESP_FIFO_FULL_FREE = RESP_FIFO_DEPTH;   // free count of an empty response FIFO, 3 bits
-    wire [NB-1:0]        resp_for_port_0;            // per bank: its answer is valid and is for port 0, 4 bits
-    wire [NB-1:0]        resp_for_port_1;            // ... for port 1
-    wire [NB-1:0]        resp_for_port_2;            // ... for port 2
-    wire [NB-1:0]        resp_for_port_3;            // ... for port 3
-    wire [NB*VPKT_W-1:0] vpu_bank_resp;              // per bank: {line, packet without data} for the VPU merger, 4*586 = 2344 bits
-    genvar route_bank;                               // loop variable: the bank whose answer is routed
+    localparam VPU_ANSWER_WIDTH = RSP_WIDTH + LINE_WIDTH;             // VPU answer stored in its merger: 74 + 512 = 586 bits
+    localparam [RSP_WIDTH-1:0] RSP_DATA_MASK = {{(RSP_WIDTH-WRITE_DATA_WIDTH){1'b0}}, {WRITE_DATA_WIDTH{1'b1}}} << RSP_DATA_LSB;  // the 64-bit data field
+    localparam [RSP_FREE_CNT_WIDTH-1:0] RSP_FIFO_ALL_FREE = RSP_FIFO_DEPTH;   // free count of an empty response FIFO, 3 bits
+    wire [BANKS-1:0]        rsp_for_port_0;            // per bank: its answer is valid and is for port 0, 4 bits
+    wire [BANKS-1:0]        rsp_for_port_1;            // ... for port 1
+    wire [BANKS-1:0]        rsp_for_port_2;            // ... for port 2
+    wire [BANKS-1:0]        rsp_for_port_3;            // ... for port 3
+    wire [BANKS*VPU_ANSWER_WIDTH-1:0] vpu_bank_rsp_packet;              // per bank: {line, packet without data} for the VPU merger, 4*586 = 2344 bits
+    genvar route_bank_idx;                               // loop variable: the bank whose answer is routed
     generate
-        for (route_bank = 0; route_bank < NB; route_bank = route_bank + 1) begin : g_route
-            wire [PORT_W-1:0] answer_port = bk_resp[route_bank*RESP_W + RESP_PORT_LSB +: PORT_W];   // port field of the answer, 2 bits
-            assign resp_for_port_0[route_bank] = bk_resp_valid[route_bank] && (answer_port == 2'd0);
-            assign resp_for_port_1[route_bank] = bk_resp_valid[route_bank] && (answer_port == 2'd1);
-            assign resp_for_port_2[route_bank] = bk_resp_valid[route_bank] && (answer_port == 2'd2);
-            assign resp_for_port_3[route_bank] = bk_resp_valid[route_bank] && (answer_port == 2'd3);
-            assign vpu_bank_resp[route_bank*VPKT_W +: VPKT_W] =
-                {bk_resp_line[route_bank*LINE_W +: LINE_W], (bk_resp[route_bank*RESP_W +: RESP_W] & ~RESP_DATA_MASK)};
+        for (route_bank_idx = 0; route_bank_idx < BANKS; route_bank_idx = route_bank_idx + 1) begin : g_rsp_route
+            wire [PORT_IDX_WIDTH-1:0] answer_port = bank_rsp_packet[route_bank_idx*RSP_WIDTH + RSP_PORT_LSB +: PORT_IDX_WIDTH];   // port field of the answer, 2 bits
+            assign rsp_for_port_0[route_bank_idx] = bank_rsp_valid[route_bank_idx] && (answer_port == 2'd0);
+            assign rsp_for_port_1[route_bank_idx] = bank_rsp_valid[route_bank_idx] && (answer_port == 2'd1);
+            assign rsp_for_port_2[route_bank_idx] = bank_rsp_valid[route_bank_idx] && (answer_port == 2'd2);
+            assign rsp_for_port_3[route_bank_idx] = bank_rsp_valid[route_bank_idx] && (answer_port == 2'd3);
+            assign vpu_bank_rsp_packet[route_bank_idx*VPU_ANSWER_WIDTH +: VPU_ANSWER_WIDTH] =
+                {bank_rsp_line_data[route_bank_idx*LINE_WIDTH +: LINE_WIDTH], (bank_rsp_packet[route_bank_idx*RSP_WIDTH +: RSP_WIDTH] & ~RSP_DATA_MASK)};
         end
     endgenerate
 
     wire              merged_valid_0, merged_valid_1, merged_valid_2;   // ports 0..2: an answer is shown
-    wire [RESP_W-1:0] merged_packet_0;               // port 0 answer packet, RESP_W = 74 bits
-    wire [RESP_W-1:0] merged_packet_1;               // port 1 answer packet, 74 bits
-    wire [RESP_W-1:0] merged_packet_2;               // port 2 answer packet, 74 bits
-    l1d_resp_merge #(`L1D_PARAMS_PASS) u_merge_0 (
+    wire [RSP_WIDTH-1:0] merged_packet_0;               // port 0 answer packet, RSP_WIDTH = 74 bits
+    wire [RSP_WIDTH-1:0] merged_packet_1;               // port 1 answer packet, 74 bits
+    wire [RSP_WIDTH-1:0] merged_packet_2;               // port 2 answer packet, 74 bits
+    l1d_resp_merge #(`L1D_PARAMS_PASS) u_rsp_merge_0 (
         .clk (clk), .rst (rst),
-        .bank_response_valid (resp_for_port_0), .bank_response_packet (bk_resp), .bank_response_fifo_free (resp_free_by_bank_0),
-        .bank_response_fifo_free_next (resp_free_next_by_bank_0),
-        .merged_response_valid (merged_valid_0), .merged_response_packet (merged_packet_0), .lsu_read_enable (read_enable_from_lsu_0)
+        .bank_response_valid (rsp_for_port_0), .bank_response_packet (bank_rsp_packet), .bank_response_fifo_free (rsp_free_by_bank_0),
+        .bank_response_fifo_free_next (rsp_free_next_by_bank_0),
+        .merged_response_valid (merged_valid_0), .merged_response_packet (merged_packet_0), .lsu_read_enable (lsu_response_read_enable_0)
     );
-    l1d_resp_merge #(`L1D_PARAMS_PASS) u_merge_1 (
+    l1d_resp_merge #(`L1D_PARAMS_PASS) u_rsp_merge_1 (
         .clk (clk), .rst (rst),
-        .bank_response_valid (resp_for_port_1), .bank_response_packet (bk_resp), .bank_response_fifo_free (resp_free_by_bank_1),
-        .bank_response_fifo_free_next (resp_free_next_by_bank_1),
-        .merged_response_valid (merged_valid_1), .merged_response_packet (merged_packet_1), .lsu_read_enable (read_enable_from_lsu_1)
+        .bank_response_valid (rsp_for_port_1), .bank_response_packet (bank_rsp_packet), .bank_response_fifo_free (rsp_free_by_bank_1),
+        .bank_response_fifo_free_next (rsp_free_next_by_bank_1),
+        .merged_response_valid (merged_valid_1), .merged_response_packet (merged_packet_1), .lsu_read_enable (lsu_response_read_enable_1)
     );
-    l1d_resp_merge #(`L1D_PARAMS_PASS) u_merge_2 (
+    l1d_resp_merge #(`L1D_PARAMS_PASS) u_rsp_merge_2 (
         .clk (clk), .rst (rst),
-        .bank_response_valid (resp_for_port_2), .bank_response_packet (bk_resp), .bank_response_fifo_free (resp_free_by_bank_2),
-        .bank_response_fifo_free_next (resp_free_next_by_bank_2),
-        .merged_response_valid (merged_valid_2), .merged_response_packet (merged_packet_2), .lsu_read_enable (read_enable_from_lsu_2)
+        .bank_response_valid (rsp_for_port_2), .bank_response_packet (bank_rsp_packet), .bank_response_fifo_free (rsp_free_by_bank_2),
+        .bank_response_fifo_free_next (rsp_free_next_by_bank_2),
+        .merged_response_valid (merged_valid_2), .merged_response_packet (merged_packet_2), .lsu_read_enable (lsu_response_read_enable_2)
     );
     // the port pins are fields of the merged packets (field positions: RESP_* in l1d_fields.vh)
-    assign final_r_cache_hit_from_scheduler_0 = merged_valid_0;
-    assign final_r_mem_size_from_scheduler_0  = merged_packet_0[RESP_SIZE_LSB +: MEM_SIZE_BITS];
-    assign final_r_master_id_from_scheduler_0 = merged_packet_0[RESP_MID_LSB  +: MASTER_ID_BITS];
-    assign final_r_idx_from_scheduler_0       = merged_packet_0[RESP_IDX_LSB  +: IDX_BITS];
-    assign final_r_data_from_scheduler_0      = merged_packet_0[RESP_DATA_LSB +: WRITE_DATA_WIDTH];
-    assign final_r_cache_hit_from_scheduler_1 = merged_valid_1;
-    assign final_r_mem_size_from_scheduler_1  = merged_packet_1[RESP_SIZE_LSB +: MEM_SIZE_BITS];
-    assign final_r_master_id_from_scheduler_1 = merged_packet_1[RESP_MID_LSB  +: MASTER_ID_BITS];
-    assign final_r_idx_from_scheduler_1       = merged_packet_1[RESP_IDX_LSB  +: IDX_BITS];
-    assign final_r_data_from_scheduler_1      = merged_packet_1[RESP_DATA_LSB +: WRITE_DATA_WIDTH];
-    assign final_r_cache_hit_from_scheduler_2 = merged_valid_2;
-    assign final_r_hit_rd_wr_from_scheduler_2 = merged_packet_2[RESP_RDWR_BIT];
-    assign final_r_mem_size_from_scheduler_2  = merged_packet_2[RESP_SIZE_LSB +: MEM_SIZE_BITS];
-    assign final_r_master_id_from_scheduler_2 = merged_packet_2[RESP_MID_LSB  +: MASTER_ID_BITS];
-    assign final_r_idx_from_scheduler_2       = merged_packet_2[RESP_IDX_LSB  +: IDX_BITS];
-    assign final_r_data_from_scheduler_2      = merged_packet_2[RESP_DATA_LSB +: WRITE_DATA_WIDTH];
+    assign lsu_response_valid_0 = merged_valid_0;
+    assign lsu_response_size_0  = merged_packet_0[RSP_SIZE_LSB +: ACCESS_SIZE_WIDTH];
+    assign lsu_response_master_id_0 = merged_packet_0[RSP_MASTER_ID_LSB  +: MASTER_ID_WIDTH];
+    assign lsu_response_rob_index_0       = merged_packet_0[RSP_ROB_IDX_LSB  +: ROB_IDX_WIDTH];
+    assign lsu_response_data_0      = merged_packet_0[RSP_DATA_LSB +: WRITE_DATA_WIDTH];
+    assign lsu_response_valid_1 = merged_valid_1;
+    assign lsu_response_size_1  = merged_packet_1[RSP_SIZE_LSB +: ACCESS_SIZE_WIDTH];
+    assign lsu_response_master_id_1 = merged_packet_1[RSP_MASTER_ID_LSB  +: MASTER_ID_WIDTH];
+    assign lsu_response_rob_index_1       = merged_packet_1[RSP_ROB_IDX_LSB  +: ROB_IDX_WIDTH];
+    assign lsu_response_data_1      = merged_packet_1[RSP_DATA_LSB +: WRITE_DATA_WIDTH];
+    assign lsu_response_valid_2 = merged_valid_2;
+    assign lsu_response_is_write_ack_2 = merged_packet_2[RSP_IS_WRITE_BIT];
+    assign lsu_response_size_2  = merged_packet_2[RSP_SIZE_LSB +: ACCESS_SIZE_WIDTH];
+    assign lsu_response_master_id_2 = merged_packet_2[RSP_MASTER_ID_LSB  +: MASTER_ID_WIDTH];
+    assign lsu_response_rob_index_2       = merged_packet_2[RSP_ROB_IDX_LSB  +: ROB_IDX_WIDTH];
+    assign lsu_response_data_2      = merged_packet_2[RSP_DATA_LSB +: WRITE_DATA_WIDTH];
 
     // port 3 (VPU): the same merger with the line on top of each answer; without a VPU there are no port 3 answers
     generate
         if (HAS_VPU != 0) begin : g_vpu_out
             wire              merged_valid_3;        // a port 3 answer is shown
-            wire [VPKT_W-1:0] merged_packet_3;       // the merged VPU answer {line, packet}, 586 bits
-            l1d_resp_merge #(`L1D_PARAMS_PASS, .EXTRA_W(LINE_W)) u_merge_3 (
+            wire [VPU_ANSWER_WIDTH-1:0] merged_packet_3;       // the merged VPU answer {line, packet}, 586 bits
+            l1d_resp_merge #(`L1D_PARAMS_PASS, .EXTRA_WIDTH(LINE_WIDTH)) u_rsp_merge_3 (
                 .clk (clk), .rst (rst),
-                .bank_response_valid (resp_for_port_3), .bank_response_packet (vpu_bank_resp),
-                .bank_response_fifo_free (resp_free_by_bank_3),
-                .bank_response_fifo_free_next (resp_free_next_by_bank_3),
+                .bank_response_valid (rsp_for_port_3), .bank_response_packet (vpu_bank_rsp_packet),
+                .bank_response_fifo_free (rsp_free_by_bank_3),
+                .bank_response_fifo_free_next (rsp_free_next_by_bank_3),
                 .merged_response_valid (merged_valid_3), .merged_response_packet (merged_packet_3),
-                .lsu_read_enable (read_enable_from_lsu_3)
+                .lsu_read_enable (lsu_response_read_enable_3)
             );
-            assign final_r_cache_hit_from_scheduler_3 = merged_valid_3;
-            assign final_r_hit_rd_wr_from_scheduler_3 = merged_packet_3[RESP_RDWR_BIT];
-            assign final_r_master_id_from_scheduler_3 = merged_packet_3[RESP_MID_LSB +: MASTER_ID_BITS];
-            assign final_r_idx_from_scheduler_3       = merged_packet_3[RESP_IDX_LSB +: IDX_BITS];
-            assign final_r_data_from_scheduler_3      = merged_packet_3[RESP_W +: LINE_W];
+            assign lsu_response_valid_3 = merged_valid_3;
+            assign lsu_response_is_write_ack_3 = merged_packet_3[RSP_IS_WRITE_BIT];
+            assign lsu_response_master_id_3 = merged_packet_3[RSP_MASTER_ID_LSB +: MASTER_ID_WIDTH];
+            assign lsu_response_rob_index_3       = merged_packet_3[RSP_ROB_IDX_LSB +: ROB_IDX_WIDTH];
+            assign lsu_response_data_3      = merged_packet_3[RSP_WIDTH +: LINE_WIDTH];
         end else begin : g_no_vpu
             // no port 3 requests are ever sent: its answer pins are 0 and every bank sees a free port 3 FIFO
-            assign resp_free_by_bank_3                = {NB{RESP_FIFO_FULL_FREE}};
-            assign resp_free_next_by_bank_3           = {NB{RESP_FIFO_FULL_FREE}};
-            assign final_r_cache_hit_from_scheduler_3 = 1'b0;
-            assign final_r_hit_rd_wr_from_scheduler_3 = 1'b0;
-            assign final_r_master_id_from_scheduler_3 = {MASTER_ID_BITS{1'b0}};
-            assign final_r_idx_from_scheduler_3       = {IDX_BITS{1'b0}};
-            assign final_r_data_from_scheduler_3      = {LINE_W{1'b0}};
+            assign rsp_free_by_bank_3                = {BANKS{RSP_FIFO_ALL_FREE}};
+            assign rsp_free_next_by_bank_3           = {BANKS{RSP_FIFO_ALL_FREE}};
+            assign lsu_response_valid_3 = 1'b0;
+            assign lsu_response_is_write_ack_3 = 1'b0;
+            assign lsu_response_master_id_3 = {MASTER_ID_WIDTH{1'b0}};
+            assign lsu_response_rob_index_3       = {ROB_IDX_WIDTH{1'b0}};
+            assign lsu_response_data_3      = {LINE_WIDTH{1'b0}};
         end
     endgenerate
 
@@ -754,79 +841,79 @@ module l1d_top #(
     // an LR or SC completes in one bank, every OTHER bank must drop its reservation. The OR of the other banks' events is
     // registered (one flop per bank) to keep this path short (GR-1); the receiving bank also blocks an SC match in that
     // cycle (l1d_reservation_unit).
-    // Example: LR in bank 0 (cycle t)  ->  other_rsv_event_q = 4'b1110 at t+1  ->  banks 1..3 clear their reservation.
+    // Example: LR in bank 0 (cycle t)  ->  other_bank_reservation_event_q = 4'b1110 at t+1  ->  banks 1..3 clear their reservation.
     // ======================================================================
-    integer lr_bank;                                 // loop variable: the bank whose "other bank" flag is computed
+    integer reservation_bank_idx;                                 // loop variable: the bank whose "other bank" flag is computed
     always @(posedge clk) begin
-        if (rst) other_rsv_event_q <= {NB{1'b0}};
+        if (rst) other_bank_reservation_event_q <= {BANKS{1'b0}};
         else
-            for (lr_bank = 0; lr_bank < NB; lr_bank = lr_bank + 1)
-                // OR of all banks' events except bank lr_bank itself (mask out bit lr_bank)
-                other_rsv_event_q[lr_bank] <= |(bk_rsv_event & ~({{(NB-1){1'b0}}, 1'b1} << lr_bank));
+            for (reservation_bank_idx = 0; reservation_bank_idx < BANKS; reservation_bank_idx = reservation_bank_idx + 1)
+                // OR of all banks' events except bank reservation_bank_idx itself (mask out bit reservation_bank_idx)
+                other_bank_reservation_event_q[reservation_bank_idx] <= |(bank_reservation_event & ~({{(BANKS-1){1'b0}}, 1'b1} << reservation_bank_idx));
     end
 
     // ======================================================================
-    // L2 packet port
-    // ======================================================================
-    // ======================================================================
-    // L2 PORT (cache_v5): shares the one L2 packet port between the banks (l1d_l2_port, from cache_v1_4). No AXI here;
-    // AXI exists only in the dummy L2 (dummy_l2/l2_pkt_axi_bridge.v). refill_busy[b] holds bank b's snoops while a line
-    // is handed to it beat by beat.
+    // L2 PORT: shares the L1 request / L1 response channels of the document between the banks (l1d_l2_port, from
+    // cache_v1_4; cache_v7 packs the document packets). No AXI in the cache. bank_refill_handover_busy[b] holds bank b's
+    // snoops while a line is handed to it beat by beat.
     // ======================================================================
 
-    l1d_l2_port #(`L1D_PARAMS_PASS, .L2_ADDR_W(L2_ADDR_W), .L2_MID_W(L2_MID_W), .L2_TID_W(L2_TID_W),
-                  .L2_MASTER_ID(L2_MASTER_ID)) u_l2_port (   // L2_ADDR_W = 56, L2_TID_W = 6
+    l1d_l2_port #(`L1D_PARAMS_PASS, .L2_ADDR_WIDTH(L2_ADDR_WIDTH), .L2_PACKET_ADDR_WIDTH(L2_PACKET_ADDR_WIDTH),
+                  .L2_MASTER_ID_WIDTH(L2_MASTER_ID_WIDTH), .L2_ID_WIDTH(L2_ID_WIDTH),
+                  .L2_MASTER_ID(L2_MASTER_ID)) u_l2_port (   // L2_ADDR_WIDTH = 56, packet address 64, L2_ID_WIDTH = 6, MID 01
         .clk                           (clk),
         .rst                           (rst),
-        .bank_read_req_valid           (bk_rd_valid),
-        .bank_read_req_ready           (bk_rd_ready),
-        .bank_read_req_addr            (bk_rd_addr),
-        .bank_read_req_burst_len       (bk_rd_len),
-        .bank_read_req_size            (bk_rd_size),
-        .bank_read_req_sub_id          (bk_rd_sub),
-        .bank_read_req_non_cacheable   (bk_rd_nc),
-        .bank_read_req_unique          (bk_rd_unique),
-        .bank_read_data_valid          (bk_r_valid),
-        .bank_read_data_sub_id         (bk_r_sub),
-        .bank_read_data_non_cacheable  (bk_r_nc),
-        .bank_read_data                (bk_r_data),
-        .bank_read_data_last           (bk_r_last),
-        .bank_read_data_error          (bk_r_err),
-        .bank_read_data_shared         (bk_r_shared),
-        .bank_write_req_valid          (bk_wr_valid),
-        .bank_write_req_ready          (bk_wr_ready),
-        .bank_write_req_addr           (bk_wr_addr),
-        .bank_write_req_burst_len      (bk_wr_len),
-        .bank_write_req_size           (bk_wr_size),
-        .bank_write_req_sub_id         (bk_wr_sub),
-        .bank_write_req_non_cacheable  (bk_wr_nc),
-        .bank_write_req_data           (bk_wr_data),
-        .bank_write_req_strobe         (bk_wr_strb),
-        .bank_write_resp_valid         (bk_b_valid),
-        .bank_write_resp_sub_id        (bk_b_sub),
-        .bank_write_resp_non_cacheable (bk_b_nc),
-        .bank_write_resp_error         (bk_b_err),
-        .bank_refill_replay_busy       (refill_busy),
-        .l2_error_pulse                (l2_err),
-        .l2_req_valid                  (l2_req_valid),
-        .l2_req_ready                  (l2_req_ready),
-        .l2_req_pkt                    (l2_req_pkt),
-        .l2_resp_valid                 (l2_resp_valid),
-        .l2_resp_ready                 (l2_resp_ready),
-        .l2_resp_pkt                   (l2_resp_pkt),
-        .l2_resp_err                   (l2_resp_err)
+        .bank_read_req_valid           (bank_read_req_valid),
+        .bank_read_req_ready           (bank_read_req_ready),
+        .bank_read_req_addr            (bank_read_req_addr),
+        .bank_read_req_burst_len       (bank_read_req_burst_len),
+        .bank_read_req_size            (bank_read_req_size),
+        .bank_read_req_sub_id          (bank_read_req_sub_id),
+        .bank_read_req_non_cacheable   (bank_read_req_non_cacheable),
+        .bank_read_req_unique          (bank_read_req_unique),
+        .bank_read_data_valid          (bank_read_data_valid),
+        .bank_read_data_sub_id         (bank_read_data_sub_id),
+        .bank_read_data_non_cacheable  (bank_read_data_non_cacheable),
+        .bank_read_data                (bank_read_data),
+        .bank_read_data_last           (bank_read_data_last),
+        .bank_read_data_error          (bank_read_data_error),
+        .bank_read_data_shared         (bank_read_data_shared),
+        .bank_read_data_dirty          (bank_read_data_dirty),         // cache_v7: PD = 1, install M
+        .bank_write_req_valid          (bank_write_req_valid),
+        .bank_write_req_ready          (bank_write_req_ready),
+        .bank_write_req_addr           (bank_write_req_addr),
+        .bank_write_req_burst_len      (bank_write_req_burst_len),
+        .bank_write_req_size           (bank_write_req_size),
+        .bank_write_req_sub_id         (bank_write_req_sub_id),
+        .bank_write_req_non_cacheable  (bank_write_req_non_cacheable),
+        .bank_write_req_data           (bank_write_req_data),
+        .bank_write_req_strobe         (bank_write_req_strobe),
+        .bank_write_rsp_valid         (bank_write_rsp_valid),
+        .bank_write_rsp_sub_id        (bank_write_rsp_sub_id),
+        .bank_write_rsp_non_cacheable (bank_write_rsp_non_cacheable),
+        .bank_write_rsp_error         (bank_write_rsp_error),
+        .bank_refill_handover_busy       (bank_refill_handover_busy),
+        .l2_error_pulse                (l2_error_pulse),
+        .l1_dcache_req_valid           (l1_dcache_req_valid),
+        .s0_dcache_req_ready           (s0_dcache_req_ready),
+        .l1_dcache_req                 (l1_dcache_req),
+        .l1_dcache_req_nc              (l1_dcache_req_nc),
+        .l1_dcache_req_mask            (l1_dcache_req_mask),
+        .l1d_rsp_valid                 (l1d_rsp_valid),
+        .l1d_rsp_ready                 (l1d_rsp_ready),
+        .l1d_rsp_data                  (l1d_rsp_data),
+        .l1d_rsp_err                   (l1d_rsp_err)
     );
 
-    // sticky error flags: set by the first L2 error answer or the first AMO lock time-out; cleared only by reset
+    // sticky error flag: set by the first L2 error answer (l1d_rsp_err); cleared only by reset
     always @(posedge clk) begin
-        if (rst)         mem_err <= 1'b0;
-        else if (l2_err) mem_err <= 1'b1;
+        if (rst)         l2_error_sticky <= 1'b0;
+        else if (l2_error_pulse) l2_error_sticky <= 1'b1;
     end
 
-    always @(posedge clk) begin
-        if (rst)               amo_err <= 1'b0;
-        else if (|bk_lock_err) amo_err <= 1'b1;
-    end
+    // Step 4 (2026-12-03, option B): the AMO lock time-out sticky register is removed. Same value as before in every cycle:
+    // it was set only by |bank_amo_lock_timeout, and every bank drives that pulse as the constant 0 (l1d_reservation_unit).
+    assign amo_lock_timeout_sticky = 1'b0;   // reserved: the AMO lock is retired (cache_v2_bank_pipe), never 1
 
     // ======================================================================
     // Flush / clean control: start every bank, pulse the completion output
@@ -836,38 +923,38 @@ module l1d_top #(
     // ======================================================================
     // FLUSH / CLEAN CONTROL: start every bank, and pulse the completion output when ALL banks have finished. A request while one
     // is running is ignored; flush wins if both arrive together.
-    //   mt_busy a walk is running   mt_fin banks that have finished   mt_fin_now = mt_fin | the banks finishing this cycle
+    //   maintenance_busy_q a walk is running   maintenance_banks_done_q banks that have finished   maintenance_banks_done_now = maintenance_banks_done_q | the banks finishing this cycle
     // ======================================================================
-    reg          mt_busy;
-    reg [NB-1:0] mt_fin;              // banks that have finished
-    wire [NB-1:0] mt_fin_now = mt_fin | mt_done;
+    reg          maintenance_busy_q;
+    reg [BANKS-1:0] maintenance_banks_done_q;              // banks that have finished
+    wire [BANKS-1:0] maintenance_banks_done_now = maintenance_banks_done_q | bank_maintenance_done;
 
     always @(posedge clk) begin
         if (rst) begin
-            mt_busy        <= 1'b0;
-            mt_start       <= 1'b0;
-            mt_op          <= MAINT_CLEAN;
-            mt_fin         <= {NB{1'b0}};
+            maintenance_busy_q        <= 1'b0;
+            maintenance_start_q       <= 1'b0;
+            maintenance_operation_q          <= MAINTENANCE_CLEAN;
+            maintenance_banks_done_q         <= {BANKS{1'b0}};
             flush_complete <= 1'b0;
             clean_complete <= 1'b0;
         end else begin
-            mt_start       <= 1'b0;
+            maintenance_start_q       <= 1'b0;
             flush_complete <= 1'b0;
             clean_complete <= 1'b0;
-            if (!mt_busy) begin
-                if (flush || clean) begin
-                    mt_busy  <= 1'b1;
-                    mt_start <= 1'b1;
-                    mt_op    <= flush ? MAINT_FLUSH : MAINT_CLEAN;
-                    mt_fin   <= {NB{1'b0}};
+            if (!maintenance_busy_q) begin
+                if (flush_request || clean_request) begin
+                    maintenance_busy_q  <= 1'b1;
+                    maintenance_start_q <= 1'b1;
+                    maintenance_operation_q    <= flush_request ? MAINTENANCE_FLUSH : MAINTENANCE_CLEAN;
+                    maintenance_banks_done_q   <= {BANKS{1'b0}};
                 end
-            end else if (&mt_fin_now) begin
-                mt_busy        <= 1'b0;
-                mt_fin         <= {NB{1'b0}};
-                flush_complete <= (mt_op == MAINT_FLUSH);
-                clean_complete <= (mt_op == MAINT_CLEAN);
+            end else if (&maintenance_banks_done_now) begin
+                maintenance_busy_q        <= 1'b0;
+                maintenance_banks_done_q         <= {BANKS{1'b0}};
+                flush_complete <= (maintenance_operation_q == MAINTENANCE_FLUSH);
+                clean_complete <= (maintenance_operation_q == MAINTENANCE_CLEAN);
             end else begin
-                mt_fin <= mt_fin_now;
+                maintenance_banks_done_q <= maintenance_banks_done_now;
             end
         end
     end
@@ -875,109 +962,6 @@ module l1d_top #(
 // ---- simulation-only trace: one entry per ROB index. Checks that an index is not reused before its response (a valid_cpu_N held for
 //      more than one cycle shows up like this), reports the latency of every response, and reports any request that waits
 //      L1D_DBG_WD cycles or more. ----
-`ifdef L1D_DEBUG
-    // ======================================================================
-    // Debug trace (simulation only): one entry per ROB index. Checks that an
-    // index is not reused before its response (a valid_cpu held for more than
-    // one cycle shows up like this), reports the latency of every response,
-    // and reports any request that waits L1D_DBG_WD cycles or more.
-    // ======================================================================
-    // A2: one entry per (port, ROB index): entry number = port * 2**IDX_BITS + index (each port has its own ROB indexes)
-    localparam DBG_N = LSU_PORTS * (1 << IDX_BITS);   // trace entries, DBG_N = 4 * 8 = 32
-    reg              dbg_ov [0:DBG_N-1];      // outstanding
-    reg              dbg_ow [0:DBG_N-1];      // store
-    reg              dbg_oc [0:DBG_N-1];      // cacheable
-    reg [ADDR_W-1:0] dbg_oa [0:DBG_N-1];      // address
-    integer          dbg_ot [0:DBG_N-1];      // issue cycle
-    integer          dbg_cyc, dbg_i, dbg_age;   // cycle counter, entry loop, age
-
-    initial begin
-        dbg_cyc = 0;
-        for (dbg_i = 0; dbg_i < DBG_N; dbg_i = dbg_i + 1) dbg_ov[dbg_i] = 1'b0;
-    end
-
-    // an answer taken by the LSU on port port_num: check it was outstanding and print its latency
-    task dbg_answer;
-        input integer        port_num;                // the response port, 0..3
-        input                answer_valid;            // an answer is shown
-        input                answer_taken;            // the LSU takes it (read enable)
-        input [IDX_BITS-1:0] answer_idx;              // its ROB index, 3 bits
-        integer              entry_num;               // trace entry of (port, index)
-        begin
-            if (answer_valid && answer_taken) begin
-                entry_num = port_num * (1 << IDX_BITS) + answer_idx;
-                if (!dbg_ov[entry_num])
-                    $display("[%0t] L1D TOP  ERROR port %0d response for idx %0d, which is not outstanding", $time, port_num, answer_idx);
-                else
-                    $display("[%0t] L1D TOP  DONE  port %0d idx=%0d %s %s addr=%h latency=%0d cycles",
-                             $time, port_num, answer_idx, (dbg_ow[entry_num] ? "ST" : "LD"), (dbg_oc[entry_num] ? "C " : "NC"),
-                             dbg_oa[entry_num], dbg_cyc - dbg_ot[entry_num]);
-                dbg_ov[entry_num] = 1'b0;
-            end
-        end
-    endtask
-    // a new request on port port_num: an index may be reused only after its answer
-    task dbg_request;
-        input integer        port_num;                // the request port, 0..3
-        input                request_valid;           // a request this cycle
-        input [IDX_BITS-1:0] request_idx;             // its ROB index, 3 bits
-        input [ADDR_W-1:0]   request_addr;            // its address, 64 bits
-        input                request_is_write;        // a store / SC / AMO / vector store
-        input                request_cacheable;       // cacheable
-        integer              entry_num;               // trace entry of (port, index)
-        begin
-            if (request_valid) begin
-                entry_num = port_num * (1 << IDX_BITS) + request_idx;
-                if (dbg_ov[entry_num])
-                    $display("[%0t] L1D TOP  ERROR port %0d idx %0d reused while still outstanding (old addr %h, issued %0d cycles ago; new addr %h). valid_cpu_N must be 1 for exactly one cycle per request, and an index may be reused only after its response.",
-                             $time, port_num, request_idx, dbg_oa[entry_num], dbg_cyc - dbg_ot[entry_num], request_addr);
-                dbg_ov[entry_num] = 1'b1;
-                dbg_ow[entry_num] = request_is_write;
-                dbg_oc[entry_num] = request_cacheable;
-                dbg_oa[entry_num] = request_addr;
-                dbg_ot[entry_num] = dbg_cyc;
-            end
-        end
-    endtask
-
-    always @(posedge clk) begin
-        if (rst) begin
-            dbg_cyc = 0;
-            for (dbg_i = 0; dbg_i < DBG_N; dbg_i = dbg_i + 1) dbg_ov[dbg_i] = 1'b0;
-        end else begin
-            dbg_cyc = dbg_cyc + 1;
-            // answers taken and new requests, port by port
-            dbg_answer(0, final_r_cache_hit_from_scheduler_0, read_enable_from_lsu_0, final_r_idx_from_scheduler_0);
-            dbg_answer(1, final_r_cache_hit_from_scheduler_1, read_enable_from_lsu_1, final_r_idx_from_scheduler_1);
-            dbg_answer(2, final_r_cache_hit_from_scheduler_2, read_enable_from_lsu_2, final_r_idx_from_scheduler_2);
-            dbg_answer(3, final_r_cache_hit_from_scheduler_3, read_enable_from_lsu_3, final_r_idx_from_scheduler_3);
-            dbg_request(0, req_valid_0, idx_from_cpu_0, PC_from_cpu_0, 1'b0, cacheable_0);
-            dbg_request(1, req_valid_1, idx_from_cpu_1, PC_from_cpu_1, 1'b0, cacheable_1);
-            dbg_request(2, req_valid_2, idx_from_cpu_2, PC_from_cpu_2, 1'b1, cacheable_2);
-            dbg_request(3, req_valid_3, idx_from_cpu_3, PC_from_cpu_3, rd_wr_cpu_3, 1'b1);
-            // watchdog
-            for (dbg_i = 0; dbg_i < DBG_N; dbg_i = dbg_i + 1) begin
-                dbg_age = dbg_cyc - dbg_ot[dbg_i];
-                if (dbg_ov[dbg_i] && dbg_age > 0 && (dbg_age % `L1D_DBG_WD) == 0)
-                    $display("[%0t] L1D TOP  STUCK port %0d idx=%0d %s %s addr=%h (bank %0d) has waited %0d cycles for its response; stop (ports 3..0)=%b, output valid=%b, read_enable=%b",
-                             $time, dbg_i / (1 << IDX_BITS), dbg_i % (1 << IDX_BITS), (dbg_ow[dbg_i] ? "ST" : "LD"), (dbg_oc[dbg_i] ? "C " : "NC"),
-                             dbg_oa[dbg_i], dbg_oa[dbg_i][BANK_LSB +: BANK_W], dbg_age,
-                             {stop_3, stop_2, stop_1, stop_0},
-                             {final_r_cache_hit_from_scheduler_3, final_r_cache_hit_from_scheduler_2, final_r_cache_hit_from_scheduler_1, final_r_cache_hit_from_scheduler_0},
-                             {read_enable_from_lsu_3, read_enable_from_lsu_2, read_enable_from_lsu_1, read_enable_from_lsu_0});
-            end
-            // maintenance and errors
-            if (!mt_busy && (flush || clean))
-                $display("[%0t] L1D TOP  MAINT start %s", $time, flush ? "flush" : "clean");
-            if (mt_busy && (flush || clean))
-                $display("[%0t] L1D TOP  WARNING flush/clean request ignored: one is already running", $time);
-            if (mt_busy && (&mt_fin_now))
-                $display("[%0t] L1D TOP  MAINT all banks done", $time);
-            if (l2_err && !mem_err)
-                $display("[%0t] L1D TOP  ERROR L2 error answer: mem_err set", $time);
-        end
-    end
-`endif
 
 endmodule
 

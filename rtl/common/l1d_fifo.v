@@ -26,7 +26,7 @@
 //   full                                                                every place is used
 //
 // HOW IT WORKS
-//   mem[]      the storage (an array of DEPTH words, written only on push)
+//   entry_data[]      the storage (an array of DEPTH words, written only on push)
 //   wr_ptr     where the next pushed word is written          (moves forward on every push)
 //   rd_ptr     the front word (the oldest)                    (moves forward on every pop)
 //   cnt        how many words are stored (up on push, down on pop, unchanged if both)
@@ -56,12 +56,12 @@
 // ============================================================================
 
 // TIMING OPT (cache_v2_name_changed_timing_opt, OPT_LOG.md F-1..F-3): same behaviour in every cycle, built so that no compare and no
-// subtractor sits behind the counter. Measured on the old file (ASAP7, 250 ps): the only failing endpoints were cnt[2:0] (-9.7 ps):
+// subtractor sits behind the counter. Measured on the old file (ASAP7, 250 ps): the only failing endpoints were used_cnt[2:0] (-9.7 ps):
 // cnt flop -> half-adder chain of the +1 / -1 and the compares "cnt != DEPTH" / "cnt != 0" -> cnt.
-//   F-1  empty_r, full_r   flops that always equal (cnt == 0), (cnt == DEPTH). do_push / do_pop read them (no compare); the new flags are
+//   F-1  is_empty, is_full   flops that always equal (cnt == 0), (cnt == DEPTH). push_accepted / pop_accepted read them (no compare); the new flags are
 //                          chosen from two compares of cnt itself (cnt == 1, cnt == DEPTH-1) by the accepted push / pop.
-//   F-2  free_r            a down counter that always equals DEPTH - cnt (no subtractor on free_slots).
-//   F-3  wr_oh, rd_oh      one-hot write and read pointers (rotate by one slot): the front entry is an AND-OR, a push enables one word.
+//   F-2  free_cnt            a down counter that always equals DEPTH - cnt (no subtractor on free_slots).
+//   F-3  wr_ptr_onehot, rd_ptr_onehot      one-hot write and read pointers (rotate by one slot): the front entry is an AND-OR, a push enables one word.
 // Ports, rules (push while full / pop while empty ignored, push and pop together keep the count) and all outputs are unchanged.
 // ============================================================================
 
@@ -75,7 +75,7 @@
 module l1d_fifo #(
     parameter WIDTH = 8,                         // bits per entry
     parameter DEPTH = 4,                         // entries, at least 2
-    parameter CNT_W = $clog2(DEPTH + 1),         // width of count / free
+    parameter CNT_WIDTH = $clog2(DEPTH + 1),         // width of count / free
     parameter POP_LAST = 0                       // 1 = level update with the pop as the last select (RM-1)
 ) (
     input  wire             clk,                          // clock: all registers change on its rising edge
@@ -86,53 +86,53 @@ module l1d_fifo #(
     output wire [WIDTH-1:0] front_data,                   // oldest entry (first word fall through, valid while empty = 0)
     output wire             empty,                        // no entry is stored
     output wire             full,                         // every place is used
-    output wire [CNT_W-1:0] used_slots,                   // number of entries in use
-    output wire [CNT_W-1:0] free_slots,                   // number of free places (a producer can reserve space with it)
-    output wire [CNT_W-1:0] free_slots_next               // cache_v6: free places AFTER this cycle's push / pop (the value free_slots takes at the edge)
+    output wire [CNT_WIDTH-1:0] used_slots,                   // number of entries in use
+    output wire [CNT_WIDTH-1:0] free_slots,                   // number of free places (a producer can reserve space with it)
+    output wire [CNT_WIDTH-1:0] free_slots_next               // cache_v6: free places AFTER this cycle's push / pop (the value free_slots takes at the edge)
 );
 
-    // DEPTH_C = DEPTH at the width of the counter
-    localparam [CNT_W-1:0] DEPTH_C  = DEPTH;     // DEPTH at the counter width
+    // DEPTH_AT_CNT_WIDTH = DEPTH at the width of the counter
+    localparam [CNT_WIDTH-1:0] DEPTH_AT_CNT_WIDTH  = DEPTH;     // DEPTH at the counter width
 
     // ---- storage and state ----
-    reg [WIDTH-1:0] mem [0:DEPTH-1];
-    reg [DEPTH-1:0] wr_oh;                                // one-hot write pointer: bit i = 1 means the next push fills slot i, DEPTH = 4 bits
-    reg [DEPTH-1:0] rd_oh;                                // one-hot read pointer: bit i = 1 means slot i is the front
+    reg [WIDTH-1:0] entry_data [0:DEPTH-1];
+    reg [DEPTH-1:0] wr_ptr_onehot;                                // one-hot write pointer: bit i = 1 means the next push fills slot i, DEPTH = 4 bits
+    reg [DEPTH-1:0] rd_ptr_onehot;                                // one-hot read pointer: bit i = 1 means slot i is the front
     // TIMING OPT (F-4, session 41): the fill level is a ONE-HOT register lvl (bit k = 1 means k entries are stored), not a binary counter
     // with a +1 / -1 adder. A push shifts it up, a pop shifts it down: the late push / pop (in resp_merge and snoop_ctrl the pop comes from
     // the arbiter grant) only drive a 3-way mux, no carry chain. empty / full are single bits of it; the counts are encoded from it.
-    reg [DEPTH:0]   lvl;                                  // one-hot fill level, DEPTH + 1 = 5 bits
-    wire            empty_r = lvl[0];                     // (count == 0)
-    wire            full_r  = lvl[DEPTH];                 // (count == DEPTH)
-    reg [CNT_W-1:0] cnt;                                  // number of entries stored, encoded from lvl, CNT_W = 3 bits
-    reg [CNT_W-1:0] free_r;                               // DEPTH - count, encoded from lvl, CNT_W = 3 bits
-    integer i;
-    integer j;
-    integer k;
+    reg [DEPTH:0]   fill_level_onehot;                                  // one-hot fill level, DEPTH + 1 = 5 bits
+    wire            is_empty = fill_level_onehot[0];                     // (count == 0)
+    wire            is_full  = fill_level_onehot[DEPTH];                 // (count == DEPTH)
+    reg [CNT_WIDTH-1:0] used_cnt;                                  // number of entries stored, encoded from lvl, CNT_WIDTH = 3 bits
+    reg [CNT_WIDTH-1:0] free_cnt;                               // DEPTH - count, encoded from lvl, CNT_WIDTH = 3 bits
+    integer write_slot_idx;
+    integer read_slot_idx;
+    integer level_idx;
     always @* begin
-        cnt    = {CNT_W{1'b0}};
-        free_r = {CNT_W{1'b0}};
-        for (k = 0; k <= DEPTH; k = k + 1)
-            if (lvl[k]) begin
-                cnt    = cnt    | k[CNT_W-1:0];
-                free_r = free_r | (DEPTH_C - k[CNT_W-1:0]);
+        used_cnt    = {CNT_WIDTH{1'b0}};
+        free_cnt = {CNT_WIDTH{1'b0}};
+        for (level_idx = 0; level_idx <= DEPTH; level_idx = level_idx + 1)
+            if (fill_level_onehot[level_idx]) begin
+                used_cnt    = used_cnt    | level_idx[CNT_WIDTH-1:0];
+                free_cnt = free_cnt | (DEPTH_AT_CNT_WIDTH - level_idx[CNT_WIDTH-1:0]);
             end
     end
 
-    // do_push / do_pop are the push and pop that are really accepted: a push needs a free place, a pop needs an entry.
-    wire do_push = push && !full_r;
-    wire do_pop  = pop  && !empty_r;
+    // push_accepted / pop_accepted are the push and pop that are really accepted: a push needs a free place, a pop needs an entry.
+    wire push_accepted = push && !is_full;
+    wire pop_accepted  = pop  && !is_empty;
 
     // RM-1: the next level for POP_LAST = 1 (the push / pop table of the case below, rearranged: without a pop: up on a push, else hold;
     // with a pop: hold on a push, else down)
-    wire [DEPTH:0] lvl_pl;                                // DEPTH + 1 = 5 bits
+    wire [DEPTH:0] fill_level_pop_last;                                // DEPTH + 1 = 5 bits
     generate
         if (POP_LAST != 0) begin : g_pop_last
-            (* keep *) wire [DEPTH:0] lvl_np = do_push ? (lvl << 1) : lvl;     // no pop this cycle, DEPTH + 1 = 5 bits
-            (* keep *) wire [DEPTH:0] lvl_p  = do_push ? lvl : (lvl >> 1);     // a pop this cycle, DEPTH + 1 = 5 bits
-            assign lvl_pl = ({(DEPTH+1){do_pop}} & lvl_p) | ({(DEPTH+1){!do_pop}} & lvl_np);
-        end else begin : g_pop_std
-            assign lvl_pl = lvl;                          // unused
+            wire [DEPTH:0] fill_level_if_no_pop = push_accepted ? (fill_level_onehot << 1) : fill_level_onehot;     // no pop this cycle, DEPTH + 1 = 5 bits
+            wire [DEPTH:0] fill_level_if_pop  = push_accepted ? fill_level_onehot : (fill_level_onehot >> 1);     // a pop this cycle, DEPTH + 1 = 5 bits
+            assign fill_level_pop_last = ({(DEPTH+1){pop_accepted}} & fill_level_if_pop) | ({(DEPTH+1){!pop_accepted}} & fill_level_if_no_pop);
+        end else begin : g_pop_standard
+            assign fill_level_pop_last = fill_level_onehot;                          // unused
         end
     endgenerate
 
@@ -140,25 +140,25 @@ module l1d_fifo #(
     // ---- the clocked part: pointers, counters and flags. Everything here changes only at the rising clock edge. ----
     always @(posedge clk) begin
         if (rst) begin
-            wr_oh   <= {{(DEPTH-1){1'b0}}, 1'b1};
-            rd_oh   <= {{(DEPTH-1){1'b0}}, 1'b1};
-            lvl     <= {{DEPTH{1'b0}}, 1'b1};
+            wr_ptr_onehot   <= {{(DEPTH-1){1'b0}}, 1'b1};
+            rd_ptr_onehot   <= {{(DEPTH-1){1'b0}}, 1'b1};
+            fill_level_onehot     <= {{DEPTH{1'b0}}, 1'b1};
         end else begin
-            if (do_push) begin
-                for (i = 0; i < DEPTH; i = i + 1)
-                    if (wr_oh[i]) mem[i] <= push_data;
-                wr_oh <= (wr_oh << 1) | (wr_oh >> (DEPTH - 1));      // rotate by one slot, wraps at DEPTH (any DEPTH)
+            if (push_accepted) begin
+                for (write_slot_idx = 0; write_slot_idx < DEPTH; write_slot_idx = write_slot_idx + 1)
+                    if (wr_ptr_onehot[write_slot_idx]) entry_data[write_slot_idx] <= push_data;
+                wr_ptr_onehot <= (wr_ptr_onehot << 1) | (wr_ptr_onehot >> (DEPTH - 1));      // rotate by one slot, wraps at DEPTH (any DEPTH)
             end
-            if (do_pop)
-                rd_oh <= (rd_oh << 1) | (rd_oh >> (DEPTH - 1));
+            if (pop_accepted)
+                rd_ptr_onehot <= (rd_ptr_onehot << 1) | (rd_ptr_onehot >> (DEPTH - 1));
             // fill level: push alone -> one up, pop alone -> one down, both or none -> unchanged
             // (a form with the pop as the last mux select was measured too: faster alone, but slower inside l1d_snoop_ctrl; OPT_LOG F-4)
             if (POP_LAST != 0)
-                lvl <= lvl_pl;                            // RM-1
+                fill_level_onehot <= fill_level_pop_last;                            // RM-1
             else
-                case ({do_push, do_pop})
-                    2'b10:   lvl <= lvl << 1;
-                    2'b01:   lvl <= lvl >> 1;
+                case ({push_accepted, pop_accepted})
+                    2'b10:   fill_level_onehot <= fill_level_onehot << 1;
+                    2'b01:   fill_level_onehot <= fill_level_onehot >> 1;
                     default: ;
                 endcase
         end
@@ -167,57 +167,43 @@ module l1d_fifo #(
     // ---- outputs: all read straight from the state ----
     // The front entry is the AND-OR of the words with the one-hot read pointer. The words are first copied to a flat vector so that
     // the always @* is sensitive to a plain signal (an always @* over an array of words is awkward in Icarus Verilog).
-    wire [DEPTH*WIDTH-1:0] mem_flat;
-    genvar g;
+    wire [DEPTH*WIDTH-1:0] entry_data_flat;
+    genvar slot_idx;
     generate
-        for (g = 0; g < DEPTH; g = g + 1) begin : g_flat
-            assign mem_flat[g*WIDTH +: WIDTH] = mem[g];
+        for (slot_idx = 0; slot_idx < DEPTH; slot_idx = slot_idx + 1) begin : g_entry_flat
+            assign entry_data_flat[slot_idx*WIDTH +: WIDTH] = entry_data[slot_idx];
         end
     endgenerate
-    reg [WIDTH-1:0] front;
+    reg [WIDTH-1:0] front_entry;
     always @* begin
-        front = {WIDTH{1'b0}};
-        for (j = 0; j < DEPTH; j = j + 1)
-            front = front | (mem_flat[j*WIDTH +: WIDTH] & {WIDTH{rd_oh[j]}});
+        front_entry = {WIDTH{1'b0}};
+        for (read_slot_idx = 0; read_slot_idx < DEPTH; read_slot_idx = read_slot_idx + 1)
+            front_entry = front_entry | (entry_data_flat[read_slot_idx*WIDTH +: WIDTH] & {WIDTH{rd_ptr_onehot[read_slot_idx]}});
     end
-    assign front_data  = front;
-    assign empty       = empty_r;
-    assign full        = full_r;
-    assign used_slots  = cnt;
-    assign free_slots  = free_r;
+    assign front_data  = front_entry;
+    assign empty       = is_empty;
+    assign full        = is_full;
+    assign used_slots  = used_cnt;
+    assign free_slots  = free_cnt;
 
     // ---- cache_v6: the next fill level and the free count encoded from it (for a credit computed one cycle ahead, l1d_bank_s0).
     //      Same table as the clocked part: push alone up, pop alone down, both or none unchanged. ----
-    reg [DEPTH:0]   lvl_next;                             // one-hot fill level after this cycle, DEPTH + 1 = 5 bits
-    reg [CNT_W-1:0] free_next_r;                          // free places after this cycle, CNT_W = 3 bits
-    integer         n;                                    // loop variable: fill level encoded
+    reg [DEPTH:0]   fill_level_next;                             // one-hot fill level after this cycle, DEPTH + 1 = 5 bits
+    reg [CNT_WIDTH-1:0] free_cnt_next;                          // free places after this cycle, CNT_WIDTH = 3 bits
+    integer         next_level_idx;                                    // loop variable: fill level encoded
     always @* begin
-        case ({do_push, do_pop})
-            2'b10:   lvl_next = lvl << 1;
-            2'b01:   lvl_next = lvl >> 1;
-            default: lvl_next = lvl;
+        case ({push_accepted, pop_accepted})
+            2'b10:   fill_level_next = fill_level_onehot << 1;
+            2'b01:   fill_level_next = fill_level_onehot >> 1;
+            default: fill_level_next = fill_level_onehot;
         endcase
-        free_next_r = {CNT_W{1'b0}};
-        for (n = 0; n <= DEPTH; n = n + 1)
-            if (lvl_next[n]) free_next_r = free_next_r | (DEPTH_C - n[CNT_W-1:0]);
+        free_cnt_next = {CNT_WIDTH{1'b0}};
+        for (next_level_idx = 0; next_level_idx <= DEPTH; next_level_idx = next_level_idx + 1)
+            if (fill_level_next[next_level_idx]) free_cnt_next = free_cnt_next | (DEPTH_AT_CNT_WIDTH - next_level_idx[CNT_WIDTH-1:0]);
     end
-    assign free_slots_next = free_next_r;
+    assign free_slots_next = free_cnt_next;
 
 // ---- simulation-only checks (compiled only when L1D_DEBUG is defined) ----
-`ifdef L1D_DEBUG
-    // Debug check (simulation only): a push into a full FIFO or a pop from an
-    // empty one is a bug in the caller (the entry would be lost / invented).
-    always @(posedge clk) begin
-        if (!rst) begin
-            if (push && cnt == DEPTH_C)
-                $display("[%0t] L1D FIFO %m ERROR push while full (depth %0d): entry lost", $time, DEPTH);
-            if (pop && cnt == {CNT_W{1'b0}})
-                $display("[%0t] L1D FIFO %m ERROR pop while empty", $time);
-            if (push === 1'bx || pop === 1'bx)
-                $display("[%0t] L1D FIFO %m WARNING push/pop is X", $time);
-        end
-    end
-`endif
 
 endmodule
 

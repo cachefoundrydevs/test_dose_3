@@ -28,9 +28,9 @@
 // THE TWO BIG MACROS AT THE END OF THE FILE
 //   `L1D_PARAMS       the whole parameter list. Every module below l1d_top is written as
 //                         module l1d_xxx #(`L1D_PARAMS) ( ... ports ... );
-//                     so every module knows ADDR_W, LINE_BYTES, SETS, WAYS ... without
+//                     so every module knows ADDR_WIDTH, LINE_BYTES, SETS, WAYS ... without
 //                     retyping them. (Verilog-2005 has no "package", so a macro is used.)
-//   `L1D_PARAMS_PASS  the matching connection list  .ADDR_W(ADDR_W), .SETS(SETS) ...
+//   `L1D_PARAMS_PASS  the matching connection list  .ADDR_WIDTH(ADDR_WIDTH), .SETS(SETS) ...
 //                     used when a module is placed inside another:
 //                         l1d_xxx #(`L1D_PARAMS_PASS) u_xxx ( ... );
 //                     so one change at the top reaches every level of the hierarchy.
@@ -145,71 +145,71 @@
 // ---------------------------------------------------------------------------
 // A backslash at the end of a line means: the macro continues on the next line.
 `define L1D_PARAMS \
-    parameter ADDR_W           = `L1D_ADDR_W, \
+    parameter ADDR_WIDTH           = `L1D_ADDR_W, \
     parameter LINE_BYTES       = `L1D_LINE_BYTES, \
     parameter NUM_BANKS        = `L1D_NUM_BANKS, \
     parameter SETS             = `L1D_SETS, \
     parameter WAYS             = `L1D_WAYS, \
     parameter WRITE_DATA_WIDTH = `L1D_WRITE_DATA_WIDTH, \
-    parameter MEM_SIZE_BITS    = `L1D_MEM_SIZE_BITS, \
-    parameter MASTER_ID_BITS   = `L1D_MASTER_ID_BITS, \
-    parameter IDX_BITS         = `L1D_IDX_BITS, \
+    parameter ACCESS_SIZE_WIDTH    = `L1D_MEM_SIZE_BITS, \
+    parameter MASTER_ID_WIDTH   = `L1D_MASTER_ID_BITS, \
+    parameter ROB_IDX_WIDTH         = `L1D_IDX_BITS, \
     parameter LSU_BUF_DEPTH    = `L1D_LSU_BUF_DEPTH, \
-    parameter TRK_ENTRIES      = `L1D_TRK_ENTRIES, \
-    parameter TRK_REFILL_RSV   = `L1D_TRK_REFILL_RSV, \
+    parameter TRACKER_ENTRIES      = `L1D_TRK_ENTRIES, \
+    parameter TRACKER_REFILL_RESERVED   = `L1D_TRK_REFILL_RSV, \
     parameter MSHR_ENTRIES     = `L1D_MSHR_ENTRIES, \
     parameter MSHR_NC_ENTRIES  = `L1D_MSHR_NC_ENTRIES, \
     parameter VC_SLOTS         = `L1D_VC_SLOTS, \
-    parameter RESP_FIFO_DEPTH  = `L1D_RESP_FIFO_DEPTH, \
-    parameter REFILL_SKIP      = `L1D_REFILL_SKIP, \
+    parameter RSP_FIFO_DEPTH  = `L1D_RESP_FIFO_DEPTH, \
+    parameter REFILL_SKIP_CYCLES      = `L1D_REFILL_SKIP, \
     parameter SNP_BUF_DEPTH    = `L1D_SNP_BUF_DEPTH, \
-    parameter SNP_RESP_DEPTH   = `L1D_SNP_RESP_DEPTH, \
+    parameter SNP_RSP_FIFO_DEPTH   = `L1D_SNP_RESP_DEPTH, \
     parameter PF_FIFO_DEPTH    = `L1D_PF_FIFO_DEPTH, \
-    parameter SNP_STARVE       = `L1D_SNP_STARVE, \
-    parameter LOCK_TIMEOUT     = `L1D_LOCK_TIMEOUT, \
-    parameter RSV_CLR_ON_EVICT = `L1D_RSV_CLR_ON_EVICT, \
+    parameter REFILL_SNP_LOSS_MAX       = `L1D_SNP_STARVE, \
+    parameter AMO_LOCK_TIMEOUT     = `L1D_LOCK_TIMEOUT, \
+    parameter RESERVATION_CLEAR_ON_EVICT = `L1D_RSV_CLR_ON_EVICT, \
     parameter HAS_SNOOP        = `L1D_HAS_SNOOP, \
     parameter HAS_AMO          = `L1D_HAS_AMO, \
-    parameter AXI_DATA_W       = `L1D_AXI_DATA_W, \
-    parameter AXI_ADDR_W       = `L1D_AXI_ADDR_W, \
+    parameter AXI_DATA_WIDTH       = `L1D_AXI_DATA_W, \
+    parameter AXI_ADDR_WIDTH       = `L1D_AXI_ADDR_W, \
     parameter LSU_PORTS        = `L1D_LSU_PORTS, \
-    parameter PC_W             = `L1D_PC_W, \
-    parameter TRK_ALLOC_MAX    = `L1D_TRK_ALLOC_MAX, \
+    parameter PC_WIDTH             = `L1D_PC_W, \
+    parameter TRACKER_ALLOCATE_MAX    = `L1D_TRK_ALLOC_MAX, \
     parameter PF_MSHR_MAX      = `L1D_PF_MSHR_MAX, \
     parameter HAS_ECC          = `L1D_HAS_ECC, \
     parameter HAS_PF           = `L1D_HAS_PF
 
 `define L1D_PARAMS_PASS \
-    .ADDR_W(ADDR_W), \
+    .ADDR_WIDTH(ADDR_WIDTH), \
     .LINE_BYTES(LINE_BYTES), \
     .NUM_BANKS(NUM_BANKS), \
     .SETS(SETS), \
     .WAYS(WAYS), \
     .WRITE_DATA_WIDTH(WRITE_DATA_WIDTH), \
-    .MEM_SIZE_BITS(MEM_SIZE_BITS), \
-    .MASTER_ID_BITS(MASTER_ID_BITS), \
-    .IDX_BITS(IDX_BITS), \
+    .ACCESS_SIZE_WIDTH(ACCESS_SIZE_WIDTH), \
+    .MASTER_ID_WIDTH(MASTER_ID_WIDTH), \
+    .ROB_IDX_WIDTH(ROB_IDX_WIDTH), \
     .LSU_BUF_DEPTH(LSU_BUF_DEPTH), \
-    .TRK_ENTRIES(TRK_ENTRIES), \
-    .TRK_REFILL_RSV(TRK_REFILL_RSV), \
+    .TRACKER_ENTRIES(TRACKER_ENTRIES), \
+    .TRACKER_REFILL_RESERVED(TRACKER_REFILL_RESERVED), \
     .MSHR_ENTRIES(MSHR_ENTRIES), \
     .MSHR_NC_ENTRIES(MSHR_NC_ENTRIES), \
     .VC_SLOTS(VC_SLOTS), \
-    .RESP_FIFO_DEPTH(RESP_FIFO_DEPTH), \
-    .REFILL_SKIP(REFILL_SKIP), \
+    .RSP_FIFO_DEPTH(RSP_FIFO_DEPTH), \
+    .REFILL_SKIP_CYCLES(REFILL_SKIP_CYCLES), \
     .SNP_BUF_DEPTH(SNP_BUF_DEPTH), \
-    .SNP_RESP_DEPTH(SNP_RESP_DEPTH), \
+    .SNP_RSP_FIFO_DEPTH(SNP_RSP_FIFO_DEPTH), \
     .PF_FIFO_DEPTH(PF_FIFO_DEPTH), \
-    .SNP_STARVE(SNP_STARVE), \
-    .LOCK_TIMEOUT(LOCK_TIMEOUT), \
-    .RSV_CLR_ON_EVICT(RSV_CLR_ON_EVICT), \
+    .REFILL_SNP_LOSS_MAX(REFILL_SNP_LOSS_MAX), \
+    .AMO_LOCK_TIMEOUT(AMO_LOCK_TIMEOUT), \
+    .RESERVATION_CLEAR_ON_EVICT(RESERVATION_CLEAR_ON_EVICT), \
     .HAS_SNOOP(HAS_SNOOP), \
     .HAS_AMO(HAS_AMO), \
-    .AXI_DATA_W(AXI_DATA_W), \
-    .AXI_ADDR_W (AXI_ADDR_W), \
+    .AXI_DATA_WIDTH(AXI_DATA_WIDTH), \
+    .AXI_ADDR_WIDTH (AXI_ADDR_WIDTH), \
     .LSU_PORTS(LSU_PORTS), \
-    .PC_W(PC_W), \
-    .TRK_ALLOC_MAX(TRK_ALLOC_MAX), \
+    .PC_WIDTH(PC_WIDTH), \
+    .TRACKER_ALLOCATE_MAX(TRACKER_ALLOCATE_MAX), \
     .PF_MSHR_MAX(PF_MSHR_MAX), \
     .HAS_ECC(HAS_ECC), \
     .HAS_PF(HAS_PF)

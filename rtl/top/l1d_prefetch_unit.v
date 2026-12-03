@@ -28,14 +28,14 @@
 //   Every stage must complete in under 240 ps after place and route.
 //
 // INSTANTIATED BY
-//   l1d_top, instance u_prefetch (one copy, generate on HAS_PF).
+//   l1d_top, instance u_prefetch_unit (one copy, generate on HAS_PF).
 //   This module only connects the blocks (V-3.7).
 //
 // PARAMETERS (defaults from l1d_defines.vh)
-//   `L1D_PARAMS   all cache parameters; used here: NUM_BANKS (4), PC_W (64),
-//                 ADDR_W (64), LINE_BYTES (64)
+//   `L1D_PARAMS   all cache parameters; used here: NUM_BANKS (4), PC_WIDTH (64),
+//                 ADDR_WIDTH (64), LINE_BYTES (64)
 //   PF_HOLD_MAX   default 2: decision cycles of a request in the rank stage
-//   PF_PA_W       default 56: physical address bits the prefetchers use
+//   PF_PHYSICAL_ADDR_WIDTH       default 56: physical address bits the prefetchers use
 //   PF_REGION_BYTES default 2048: SMS region (32 lines of 64 bytes)
 //
 // PORTS (same as the 5-stage l1d_prefetch_unit; b = bank, [b*W +: W])
@@ -44,7 +44,7 @@
 //   train_valid/_pc/_addr/_is_store/_miss/_pf_hit/_no_train
 //                                in   4 / 4x64 / 4x64 / 4 / 4 / 4 / 4
 //   evict_valid, evict_line_addr in   4 / 4x58   the banks' eviction events
-//   pf_fb_valid/_line_addr/_result in 4 / 4x58 / 4x2  feedback (credits)
+//   pf_feedback_valid/_line_addr/_result in 4 / 4x58 / 4x2  feedback (credits)
 //   pf_req_ready                 in   4          bank b takes a hint (flop)
 //   pf_req_valid/_line_addr/_unique out 4 / 4x58 / 4  hints (registered)
 //
@@ -71,88 +71,88 @@
 module l1d_prefetch_unit #(
     `L1D_PARAMS,                                    // all cache parameters
     parameter PF_HOLD_MAX = `L1D_PF_HOLD_MAX,       // default 2: decision cycles
-    parameter PF_PA_W     = 56,                     // default 56 bits: PA width
+    parameter PF_PHYSICAL_ADDR_WIDTH     = 56,                     // default 56 bits: PA width
     parameter PF_REGION_BYTES = 2048                // default 2048 bytes: SMS region
 ) (
     clk, rst, pf_enable,
     train_valid, train_pc, train_addr, train_is_store, train_miss,
     train_pf_hit, train_no_train,
     evict_valid, evict_line_addr,
-    pf_fb_valid, pf_fb_line_addr, pf_fb_result,
+    pf_feedback_valid, pf_feedback_line_addr, pf_feedback_result,
     pf_req_ready, pf_req_valid, pf_req_line_addr, pf_req_unique
 );
     `include "l1d_fields.vh"
 
     // ---- local constants (value at the defaults) ----
-    localparam NB = NUM_BANKS;                     // banks, 4
-    localparam SMS_LIR_W = $clog2(PF_REGION_BYTES / LINE_BYTES); // 5 bits:
+    localparam BANKS = NUM_BANKS;                     // banks, 4
+    localparam SMS_LINE_IN_REGION_WIDTH = $clog2(PF_REGION_BYTES / LINE_BYTES); // 5 bits:
                                                    //   line in region
-    localparam SMS_PAT_W = (1 << SMS_LIR_W);       // 32 bits: footprint
+    localparam SMS_PATTERN_WIDTH = (1 << SMS_LINE_IN_REGION_WIDTH);       // 32 bits: footprint
 
     // ---- ports ----
     input  wire                      clk;               // clock
     input  wire                      rst;               // sync reset, high
     input  wire                      pf_enable;         // 1 = on
-    input  wire [NB-1:0]             train_valid;       // 4
-    input  wire [NB*PC_W-1:0]        train_pc;          // 4 x 64
-    input  wire [NB*ADDR_W-1:0]      train_addr;        // 4 x 64
-    input  wire [NB-1:0]             train_is_store;    // 4
-    input  wire [NB-1:0]             train_miss;        // 4
-    input  wire [NB-1:0]             train_pf_hit;      // 4
-    input  wire [NB-1:0]             train_no_train;    // 4
-    input  wire [NB-1:0]             evict_valid;       // 4
-    input  wire [NB*LINE_ADDR_W-1:0] evict_line_addr;   // 4 x 58
-    input  wire [NB-1:0]             pf_fb_valid;       // 4
-    input  wire [NB*LINE_ADDR_W-1:0] pf_fb_line_addr;   // 4 x 58 (A2: unused)
-    input  wire [NB*2-1:0]           pf_fb_result;      // 4 x 2 (A2: unused)
-    input  wire [NB-1:0]             pf_req_ready;      // 4
-    output wire [NB-1:0]             pf_req_valid;      // 4, registered
-    output wire [NB*LINE_ADDR_W-1:0] pf_req_line_addr;  // 4 x 58, registered
-    output wire [NB-1:0]             pf_req_unique;     // 4, registered
+    input  wire [BANKS-1:0]             train_valid;       // 4
+    input  wire [BANKS*PC_WIDTH-1:0]        train_pc;          // 4 x 64
+    input  wire [BANKS*ADDR_WIDTH-1:0]      train_addr;        // 4 x 64
+    input  wire [BANKS-1:0]             train_is_store;    // 4
+    input  wire [BANKS-1:0]             train_miss;        // 4
+    input  wire [BANKS-1:0]             train_pf_hit;      // 4
+    input  wire [BANKS-1:0]             train_no_train;    // 4
+    input  wire [BANKS-1:0]             evict_valid;       // 4
+    input  wire [BANKS*LINE_ADDR_WIDTH-1:0] evict_line_addr;   // 4 x 58
+    input  wire [BANKS-1:0]             pf_feedback_valid;       // 4
+    input  wire [BANKS*LINE_ADDR_WIDTH-1:0] pf_feedback_line_addr;   // 4 x 58 (A2: unused)
+    input  wire [BANKS*2-1:0]           pf_feedback_result;      // 4 x 2 (A2: unused)
+    input  wire [BANKS-1:0]             pf_req_ready;      // 4
+    output wire [BANKS-1:0]             pf_req_valid;      // 4, registered
+    output wire [BANKS*LINE_ADDR_WIDTH-1:0] pf_req_line_addr;  // 4 x 58, registered
+    output wire [BANKS-1:0]             pf_req_unique;     // 4, registered
 
     // ---- wires between the blocks ----
     wire                   stride_clear;   // satp write (not wired: 0)
-    wire                   s_valid;        // stride candidate (S3, comb.)
-    wire [NB:0]            s_valid_dp;     // NB+1 = 5: same, copies for
+    wire                   stride_valid;        // stride candidate (S3, comb.)
+    wire [BANKS:0]            stride_valid_copies;     // BANKS+1 = 5: same, copies for
                                            //   the rank data
-    wire [LINE_ADDR_W-1:0] s_line;         // 58 bits
-    wire [NB-1:0]          s_bank;         // 4
-    wire                   s_unique;       // ask unique
-    wire                   t_valid;        // stream candidate (flops)
-    wire [NB:0]            t_valid_dp;     // NB+1 = 5: same, copies for
+    wire [LINE_ADDR_WIDTH-1:0] stride_line_addr;         // 58 bits
+    wire [BANKS-1:0]          stride_bank_onehot;         // 4
+    wire                   stride_unique;       // ask unique
+    wire                   stream_valid;        // stream candidate (flops)
+    wire [BANKS:0]            stream_valid_copies;     // BANKS+1 = 5: same, copies for
                                            //   the rank data
-    wire [LINE_ADDR_W-1:0] t_line;         // 58 bits
-    wire [LINE_ADDR_W-1:0] t_line_scan;    // 58 bits: stream scan line
-    wire [LINE_ADDR_W-1:0] t_line_direct;  // 58 bits: stream direct line
-    wire                   t_pick_scan;    // t_line is the scan line
-    wire [NB-1:0]          t_bank;         // 4
-    wire                   t_unique;       // ask unique
-    wire                   t_held;         // stream offer still held
-    wire                   m_valid;        // SMS candidate (flops)
-    wire                   m_valid_dp;     // the same, data copy
-    wire [LINE_ADDR_W-1:0] m_line;         // 58 bits
-    wire [LINE_ADDR_W-1:0] m_line_scan;    // 58 bits: SMS scan line
-    wire [LINE_ADDR_W-1:0] m_line_direct;  // 58 bits: SMS direct line
-    wire                   m_pick_scan;    // m_line is the scan line
-    wire [NB-1:0]          m_bank;         // 4
-    wire                   m_held;         // SMS offer still held
+    wire [LINE_ADDR_WIDTH-1:0] stream_line_addr;         // 58 bits
+    wire [LINE_ADDR_WIDTH-1:0] stream_scan_line_addr;    // 58 bits: stream scan line
+    wire [LINE_ADDR_WIDTH-1:0] stream_direct_line_addr;  // 58 bits: stream direct line
+    wire                   stream_pick_scan;    // stream_line_addr is the scan line
+    wire [BANKS-1:0]          stream_bank_onehot;         // 4
+    wire                   stream_unique;       // ask unique
+    wire                   stream_held;         // stream offer still held
+    wire                   sms_valid;        // SMS candidate (flops)
+    wire                   sms_valid_copy;     // the same, data copy
+    wire [LINE_ADDR_WIDTH-1:0] sms_line_addr;         // 58 bits
+    wire [LINE_ADDR_WIDTH-1:0] sms_scan_line_addr;    // 58 bits: SMS scan line
+    wire [LINE_ADDR_WIDTH-1:0] sms_direct_line_addr;  // 58 bits: SMS direct line
+    wire                   sms_pick_scan;    // sms_line_addr is the scan line
+    wire [BANKS-1:0]          sms_bank_onehot;         // 4
+    wire                   sms_held;         // SMS offer still held
     wire                   load_valid;     // SMS footprint (S3, from flops)
-    wire [PF_PA_W-OFFSET_W-SMS_LIR_W-1:0] load_region; // 45 bits
-    wire [SMS_LIR_W-1:0]   load_line;      // SMS_LIR_W = 5 bits, line in region
-    wire [SMS_LIR_W-1:0]   load_first;     // 5 bits
-    wire [NB-1:0]          load_first_bank;// 4
-    wire [SMS_LIR_W-1:0]   load_second;    // 5 bits, line after the first
-    wire [SMS_PAT_W-1:0]   load_rest;      // SMS_PAT_W = 32 bits
-    wire                   fb_unused;      // keeps lint quiet (A2)
+    wire [PF_PHYSICAL_ADDR_WIDTH-OFFSET_WIDTH-SMS_LINE_IN_REGION_WIDTH-1:0] load_region; // 45 bits
+    wire [SMS_LINE_IN_REGION_WIDTH-1:0]   load_trigger_line;      // SMS_LINE_IN_REGION_WIDTH = 5 bits, line in region
+    wire [SMS_LINE_IN_REGION_WIDTH-1:0]   load_first_line;     // 5 bits
+    wire [BANKS-1:0]          load_first_bank_onehot;// 4
+    wire [SMS_LINE_IN_REGION_WIDTH-1:0]   load_second_line;    // 5 bits, line after the first
+    wire [SMS_PATTERN_WIDTH-1:0]   load_rest_mask;      // SMS_PATTERN_WIDTH = 32 bits
+    wire                   feedback_unused;      // keeps lint quiet (A2)
 
     assign stride_clear = 1'b0;
-    assign fb_unused    = &{1'b0, pf_fb_line_addr, pf_fb_result};
+    assign feedback_unused    = &{1'b0, pf_feedback_line_addr, pf_feedback_result};
 
     l1d_pf3_stride #(
-        .NB         (NB),
-        .PC_W       (PC_W),
-        .ADDR_W     (ADDR_W),
-        .PA_W       (PF_PA_W),
+        .BANKS         (BANKS),
+        .PC_WIDTH       (PC_WIDTH),
+        .ADDR_WIDTH     (ADDR_WIDTH),
+        .PHYSICAL_ADDR_WIDTH       (PF_PHYSICAL_ADDR_WIDTH),
         .LINE_BYTES (LINE_BYTES)
     ) u_stride (
         .clk            (clk),
@@ -164,17 +164,17 @@ module l1d_prefetch_unit #(
         .train_is_store (train_is_store),
         .train_pc       (train_pc),
         .train_addr     (train_addr),
-        .cand_valid     (s_valid),
-        .cand_valid_dp  (s_valid_dp),
-        .cand_line      (s_line),
-        .cand_bank      (s_bank),
-        .cand_unique    (s_unique)
+        .candidate_valid     (stride_valid),
+        .candidate_valid_copies  (stride_valid_copies),
+        .candidate_line_addr      (stride_line_addr),
+        .candidate_bank_onehot      (stride_bank_onehot),
+        .candidate_unique    (stride_unique)
     );
 
     l1d_pf3_stream #(
-        .NB         (NB),
-        .ADDR_W     (ADDR_W),
-        .PA_W       (PF_PA_W),
+        .BANKS         (BANKS),
+        .ADDR_WIDTH     (ADDR_WIDTH),
+        .PHYSICAL_ADDR_WIDTH       (PF_PHYSICAL_ADDR_WIDTH),
         .LINE_BYTES (LINE_BYTES)
     ) u_stream (
         .clk            (clk),
@@ -186,25 +186,25 @@ module l1d_prefetch_unit #(
         .train_is_store (train_is_store),
         .train_miss     (train_miss),
         .train_pf_hit   (train_pf_hit),
-        .held           (t_held),
-        .cand_valid     (t_valid),
-        .cand_valid_dp  (t_valid_dp),
-        .cand_line      (t_line),
-        .cand_line_scan   (t_line_scan),
-        .cand_line_direct (t_line_direct),
-        .cand_pick_scan   (t_pick_scan),
-        .cand_bank      (t_bank),
-        .cand_unique    (t_unique)
+        .offer_held           (stream_held),
+        .candidate_valid     (stream_valid),
+        .candidate_valid_data  (stream_valid_copies),
+        .candidate_line      (stream_line_addr),
+        .candidate_line_scan   (stream_scan_line_addr),
+        .candidate_line_direct (stream_direct_line_addr),
+        .candidate_pick_scan   (stream_pick_scan),
+        .candidate_bank      (stream_bank_onehot),
+        .candidate_unique    (stream_unique)
     );
 
     l1d_pf3_sms_core #(
-        .NB         (NB),
-        .PC_W       (PC_W),
-        .ADDR_W     (ADDR_W),
-        .PA_W       (PF_PA_W),
+        .BANKS         (BANKS),
+        .PC_WIDTH       (PC_WIDTH),
+        .ADDR_WIDTH     (ADDR_WIDTH),
+        .PHYSICAL_ADDR_WIDTH       (PF_PHYSICAL_ADDR_WIDTH),
         .LINE_BYTES (LINE_BYTES),
         .REGION_BYTES (PF_REGION_BYTES),
-        .LINE_W     (LINE_ADDR_W)
+        .LINE_ADDR_WIDTH     (LINE_ADDR_WIDTH)
     ) u_sms_core (
         .clk             (clk),
         .rst             (rst),
@@ -217,73 +217,73 @@ module l1d_prefetch_unit #(
         .evict_line_addr (evict_line_addr),
         .load_valid      (load_valid),
         .load_region     (load_region),
-        .load_line       (load_line),
-        .load_first      (load_first),
-        .load_first_bank (load_first_bank),
-        .load_second     (load_second),
-        .load_rest       (load_rest)
+        .load_trigger_line       (load_trigger_line),
+        .load_first_line      (load_first_line),
+        .load_first_bank_onehot (load_first_bank_onehot),
+        .load_second_line     (load_second_line),
+        .load_rest_mask       (load_rest_mask)
     );
 
     l1d_pf3_sms_expand #(
-        .NB           (NB),
-        .LINE_W       (LINE_ADDR_W),
-        .REGION_NUM_W (PF_PA_W - OFFSET_W - SMS_LIR_W),
-        .LIR_W        (SMS_LIR_W)
+        .BANKS           (BANKS),
+        .LINE_ADDR_WIDTH       (LINE_ADDR_WIDTH),
+        .REGION_NUMBER_WIDTH (PF_PHYSICAL_ADDR_WIDTH - OFFSET_WIDTH - SMS_LINE_IN_REGION_WIDTH),
+        .LINE_IN_REGION_WIDTH        (SMS_LINE_IN_REGION_WIDTH)
     ) u_sms_expand (
         .clk             (clk),
         .rst             (rst),
         .pf_enable       (pf_enable),
         .load_valid      (load_valid),
         .load_region     (load_region),
-        .load_line       (load_line),
-        .load_first      (load_first),
-        .load_first_bank (load_first_bank),
-        .load_second     (load_second),
-        .load_rest       (load_rest),
-        .held            (m_held),
-        .cand_valid      (m_valid),
-        .cand_line       (m_line),
-        .cand_bank       (m_bank),
-        .cand_valid_dp   (m_valid_dp),
-        .cand_line_scan  (m_line_scan),
-        .cand_line_direct(m_line_direct),
-        .cand_pick_scan  (m_pick_scan)
+        .load_trigger_line       (load_trigger_line),
+        .load_first_line      (load_first_line),
+        .load_first_bank_onehot (load_first_bank_onehot),
+        .load_second_line     (load_second_line),
+        .load_rest_mask       (load_rest_mask),
+        .offer_held            (sms_held),
+        .candidate_valid      (sms_valid),
+        .candidate_line       (sms_line_addr),
+        .candidate_bank       (sms_bank_onehot),
+        .candidate_valid_data   (sms_valid_copy),
+        .candidate_line_scan  (sms_scan_line_addr),
+        .candidate_line_direct(sms_direct_line_addr),
+        .candidate_pick_scan  (sms_pick_scan)
     );
 
     l1d_pf3_rank #(
-        .NB       (NB),
-        .LINE_W   (LINE_ADDR_W),
+        .BANKS       (BANKS),
+        .LINE_ADDR_WIDTH   (LINE_ADDR_WIDTH),
         .HOLD_MAX (PF_HOLD_MAX)
     ) u_rank (
         .clk           (clk),
         .rst           (rst),
         .pf_enable     (pf_enable),
         .pf_req_ready  (pf_req_ready),
-        .s_valid       (s_valid),
-        .s_valid_dp    (s_valid_dp),
-        .s_line        (s_line),
-        .s_bank        (s_bank),
-        .s_unique      (s_unique),
-        .t_valid       (t_valid),
-        .t_valid_dp    (t_valid_dp),
-        .t_line        (t_line),
-        .t_line_scan   (t_line_scan),
-        .t_line_direct (t_line_direct),
-        .t_pick_scan   (t_pick_scan),
-        .t_bank        (t_bank),
-        .t_unique      (t_unique),
-        .m_valid       (m_valid),
-        .m_valid_dp    (m_valid_dp),
-        .m_line        (m_line),
-        .m_line_scan   (m_line_scan),
-        .m_line_direct (m_line_direct),
-        .m_pick_scan   (m_pick_scan),
-        .m_bank        (m_bank),
-        .fb_valid      (pf_fb_valid),
-        .t_held        (t_held),
-        .m_held        (m_held),
+        .stride_valid       (stride_valid),
+        .stride_valid_copies    (stride_valid_copies),
+        .stride_line_addr        (stride_line_addr),
+        .stride_bank_onehot        (stride_bank_onehot),
+        .stride_unique      (stride_unique),
+        .stream_valid       (stream_valid),
+        .stream_valid_copies    (stream_valid_copies),
+        .stream_line_addr        (stream_line_addr),
+        .stream_scan_line_addr   (stream_scan_line_addr),
+        .stream_direct_line_addr (stream_direct_line_addr),
+        .stream_pick_scan   (stream_pick_scan),
+        .stream_bank_onehot        (stream_bank_onehot),
+        .stream_unique      (stream_unique),
+        .sms_valid       (sms_valid),
+        .sms_valid_copy    (sms_valid_copy),
+        .sms_line_addr        (sms_line_addr),
+        .sms_scan_line_addr   (sms_scan_line_addr),
+        .sms_direct_line_addr (sms_direct_line_addr),
+        .sms_pick_scan   (sms_pick_scan),
+        .sms_bank_onehot        (sms_bank_onehot),
+        .pf_feedback_valid      (pf_feedback_valid),
+        .stream_held        (stream_held),
+        .sms_held        (sms_held),
         .pf_req_valid  (pf_req_valid),
-        .pf_req_line   (pf_req_line_addr),
+        .pf_req_line_addr   (pf_req_line_addr),
         .pf_req_unique (pf_req_unique)
     );
 

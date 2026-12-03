@@ -155,6 +155,8 @@ module l1d_resp_merge #(
                 .clk        (clk),
                 .rst        (rst),
                 .push       (fifo_push[bank_idx]),
+                .data_write (bank_response_valid[bank_idx]),      // 2g5-1: the data slot is written on every bank answer; the bypass
+                                                                    //   decision (late: other banks' answers) only moves the pointers
                 .push_data  (bank_response_packet[bank_idx*PACKET_WIDTH +: PACKET_WIDTH]),
                 .pop        (fifo_pop[bank_idx]),
                 .front_data (fifo_head_packet[bank_idx*PACKET_WIDTH +: PACKET_WIDTH]),

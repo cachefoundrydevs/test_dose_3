@@ -21,6 +21,13 @@
 //   used_slots                           (was count)                    number of entries in use
 //   free_slots                           (was free)                     number of free places (a producer can reserve space with it)
 //   push                                                                write push_data into the FIFO this cycle (ignored while full)
+//   data_write                                                          2g5-1: write push_data into the free slot at the write pointer
+//                                                                       (ignored while full); push must imply data_write. A data
+//                                                                       write without push stores into a slot that is not in the
+//                                                                       FIFO (pointers and level do not move), so nothing outside
+//                                                                       sees it; a caller whose push carries a late decision (a
+//                                                                       bypass) uses it to take that decision off the wide data
+//                                                                       enable. Callers without such a decision tie it to push.
 //   pop                                                                 remove the oldest entry this cycle (ignored while empty)
 //   empty                                                               no entry is stored
 //   full                                                                every place is used
@@ -82,6 +89,7 @@ module l1d_fifo #(
     input  wire             rst,                          // synchronous reset, active high (control state goes to its idle value)
     input  wire             push,                         // write push_data into the FIFO this cycle (ignored while full)
     input  wire [WIDTH-1:0] push_data,                    // data written into the FIFO when push = 1
+    input  wire             data_write,                   // 2g5-1: write push_data into the free slot at the write pointer (push implies it)
     input  wire             pop,                          // remove the oldest entry this cycle (ignored while empty)
     output wire [WIDTH-1:0] front_data,                   // oldest entry (first word fall through, valid while empty = 0)
     output wire             empty,                        // no entry is stored
@@ -121,6 +129,7 @@ module l1d_fifo #(
 
     // push_accepted / pop_accepted are the push and pop that are really accepted: a push needs a free place, a pop needs an entry.
     wire push_accepted = push && !is_full;
+    wire data_write_accepted = data_write && !is_full;          // 2g5-1: the free slot at the write pointer takes push_data
     wire pop_accepted  = pop  && !is_empty;
 
     // RM-1: the next level for POP_LAST = 1 (the push / pop table of the case below, rearranged: without a pop: up on a push, else hold;
@@ -145,8 +154,6 @@ module l1d_fifo #(
             fill_level_onehot     <= {{DEPTH{1'b0}}, 1'b1};
         end else begin
             if (push_accepted) begin
-                for (write_slot_idx = 0; write_slot_idx < DEPTH; write_slot_idx = write_slot_idx + 1)
-                    if (wr_ptr_onehot[write_slot_idx]) entry_data[write_slot_idx] <= push_data;
                 wr_ptr_onehot <= (wr_ptr_onehot << 1) | (wr_ptr_onehot >> (DEPTH - 1));      // rotate by one slot, wraps at DEPTH (any DEPTH)
             end
             if (pop_accepted)
@@ -167,6 +174,14 @@ module l1d_fifo #(
     // ---- outputs: all read straight from the state ----
     // The front entry is the AND-OR of the words with the one-hot read pointer. The words are first copied to a flat vector so that
     // the always @* is sensitive to a plain signal (an always @* over an array of words is awkward in Icarus Verilog).
+    // 2g5-1: the storage is written by data_write (push implies it), in its own process: the slot at the write
+    // pointer is free while the FIFO is not full, so a write without a push changes nothing that can be read
+    always @(posedge clk) begin
+        if (data_write_accepted) begin
+            for (write_slot_idx = 0; write_slot_idx < DEPTH; write_slot_idx = write_slot_idx + 1)
+                if (wr_ptr_onehot[write_slot_idx]) entry_data[write_slot_idx] <= push_data;
+        end
+    end
     wire [DEPTH*WIDTH-1:0] entry_data_flat;
     genvar slot_idx;
     generate

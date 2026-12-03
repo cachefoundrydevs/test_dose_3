@@ -36,6 +36,7 @@
 //   clk, rst                     in   1      clock; synchronous reset, active high
 //   s1_valid ... s1_snp_id, s1_kill in   regs   the S1 registers (from l1d_bank_r)
 //   s1_coded_tags, s1_coded_lines        in   228/2304  registered coded tags and lines of all ways
+//   s1_store_byte_en             in   64     2g5-1: store byte enables of s1_req, made one stage earlier in l1d_bank_r
 //   amo_lock_valid, amo_lock_line        in   1/58   the AMO-locked line (never chosen as a victim)
 //   install_state, install_is_swap, install_vc_slot   in   2/1/3  the MSHR entry being installed: its state, swap or not, its reserved VC slot
 //   install_is_pf               in   1      ... it is a prefetch (the installed line gets the pf bit)
@@ -74,7 +75,7 @@ module l1d_bank_s1 #(
 ) (
     clk, rst,
     s1_valid, s1_kind, s1_seat, s1_req, s1_mshr_id, s1_line_addr, s1_maintenance_way, s1_maintenance_is_flush, s1_snp_inv, s1_snp_id, s1_kill,
-    s1_coded_tags, s1_coded_lines,
+    s1_coded_tags, s1_coded_lines, s1_store_byte_en,
     amo_lock_valid, amo_lock_line,
     install_state, install_is_swap, install_vc_slot, install_is_pf, vc_has_free_slot, vc_free_slot,
     sc_reservation_matches, reservation_line_addr,
@@ -122,6 +123,7 @@ module l1d_bank_s1 #(
     input  wire                        s1_kill;                  // a fresh request cancelled in R
     input  wire [WAYS*CODED_TAG_WIDTH-1:0]     s1_coded_tags;              // the coded tags of all ways, WAYS*CODED_TAG_WIDTH = 228 bits
     input  wire [WAYS*CODED_LINE_WIDTH-1:0]     s1_coded_lines;                 // the coded lines of all ways, WAYS*CODED_LINE_WIDTH = 2304 bits
+    input  wire [LINE_BYTES-1:0]           s1_store_byte_en;           // 2g5-1: store byte enables of s1_req, made in R (l1d_bank_r), LINE_BYTES = 64 bits
     // ---- side inputs ----
     input  wire                        amo_lock_valid;               // reserved, always 0: AMO lock retired (was: a line of this bank is AMO-locked)
     input  wire [LINE_ADDR_WIDTH-1:0]      amo_lock_line;                // reserved, always 0: AMO lock retired (was: the locked line), 58 bits
@@ -701,20 +703,12 @@ module l1d_bank_s1 #(
     // ======================================================================
     // Store bytes and per-way load words
     // ======================================================================
-    reg  [LINE_BYTES-1:0] store_byte_en;                                 // byte enables of the store, 64 bits
     wire [LINE_WIDTH-1:0]     store_data_extended;                               // store data zero-extended to a line, 512 bits
     wire [LINE_WIDTH-1:0]     store_line_data;                                // store data at its byte position, 512 bits
-    integer byte_idx;                                                  // loop variable: byte of the line
-    reg  [OFFSET_WIDTH:0] access_bytes;                                   // bytes of the access: 1, 2, 4 or 8, OFFSET_WIDTH+1 = 7 bits
-    reg  [OFFSET_WIDTH:0] access_end_byte;                                // first byte after the access = offset + bytes = 1 .. 71, OFFSET_WIDTH+1 = 7 bits (never wraps)
     assign store_data_extended = {{(LINE_WIDTH-WRITE_DATA_WIDTH){1'b0}}, s1_write_data};
     assign store_line_data  = s1_whole_line ? vector_read_line_data : (store_data_extended << {s1_byte_offset, 3'b000});
-    always @* begin
-        access_bytes    = {{OFFSET_WIDTH{1'b0}}, 1'b1} << s1_access_size;          // 1 << size in OFFSET_WIDTH+1 = 7 bits (size code 0 .. 3)
-        access_end_byte = {1'b0, s1_byte_offset} + access_bytes;                   // OFFSET_WIDTH+1 = 7-bit sum, at most 63 + 8 = 71 < 128
-        for (byte_idx = 0; byte_idx < LINE_BYTES; byte_idx = byte_idx + 1)
-            store_byte_en[byte_idx] = s1_whole_line || ((byte_idx >= s1_byte_offset) && (byte_idx[OFFSET_WIDTH:0] < access_end_byte));   // byte_idx = 0 .. LINE_BYTES-1 = 0 .. 63 fits OFFSET_WIDTH+1 = 7 bits
-    end
+    // 2g5-1: the store byte enables (byte b when whole line, or offset <= b < offset + (1 << size)) are made in R from r_req and
+    // come in registered as s1_store_byte_en (same function of the same request bits); S1 only passes them to S2
     wire [WAYS*WRITE_DATA_WIDTH-1:0] s1_load_words;                // the load word of every way, 256 bits
     genvar word_way_idx;                                                  // loop variable: way
     generate
@@ -882,7 +876,7 @@ module l1d_bank_s1 #(
             s2_kill        <= s1_kill;
             s2_load_words       <= s1_load_words;
             s2_lines       <= s1_lines;
-            s2_store_byte_en       <= store_byte_en;
+            s2_store_byte_en       <= s1_store_byte_en;
             s2_store_line_data      <= store_line_data;
             s2_victim_wb_pend      <= s1_maintenance_valid;
             s2_tag_hit     <= s1_lsu && s1_cacheable && tag_hit;

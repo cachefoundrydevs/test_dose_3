@@ -213,6 +213,8 @@ module l1d_pf3_stride #(
     reg  [PAGE_HASH_WIDTH-1:0]      s2_event_page_hash_q;          // 10 bits (central copy)
     reg                  s2_event_is_store_q;          // store event (central copy)
     reg  [PAGE_NUMBER_WIDTH-1:0]     s2_event_page_number_q;         // 44 bits: page number
+    reg  [PC_TAG_WIDTH-1:0]     s2_event_pc_tag_q;          // PC_TAG_WIDTH = 12 bits: PC tag of the S2
+                                         //   event (central copy, 2g5-1)
     wire [EVENT_COPIES*SETS_PER_EVENT_COPY-1:0] copy_set_onehot;  // 16 x 1: set on bits, per copy
     wire [EVENT_COPIES*EVENT_WIDTH-1:0] copy_event_word;  // 16 x 49: event word, per copy
     wire [EVENT_COPIES*EVENT_WIDTH-1:0] copy_prev_event_word; // 16 x 49: the event before (alloc)
@@ -240,6 +242,8 @@ module l1d_pf3_stride #(
     reg                  s3_event_is_store_q;          // store event: unique
     reg  [PAGE_HASH_WIDTH-1:0]      s3_event_page_hash_q;          // 10 bits: filter key
     reg  [PAGE_NUMBER_WIDTH-1:0]     s3_event_page_number_q;         // 44 bits: candidate page
+    reg  [PC_TAG_WIDTH-1:0]     s3_event_pc_tag_q;          // PC_TAG_WIDTH = 12 bits: PC tag of the event
+                                         //   before the S2 event (central copy, 2g5-1)
     reg  [NUM_SETS-1:0]        set_fire_if_prev_idle_q;     // 16: a way of the set fired,
                                          //     target not filter slot 3
     reg  [NUM_SETS-1:0]        set_fire_if_prev_sent_q;     // 16: fired, not E-1's key
@@ -374,9 +378,8 @@ module l1d_pf3_stride #(
         integer lane_idx; // training lane
         for (lane_idx = 0; lane_idx < BANKS; lane_idx = lane_idx + 1) begin
             lane_prev_prev_key_match[lane_idx] =
-                (lane_pc_tag[lane_idx*PC_TAG_WIDTH +: PC_TAG_WIDTH]
-                 == copy_prev_event_word[EVENT_WIDTH-1 -: PC_TAG_WIDTH])
-                & (train_is_store[lane_idx] == copy_prev_event_word[EVENT_WIDTH-1-PC_TAG_WIDTH]);
+                (lane_pc_tag[lane_idx*PC_TAG_WIDTH +: PC_TAG_WIDTH] == s3_event_pc_tag_q)
+                & (train_is_store[lane_idx] == s3_event_is_store_q);
         end // for lane_idx
     end // always prev_prev_key_proc
 
@@ -435,12 +438,29 @@ module l1d_pf3_stride #(
         s2_event_page_hash_q  <= pick_page_hash;
         s2_event_is_store_q  <= pick_is_store;
         s2_event_page_number_q <= pick_page_number;
+        // 2g5-1: the PC tag of the picked event (its top field; the copies
+        // below load it only for their own set, so the E-2 key compare of
+        // prev_prev_key_proc reads this central pair instead)
+        s2_event_pc_tag_q <= pick_event_word_copies[EVENT_WIDTH-1 -: PC_TAG_WIDTH];
     end // always s1_reg_proc
 
     // ---- S1 -> S2: EVENT_COPIES copies of the event, each for TABLE_ENTRIES / EVENT_COPIES = 4 entries ----
     genvar event_copy_idx; // event register copy
     generate
         for (event_copy_idx = 0; event_copy_idx < EVENT_COPIES; event_copy_idx = event_copy_idx + 1) begin : g_event_copy
+            // 2g5-1 (timing, no function change): each copy loads the event
+            // only when the event is for one of its own sets, else it loads
+            // zero. A card reads the event word, the lane compares and the
+            // E-1 word only when its set has the event (own hit, fresh hit)
+            // or when its set allocated with the event before (that event
+            // was then loaded into this copy, so the E-1 word is exact).
+            // So every card sees the same values as before whenever it uses
+            // them. Why: the copies now hold different values, so synthesis
+            // keeps them apart (no keep attribute, SYNTH_RULES S-1) and each
+            // event bit drives the 4 cards of one set, not all 64 cards
+            // (the merged copy drove 401 loads, -1579 ps at 200 ps).
+            wire copy_set_picked; // 1 = the S1 event is for a set of this copy
+            assign copy_set_picked = |pick_set_onehot[event_copy_idx*SETS_PER_EVENT_COPY +: SETS_PER_EVENT_COPY];
             // the set-on bits of this copy's SETS_PER_EVENT_COPY sets (reset: no event)
             l1d_pf3_rep #(.WIDTH(SETS_PER_EVENT_COPY), .HAS_RESET(1), .HAS_LOAD_EN(0)) u_set_onehot_reg (
                 .clk (clk),
@@ -454,7 +474,8 @@ module l1d_pf3_stride #(
                 .clk (clk),
                 .rst (1'b0),
                 .load_en  (1'b1),
-                .stage_value   (pick_event_word_copies[(event_copy_idx/EVENTS_PER_PICK_COPY)*EVENT_WIDTH +: EVENT_WIDTH]),
+                .stage_value   (pick_event_word_copies[(event_copy_idx/EVENTS_PER_PICK_COPY)*EVENT_WIDTH +: EVENT_WIDTH]
+                                & {EVENT_WIDTH{copy_set_picked}}),   // EVENT_WIDTH = 49 bits, 0 for other sets
                 .copy_q   (copy_event_word[event_copy_idx*EVENT_WIDTH +: EVENT_WIDTH])
             );
             // the event's lane (one-hot) and "it has E-2's key": the
@@ -463,7 +484,8 @@ module l1d_pf3_stride #(
                 .clk (clk),
                 .rst (1'b0),
                 .load_en  (1'b1),
-                .stage_value   ({lane_pick_onehot, lane_prev_prev_key_match, lane_event_page_match, lane_prev_page_match}),
+                .stage_value   ({lane_pick_onehot, lane_prev_prev_key_match, lane_event_page_match, lane_prev_page_match}
+                                & {(4*BANKS){copy_set_picked}}),     // 4*BANKS = 16 bits, 0 for other sets
                 .copy_q   ({copy_event_lane_onehot[event_copy_idx*BANKS +: BANKS], copy_lane_prev_prev_key_match[event_copy_idx*BANKS +: BANKS],
                        copy_lane_event_page_match[event_copy_idx*BANKS +: BANKS], copy_lane_prev_page_match[event_copy_idx*BANKS +: BANKS]})
             );
@@ -748,6 +770,7 @@ module l1d_pf3_stride #(
         s3_event_is_store_q      <= s2_event_is_store_q;
         s3_event_page_hash_q      <= s2_event_page_hash_q;
         s3_event_page_number_q     <= s2_event_page_number_q;
+        s3_event_pc_tag_q          <= s2_event_pc_tag_q;   // 2g5-1: E-2 key (with s3_event_is_store_q)
     end // always s2_reg_proc
 
     // ======================================================================

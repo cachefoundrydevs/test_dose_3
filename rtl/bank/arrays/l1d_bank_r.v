@@ -58,6 +58,8 @@
 //   s1_valid ... s1_snp_id, s1_kill out  regs   the S1 registers (fields of the operation now in S1); s1_kill = cancelled
 //   s1_coded_tags                  out  228    the coded tags of all ways (registered SRAM output), WAYS*CODED_TAG_WIDTH = 4*57 bits
 //   s1_coded_lines                     out  2304   the coded lines of all ways (registered SRAM output), WAYS*CODED_LINE_WIDTH = 4*576 bits
+//   s1_store_byte_en               out  64     2g5-1: the store byte enables of s1_req, made in R from r_req and registered with it
+//                                              (the same function of the same packet bits that S1 used to compute; S1 now only copies it)
 //
 // WORKED EXAMPLE (a fresh load, the same set was written by a store in S2 one cycle earlier)
 //   c0  : the store is in S2 and writes its line (s2_line_wr = 1); the load issues fresh and its SRAM read starts.
@@ -82,7 +84,7 @@ module l1d_bank_r #(
     s2_store_or_refill_line, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag,
     s3_amo_valid, s3_way, s3_line_addr, s3_merged_line,
     s1_valid, s1_kind, s1_seat, s1_req, s1_mshr_id, s1_line_addr, s1_maintenance_way, s1_maintenance_is_flush, s1_snp_inv, s1_snp_id, s1_kill,
-    s1_coded_tags, s1_coded_lines
+    s1_coded_tags, s1_coded_lines, s1_store_byte_en
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
@@ -140,6 +142,7 @@ module l1d_bank_r #(
     output reg                         s1_kill;                  // a fresh request that was cancelled in R (ghost)
     output reg  [WAYS*CODED_TAG_WIDTH-1:0]     s1_coded_tags;              // the coded tags of all ways, WAYS*CODED_TAG_WIDTH = 228 bits
     output reg  [WAYS*CODED_LINE_WIDTH-1:0]     s1_coded_lines;                 // the coded lines of all ways, WAYS*CODED_LINE_WIDTH = 2304 bits
+    output reg  [LINE_BYTES-1:0]           s1_store_byte_en;           // 2g5-1: store byte enables of s1_req (made in R), LINE_BYTES = 64 bits
 
     // set numbers of the S2 and S3 writes and of the op in R
     wire [INDEX_WIDTH-1:0] s2_write_set;                                   // set of the S2 write, 6 bits
@@ -288,6 +291,31 @@ module l1d_bank_r #(
     assign r_kill   = r_fresh_cpu && (dependency_hit || last_write_hit || amo_write_hit);
 
     // ======================================================================
+    // 2g5-1 (timing, no function change): the store byte enables of the request, made here in R from r_req (a flop)
+    // instead of in S1 from s1_req. Same formula as S1 had: byte b is written when the access is a whole line, or when
+    // offset <= b < offset + (1 << size). s1_store_byte_en loads in the same cycles as s1_req (every cycle out of reset,
+    // both hold in reset), so s1_store_byte_en is always this function of s1_req. Why: in S1 the offset bits drive about
+    // 60 loads (load word select, store shifter) and the adder sat behind that buffer chain (-102 ps at 400 ps).
+    // Example: offset 6, size 1 (2 bytes) -> end byte 8 -> bytes 6 and 7 enabled.
+    // ======================================================================
+    wire [OFFSET_WIDTH-1:0]      r_byte_offset;                          // byte offset of the access in the line, OFFSET_WIDTH = 6 bits
+    wire [ACCESS_SIZE_WIDTH-1:0] r_access_size;                          // access size code 0 .. 3 (1, 2, 4, 8 bytes), ACCESS_SIZE_WIDTH = 2 bits
+    wire                         r_whole_line;                           // a whole-line VPU access
+    reg  [OFFSET_WIDTH:0]        r_access_bytes;                         // bytes of the access: 1, 2, 4 or 8, OFFSET_WIDTH+1 = 7 bits
+    reg  [OFFSET_WIDTH:0]        r_access_end_byte;                      // first byte after the access = offset + bytes = 1 .. 71, 7 bits
+    reg  [LINE_BYTES-1:0]        r_store_byte_en;                        // byte enables of the store, LINE_BYTES = 64 bits
+    integer                      byte_en_idx;                            // loop variable: byte of the line
+    assign r_byte_offset = r_req[REQ_ADDR_LSB +: OFFSET_WIDTH];
+    assign r_access_size = r_req[REQ_SIZE_LSB +: ACCESS_SIZE_WIDTH];
+    assign r_whole_line  = r_req[REQ_WHOLE_LINE_BIT];
+    always @* begin : store_byte_en_proc
+        r_access_bytes    = {{OFFSET_WIDTH{1'b0}}, 1'b1} << r_access_size;        // 1 << size in OFFSET_WIDTH+1 = 7 bits
+        r_access_end_byte = {1'b0, r_byte_offset} + r_access_bytes;               // 7-bit sum, at most 63 + 8 = 71 < 128 (never wraps)
+        for (byte_en_idx = 0; byte_en_idx < LINE_BYTES; byte_en_idx = byte_en_idx + 1)
+            r_store_byte_en[byte_en_idx] = r_whole_line || ((byte_en_idx >= r_byte_offset) && (byte_en_idx[OFFSET_WIDTH:0] < r_access_end_byte));   // byte_en_idx = 0 .. 63 fits 7 bits
+    end // always store_byte_en_proc
+
+    // ======================================================================
     // R -> S1 registers (the SRAM outputs are registered here: no logic between the SRAM and these flops)
     // ======================================================================
     always @(posedge clk) begin : r_to_s1_proc
@@ -307,6 +335,7 @@ module l1d_bank_r #(
             s1_kill     <= r_kill;
             s1_coded_tags <= r_coded_tags;
             s1_coded_lines    <= r_coded_lines;
+            s1_store_byte_en  <= r_store_byte_en;     // 2g5-1: with s1_req
         end
     end // always r_to_s1_proc
 

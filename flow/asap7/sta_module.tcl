@@ -39,6 +39,10 @@ report_checks -path_delay max -group_path_count 10 -fields {slew cap fanout} -di
 catch { if {[llength $ck] && [llength $dp]} { report_checks -path_delay max -from $ck -to $dp -group_path_count 12 -unique_paths_to_endpoint -fields {slew cap fanout} -digits 3 > ${prefix}_r2r_paths.rpt } }
 catch { if {[llength $ins] && [llength $dp]} { report_checks -path_delay max -from $ins -to $dp -group_path_count 6 -unique_paths_to_endpoint -fields {slew cap fanout} -digits 3 > ${prefix}_in2reg_paths.rpt } }
 report_checks -path_delay min -group_path_count 5 -fields {slew cap fanout} -digits 3 > ${prefix}_hold_paths.rpt
+# 2g5 timing work: every endpoint with its worst slack (one line each) and the 150 worst distinct endpoints in detail
+# (reporting only; the RESULT line above is unchanged)
+catch { report_checks -path_delay max -group_path_count 4000 -unique_paths_to_endpoint -format end -digits 3 > ${prefix}_endpoints.rpt }
+catch { report_checks -path_delay max -group_path_count 150 -unique_paths_to_endpoint -fields {fanout} -digits 3 > ${prefix}_top150_paths.rpt }
 check_setup -verbose > ${prefix}_check_setup.rpt
 catch { report_design_area } msg
 puts $msg

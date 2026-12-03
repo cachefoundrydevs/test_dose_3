@@ -151,6 +151,7 @@ module l1d_mshr_nc #(`L1D_PARAMS) (
         .clk        (clk),
         .rst        (rst),
         .push       (allocate_valid),
+        .data_write (allocate_valid),
         .push_data  ({allocate_port, allocate_seat, allocate_is_write, allocate_access_size, allocate_master_id, allocate_rob_index, allocate_addr, allocate_store_data}),
         .pop        (fifo_pop),
         .front_data (fifo_head),

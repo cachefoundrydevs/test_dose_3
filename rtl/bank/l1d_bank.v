@@ -288,6 +288,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     wire                    s1_kill;                      // a fresh request cancelled in R (ghost)
     wire [WAYS*CODED_TAG_WIDTH-1:0] s1_coded_tags;                  // registered coded tags of all ways, WAYS*CODED_TAG_WIDTH = 228 bits
     wire [WAYS*CODED_LINE_WIDTH-1:0] s1_coded_lines;                     // registered coded lines of all ways, WAYS*CODED_LINE_WIDTH = 2304 bits
+    wire [LINE_BYTES-1:0]           s1_store_byte_en;                   // 2g5-1: store byte enables of s1_req, made in R (u_bank_r -> u_bank_s1), 64 bits
     // ---- from u_bank_s1 (stage S1) ----
     wire                    refill_held;                       // the refill token in S1 is held (no victim-cache slot)
     wire                    reservation_clear_valid;              // a snoop or an eviction clears the reservation of reservation_clear_line
@@ -577,7 +578,8 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s3_amo_valid (s3_amo_valid), .s3_way (s3_way), .s3_line_addr (s3_line_addr), .s3_merged_line (s3_merged_line),
         .s1_valid (s1_valid), .s1_kind (s1_kind), .s1_seat (s1_seat), .s1_req (s1_req), .s1_mshr_id (s1_mshr_id),
         .s1_line_addr (s1_line_addr), .s1_maintenance_way (s1_maintenance_way), .s1_maintenance_is_flush (s1_maintenance_is_flush), .s1_snp_inv (s1_snp_inv), .s1_snp_id (s1_snp_id),
-        .s1_kill (s1_kill), .s1_coded_tags (s1_coded_tags), .s1_coded_lines (s1_coded_lines)
+        .s1_kill (s1_kill), .s1_coded_tags (s1_coded_tags), .s1_coded_lines (s1_coded_lines),
+        .s1_store_byte_en (s1_store_byte_en)                                                      // 2g5-1
     );
 
     l1d_bank_s1 #(`L1D_PARAMS_PASS, .BANK_ID(BANK_ID)) u_bank_s1 (
@@ -585,6 +587,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s1_valid (s1_valid), .s1_kind (s1_kind), .s1_seat (s1_seat), .s1_req (s1_req), .s1_mshr_id (s1_mshr_id),
         .s1_line_addr (s1_line_addr), .s1_maintenance_way (s1_maintenance_way), .s1_maintenance_is_flush (s1_maintenance_is_flush), .s1_snp_inv (s1_snp_inv), .s1_snp_id (s1_snp_id),
         .s1_kill (s1_kill), .s1_coded_tags (s1_coded_tags), .s1_coded_lines (s1_coded_lines),
+        .s1_store_byte_en (s1_store_byte_en),                                                     // 2g5-1
         .amo_lock_valid (amo_lock_valid), .amo_lock_line (amo_lock_line),
         .install_state (install_state), .install_is_swap (install_is_swap), .install_vc_slot (install_vc_slot), .install_is_pf (install_is_pf),
         .vc_has_free_slot (vc_has_free_slot), .vc_free_slot (vc_free_slot),

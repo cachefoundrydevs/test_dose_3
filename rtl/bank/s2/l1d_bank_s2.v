@@ -194,7 +194,7 @@ module l1d_bank_s2 #(
     snp_action_valid, snp_action_code, snp_action_wait_id,
     vc_snp_hit, vc_insert, vc_release,
     s3_amo_valid, s3_line_addr, s3_way, s3_old_line, s3_amo_byte_en, s3_amo_byte_offset, s3_amo_new_word,
-    s2_train_sent, train_valid, train_port, train_pc, train_addr, train_is_store, train_miss, train_pf_hit, train_no_train,
+    s2_train_sent, train_valid, train_port, train_pc, train_addr, train_triple_offset, train_is_store, train_miss, train_pf_hit, train_no_train,
     evict_valid, evict_line_addr,
     pf_feedback_valid, pf_feedback_line_addr, pf_feedback_result,
     ecc_correctable, ecc_uncorrectable
@@ -206,6 +206,8 @@ module l1d_bank_s2 #(
     localparam [WRITE_DATA_WIDTH-1:0] SC_FAIL_DATA_WORD = {{(WRITE_DATA_WIDTH-1){1'b0}}, SC_RESULT_FAIL};   // SC result word: 1 = fail, 64 bits
     localparam ALL_WAYS_SYNDROME_WIDTH  = WAYS * GRANULES * DATA_HAMMING_WIDTH;         // all data syndromes, 4*8*7 = 224 bits
     localparam HIT_WAY_SYNDROME_WIDTH = GRANULES * DATA_HAMMING_WIDTH;                // the syndromes of one way, 8*7 = 56 bits
+    localparam TRAIN_PAGE_OFFSET_WIDTH = $clog2(`L1D_PF_PAGE_BYTES);                // 2g5-5: page offset of the stride prefetcher, 12 bits
+    localparam TRAIN_TRIPLE_WIDTH = TRAIN_PAGE_OFFSET_WIDTH + 2;                       // 2g5-5: 3 x the page offset, 14 bits
     localparam ALL_WAYS_FIXABLE_WIDTH   = WAYS * GRANULES;                      // "correctable" per way and granule, 32 bits
     localparam ALL_TAG_SYNDROME_WIDTH = WAYS * TAG_HAMMING_WIDTH;                     // all tag syndromes, 4*6 = 24 bits
     // CB-3: the copies of s2_write_way from l1d_bank_s1; copy c is at s2_way_onehot_copy[c*WAYS +: WAYS]
@@ -381,6 +383,7 @@ module l1d_bank_s2 #(
     output reg  [PORT_IDX_WIDTH-1:0]           train_port;               // the request port, PORT_IDX_WIDTH = 2 bits
     output reg  [PC_WIDTH-1:0]             train_pc;                 // the instruction PC, 64 bits
     output reg  [ADDR_WIDTH-1:0]           train_addr;               // the byte address, ADDR_WIDTH = 64 bits
+    output reg  [TRAIN_TRIPLE_WIDTH-1:0]   train_triple_offset;      // 2g5-5: 3 x the page offset of train_addr, TRAIN_TRIPLE_WIDTH = 14 bits (for the stride prefetcher)
     output reg                         train_is_store;           // store class
     output reg                         train_miss;               // the access missed (no served hit)
     output reg                         train_pf_hit;             // the access hit a prefetched line (first use)
@@ -448,6 +451,10 @@ module l1d_bank_s2 #(
     assign s2_is_sc   = s2_is_atomic && !s2_read_modify_write &&  s2_store;
     assign s2_is_amo    = s2_is_atomic && s2_read_modify_write;                      // a one-request AMO (computed in S2, written in S3)
     assign s2_addr    = s2_req[REQ_ADDR_LSB +: ADDR_WIDTH];
+    // 2g5-5: 3 x page offset (offset + 2 x offset) for the stride prefetcher's train record; s2_req is a flop, so the add runs
+    // early in S2 instead of after the train_addr flop in the prefetcher's S1 (same value, one stage earlier)
+    wire [TRAIN_TRIPLE_WIDTH-1:0] s2_triple_offset = {2'b00, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0]}
+                                                   + {1'b0, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0], 1'b0};   // TRAIN_TRIPLE_WIDTH = 14 bits
     assign s2_byte_offset     = s2_addr[OFFSET_WIDTH-1:0];
     assign s2_access_size    = s2_req[REQ_SIZE_LSB +: ACCESS_SIZE_WIDTH];
     assign s2_master_id   = s2_req[REQ_MASTER_ID_LSB +: MASTER_ID_WIDTH];
@@ -1299,6 +1306,7 @@ module l1d_bank_s2 #(
         train_port      <= s2_port;
         train_pc        <= s2_seat_pc;
         train_addr      <= s2_addr;
+        train_triple_offset <= s2_triple_offset;   // 2g5-5: the stride prefetcher's 3 x offset add, one stage earlier (same value)
         train_is_store  <= s2_store;
         train_miss      <= !s2_hit;
         train_pf_hit    <= s2_pf_hit;

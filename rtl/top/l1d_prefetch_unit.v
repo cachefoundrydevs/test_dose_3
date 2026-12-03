@@ -75,7 +75,7 @@ module l1d_prefetch_unit #(
     parameter PF_REGION_BYTES = 2048                // default 2048 bytes: SMS region
 ) (
     clk, rst, pf_enable,
-    train_valid, train_pc, train_addr, train_is_store, train_miss,
+    train_valid, train_pc, train_addr, train_triple_offset, train_is_store, train_miss,
     train_pf_hit, train_no_train,
     evict_valid, evict_line_addr,
     pf_feedback_valid, pf_feedback_line_addr, pf_feedback_result,
@@ -85,6 +85,7 @@ module l1d_prefetch_unit #(
 
     // ---- local constants (value at the defaults) ----
     localparam BANKS = NUM_BANKS;                     // banks, 4
+    localparam TRAIN_TRIPLE_WIDTH = $clog2(`L1D_PF_PAGE_BYTES) + 2;   // 2g5-5: 3 x the stride prefetcher's page offset, 12 + 2 = 14 bits
     localparam SMS_LINE_IN_REGION_WIDTH = $clog2(PF_REGION_BYTES / LINE_BYTES); // 5 bits:
                                                    //   line in region
     localparam SMS_PATTERN_WIDTH = (1 << SMS_LINE_IN_REGION_WIDTH);       // 32 bits: footprint
@@ -96,6 +97,7 @@ module l1d_prefetch_unit #(
     input  wire [BANKS-1:0]             train_valid;       // 4
     input  wire [BANKS*PC_WIDTH-1:0]        train_pc;          // 4 x 64
     input  wire [BANKS*ADDR_WIDTH-1:0]      train_addr;        // 4 x 64
+    input  wire [BANKS*TRAIN_TRIPLE_WIDTH-1:0] train_triple_offset; // 2g5-5: 3 x page offset per bank, 4 x 14
     input  wire [BANKS-1:0]             train_is_store;    // 4
     input  wire [BANKS-1:0]             train_miss;        // 4
     input  wire [BANKS-1:0]             train_pf_hit;      // 4
@@ -153,7 +155,8 @@ module l1d_prefetch_unit #(
         .PC_WIDTH       (PC_WIDTH),
         .ADDR_WIDTH     (ADDR_WIDTH),
         .PHYSICAL_ADDR_WIDTH       (PF_PHYSICAL_ADDR_WIDTH),
-        .LINE_BYTES (LINE_BYTES)
+        .LINE_BYTES (LINE_BYTES),
+        .PAGE_BYTES (`L1D_PF_PAGE_BYTES)   // 2g5-5: same page as the banks' train_triple_offset
     ) u_stride (
         .clk            (clk),
         .rst            (rst),
@@ -164,6 +167,7 @@ module l1d_prefetch_unit #(
         .train_is_store (train_is_store),
         .train_pc       (train_pc),
         .train_addr     (train_addr),
+        .train_triple_offset (train_triple_offset),   // 2g5-5
         .candidate_valid     (stride_valid),
         .candidate_valid_copies  (stride_valid_copies),
         .candidate_line_addr      (stride_line_addr),

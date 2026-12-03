@@ -68,6 +68,7 @@
 //   train_is_store      in  4      store record (unique prefetch)
 //   train_pc            in  4x64   instruction PC
 //   train_addr          in  4x64   byte address (bits [PHYSICAL_ADDR_WIDTH-1:0] used)
+//   train_triple_offset in  4x14   2g5-5: 3 x the page offset of train_addr (made by the bank, one stage earlier)
 //   candidate_valid          out 1      S3: the candidate passed the filter
 //                                  (copy for the rank's control logic)
 //   candidate_valid_copies       out 5      S3: the same, BANKS+1 more copies for the
@@ -139,6 +140,7 @@ module l1d_pf3_stride #(
     input  wire [BANKS-1:0]             train_is_store,  // 4
     input  wire [BANKS*PC_WIDTH-1:0]        train_pc,        // 4 x 64
     input  wire [BANKS*ADDR_WIDTH-1:0]      train_addr,      // 4 x 64
+    input  wire [BANKS*($clog2(PAGE_BYTES)+2)-1:0] train_triple_offset, // 2g5-5: 4 x 14: 3 x the page offset of train_addr, made by the bank
     // ---- candidate (S3) ----
     output wire                      candidate_valid,      // passed the filter
     output wire [BANKS:0]               candidate_valid_copies,   // BANKS+1 = 5: same, data
@@ -311,22 +313,9 @@ module l1d_pf3_stride #(
         end // for lane_idx
     end // always lane_fold_proc
 
-    // 3 x lo per lane (lo + 2 lo), before the pick so the adder runs in
-    // parallel with the pick logic
-    genvar train_lane_idx; // training lane
-    generate
-        for (train_lane_idx = 0; train_lane_idx < BANKS; train_lane_idx = train_lane_idx + 1) begin : g_triple_offset
-            wire [TRIPLE_OFFSET_WIDTH-1:0] offset_once; // 14 bits: lo
-            wire [TRIPLE_OFFSET_WIDTH-1:0] offset_twice; // 14 bits: 2 x lo
-            assign offset_once = {2'b00, train_addr[train_lane_idx*ADDR_WIDTH +: PAGE_OFFSET_WIDTH]};
-            assign offset_twice = {1'b0, train_addr[train_lane_idx*ADDR_WIDTH +: PAGE_OFFSET_WIDTH], 1'b0};
-            l1d_pf3_ks_add #(.WIDTH(TRIPLE_OFFSET_WIDTH), .SUBTRACT(0)) u_triple_offset_add (
-                .operand_a   (offset_once),
-                .operand_b   (offset_twice),
-                .sum (lane_triple_offset[train_lane_idx*TRIPLE_OFFSET_WIDTH +: TRIPLE_OFFSET_WIDTH])
-            );
-        end // for train_lane_idx
-    endgenerate
+    // 3 x lo per lane: 2g5-5 made by the bank one stage earlier (train_triple_offset = lo + 2 lo, the same value the
+    // l1d_pf3_ks_add here used to give), so no adder sits between the train_addr flop and the S1 event copies
+    assign lane_triple_offset = train_triple_offset;
 
     // ---- S1: lowest trainable lane, then one-hot AND-OR of its values ----
     always @* begin : lane_pick_proc

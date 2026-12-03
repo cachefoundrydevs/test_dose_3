@@ -10,12 +10,18 @@ module tb_eq_stride;
     reg [BANKS-1:0] train_valid = 0, train_no_train = 0, train_is_store = 0;
     reg [BANKS*PC_WIDTH-1:0] train_pc = 0;
     reg [BANKS*ADDR_WIDTH-1:0] train_addr = 0;
+    // 2g5-5: the bank's train_triple_offset = 3 x page offset of each lane's train_addr (registered with it in the bank)
+    wire [BANKS*14-1:0] train_triple_offset;
+    genvar triple_lane;
+    generate for (triple_lane = 0; triple_lane < BANKS; triple_lane = triple_lane + 1) begin : g_triple
+        assign train_triple_offset[triple_lane*14 +: 14] = 14'd3 * {2'b00, train_addr[triple_lane*ADDR_WIDTH +: 12]};
+    end endgenerate
     wire cv_n, cv_g, cu_n, cu_g;
     wire [BANKS:0] cvc_n, cvc_g;
     wire [ADDR_WIDTH-6-1:0] cl_n, cl_g;
     wire [BANKS-1:0] cb_n, cb_g;
     l1d_pf3_stride      u_new  (.clk(clk), .rst(rst), .pf_enable(pf_enable), .clear(clear), .train_valid(train_valid),
-        .train_no_train(train_no_train), .train_is_store(train_is_store), .train_pc(train_pc), .train_addr(train_addr),
+        .train_no_train(train_no_train), .train_is_store(train_is_store), .train_pc(train_pc), .train_addr(train_addr), .train_triple_offset(train_triple_offset),
         .candidate_valid(cv_n), .candidate_valid_copies(cvc_n), .candidate_line_addr(cl_n), .candidate_bank_onehot(cb_n), .candidate_unique(cu_n));
     l1d_pf3_stride_gold u_gold (.clk(clk), .rst(rst), .pf_enable(pf_enable), .clear(clear), .train_valid(train_valid),
         .train_no_train(train_no_train), .train_is_store(train_is_store), .train_pc(train_pc), .train_addr(train_addr),

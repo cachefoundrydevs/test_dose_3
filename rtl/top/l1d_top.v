@@ -323,6 +323,7 @@ module l1d_top #(
 
     // BANKS = number of banks
     localparam BANKS = NUM_BANKS;
+    localparam TRAIN_TRIPLE_WIDTH = $clog2(`L1D_PF_PAGE_BYTES) + 2;   // 2g5-5: 3 x the stride prefetcher's page offset, 12 + 2 = 14 bits
 
     // ======================================================================
     // REQUEST PACKETS: every port builds its own request packet from its pins:
@@ -462,6 +463,7 @@ module l1d_top #(
     wire [BANKS*PORT_IDX_WIDTH-1:0]        bank_train_port;      // per bank: its port (unused by the unit: SMS uses bank lanes), 4*2 bits
     wire [BANKS*PC_WIDTH-1:0]          bank_train_pc;        // per bank: its PC, 4*64 bits
     wire [BANKS*ADDR_WIDTH-1:0]        bank_train_addr;      // per bank: its byte address, 4*64 bits
+    wire [BANKS*TRAIN_TRIPLE_WIDTH-1:0] bank_train_triple_offset; // 2g5-5: per bank: 3 x its page offset, 4*14 bits
     wire [BANKS-1:0]               bank_train_is_store;  // per bank: store class, 4 bits
     wire [BANKS-1:0]               bank_train_miss;      // per bank: it missed, 4 bits
     wire [BANKS-1:0]               bank_train_pf_hit;    // per bank: it hit a prefetched line, 4 bits
@@ -604,6 +606,7 @@ module l1d_top #(
                 .train_port                   (bank_train_port[bank_idx*PORT_IDX_WIDTH +: PORT_IDX_WIDTH]),
                 .train_pc                     (bank_train_pc[bank_idx*PC_WIDTH +: PC_WIDTH]),
                 .train_addr                   (bank_train_addr[bank_idx*ADDR_WIDTH +: ADDR_WIDTH]),
+                .train_triple_offset          (bank_train_triple_offset[bank_idx*TRAIN_TRIPLE_WIDTH +: TRAIN_TRIPLE_WIDTH]),
                 .train_is_store               (bank_train_is_store[bank_idx]),
                 .train_miss                   (bank_train_miss[bank_idx]),
                 .train_pf_hit                 (bank_train_pf_hit[bank_idx]),
@@ -633,6 +636,7 @@ module l1d_top #(
                 .train_valid      (bank_train_valid),
                 .train_pc         (bank_train_pc),
                 .train_addr       (bank_train_addr),
+                .train_triple_offset (bank_train_triple_offset),
                 .train_is_store   (bank_train_is_store),
                 .train_miss       (bank_train_miss),
                 .train_pf_hit     (bank_train_pf_hit),

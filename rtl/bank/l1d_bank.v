@@ -119,13 +119,14 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     maintenance_start, maintenance_is_flush, maintenance_done,
     amo_lock_timeout_pulse,
     reservation_event_pulse, other_bank_reservation_event,
-    train_valid, train_port, train_pc, train_addr, train_is_store, train_miss, train_pf_hit, train_no_train,
+    train_valid, train_port, train_pc, train_addr, train_triple_offset, train_is_store, train_miss, train_pf_hit, train_no_train,
     evict_valid, evict_line_addr,
     pf_feedback_valid, pf_feedback_line_addr, pf_feedback_result,
     ecc_correctable, ecc_uncorrectable
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
+    localparam TRAIN_TRIPLE_WIDTH = $clog2(`L1D_PF_PAGE_BYTES) + 2;   // 2g5-5: 3 x the stride prefetcher's page offset, 12 + 2 = 14 bits
     localparam S2_WAY_COPIES = GRANULES + 4;                  // CB-3: one-hot copies of s2_write_way (u_bank_s1 -> u_bank_s2), 12 (same value in l1d_bank_s1 / _s2)
     localparam S2_LIVE_COPIES = GRANULES + 2;                 // CB-4c: copies of s2_live (u_bank_s1 -> u_bank_s2), 10 (same value in l1d_bank_s1 / _s2)
     localparam STORED_CHECK_WIDTH = WAYS * GRANULES * (DATA_HAMMING_WIDTH + 1);   // CB-6: default 256 bits: stored check bits of all ways
@@ -234,6 +235,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     output wire [PORT_IDX_WIDTH-1:0]        train_port;           // its request port, PORT_IDX_WIDTH = 2 bits
     output wire [PC_WIDTH-1:0]          train_pc;             // its instruction PC, 64 bits
     output wire [ADDR_WIDTH-1:0]        train_addr;           // its byte address, ADDR_WIDTH = 64 bits
+    output wire [TRAIN_TRIPLE_WIDTH-1:0] train_triple_offset; // 2g5-5: 3 x its page offset (stride prefetcher), TRAIN_TRIPLE_WIDTH = 14 bits
     output wire                     train_is_store;       // store class
     output wire                     train_miss;           // the access missed
     output wire                     train_pf_hit;         // the access hit a prefetched line (first use)
@@ -662,7 +664,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s3_amo_valid (s3_amo_valid), .s3_line_addr (s3_line_addr), .s3_way (s3_way), .s3_old_line (s3_old_line),
         .s3_amo_byte_en (s3_amo_byte_en), .s3_amo_byte_offset (s3_amo_byte_offset), .s3_amo_new_word (s3_amo_new_word),
         .s2_train_sent (s2_train_sent), .train_valid (train_valid), .train_port (train_port), .train_pc (train_pc),
-        .train_addr (train_addr), .train_is_store (train_is_store), .train_miss (train_miss),
+        .train_addr (train_addr), .train_triple_offset (train_triple_offset), .train_is_store (train_is_store), .train_miss (train_miss),
         .train_pf_hit (train_pf_hit), .train_no_train (train_no_train),
         .evict_valid (evict_valid), .evict_line_addr (evict_line_addr),
         .pf_feedback_valid (pf_feedback_valid), .pf_feedback_line_addr (pf_feedback_line_addr), .pf_feedback_result (pf_feedback_result),

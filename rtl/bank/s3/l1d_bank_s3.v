@@ -165,11 +165,36 @@ module l1d_bank_s3 #(
     // S3 of an AMO hit: the new value merged into the old line
     // ======================================================================
     // S3: the new value at its byte position, merged byte by byte into the old line
-    wire [LINE_WIDTH-1:0] s3_amo_shifted_word = {{(LINE_WIDTH-WRITE_DATA_WIDTH){1'b0}}, s3_amo_new_word} << {s3_amo_byte_offset, 3'b000};
+    // 2g5-5 (GR-1): the same value as {word} << {offset, 3'b000} over the whole line, built from a shift inside one
+    // WRITE_DATA_WIDTH word (3 mux levels on 64 bits instead of 6 on 512) and a byte mask from the offset flop alone:
+    //   line byte b holds word byte (b - offset) when 0 <= b - offset < WORD_BYTES, else 0 (the line shift's zero fill).
+    //   For such b, b - offset = (b mod WORD_BYTES) - offset[low], with b / WORD_BYTES = offset / WORD_BYTES, or
+    //   b / WORD_BYTES = offset / WORD_BYTES + 1 when (b mod WORD_BYTES) < offset[low]; the word shift below keeps the
+    //   bytes shifted past the word top (word_in_place_high) for that second case.
+    // Example: offset 12 (word 1, low 4), 4-byte AMO: bytes 12..15 take word bytes 0..3 from word_in_place_low, all others 0.
+    localparam WORD_BYTES        = WRITE_DATA_WIDTH / 8;                            // 8 bytes per word
+    localparam WORD_LOW_WIDTH    = $clog2(WORD_BYTES);                              // 3 bits: byte in word
+    localparam WORDS_PER_LINE    = LINE_BYTES / WORD_BYTES;                         // 8 words per line
+    wire [WORD_LOW_WIDTH-1:0] amo_low_offset  = s3_amo_byte_offset[WORD_LOW_WIDTH-1:0];                     // 3 bits
+    wire [OFFSET_WIDTH-WORD_LOW_WIDTH-1:0] amo_word_index = s3_amo_byte_offset[OFFSET_WIDTH-1:WORD_LOW_WIDTH]; // 3 bits
+    wire [2*WRITE_DATA_WIDTH-1:0] word_in_place = {{WRITE_DATA_WIDTH{1'b0}}, s3_amo_new_word} << {amo_low_offset, 3'b000}; // 128 bits
+    wire [WRITE_DATA_WIDTH-1:0] word_in_place_low  = word_in_place[WRITE_DATA_WIDTH-1:0];                    // bytes in the offset's word, 64 bits
+    wire [WRITE_DATA_WIDTH-1:0] word_in_place_high = word_in_place[2*WRITE_DATA_WIDTH-1:WRITE_DATA_WIDTH];   // bytes in the next word, 64 bits
     integer merge_byte_idx;
+    reg     in_low_word;                                         // line byte b is in the offset's word, at or above the offset
+    reg     in_high_word;                                        // line byte b is in the next word, below offset + WORD_BYTES
+    reg [7:0] amo_byte;                                          // the shifted value's byte b (0 outside the word), 8 bits
     always @* begin
-        for (merge_byte_idx = 0; merge_byte_idx < LINE_BYTES; merge_byte_idx = merge_byte_idx + 1)
-            s3_merged_line[merge_byte_idx*8 +: 8] = s3_amo_byte_en[merge_byte_idx] ? s3_amo_shifted_word[merge_byte_idx*8 +: 8] : s3_old_line[merge_byte_idx*8 +: 8];
+        for (merge_byte_idx = 0; merge_byte_idx < LINE_BYTES; merge_byte_idx = merge_byte_idx + 1) begin
+            in_low_word  = (amo_word_index == (merge_byte_idx / WORD_BYTES))
+                         && ((merge_byte_idx % WORD_BYTES) >= amo_low_offset);
+            in_high_word = ((merge_byte_idx / WORD_BYTES) > 0)
+                         && (amo_word_index == (merge_byte_idx / WORD_BYTES) - 1)
+                         && ((merge_byte_idx % WORD_BYTES) <  amo_low_offset);
+            amo_byte = ({8{in_low_word}}  & word_in_place_low [(merge_byte_idx % WORD_BYTES)*8 +: 8])
+                     | ({8{in_high_word}} & word_in_place_high[(merge_byte_idx % WORD_BYTES)*8 +: 8]);
+            s3_merged_line[merge_byte_idx*8 +: 8] = s3_amo_byte_en[merge_byte_idx] ? amo_byte : s3_old_line[merge_byte_idx*8 +: 8];
+        end
     end
 
     // ======================================================================

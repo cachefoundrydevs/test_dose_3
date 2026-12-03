@@ -82,6 +82,7 @@
 `define L1D_SNP_RESP_DEPTH    2       // snoop response FIFO per bank in l1d_snoop_ctrl
 `define L1D_PF_FIFO_DEPTH     4       // UNUSED since lean S0: one prefetch register per bank
 `define L1D_PF_MSHR_MAX       2       // cache_v6: MSHR entries per bank a prefetch may hold at one time (the rest stay for demand misses)
+`define L1D_PF_PAGE_BYTES     4096    // 2g5-5: page of the stride prefetcher (its PAGE_BYTES); the bank's train record carries 3 x the page offset
 `define L1D_PF_HOLD_MAX       2       // cache_v6: cycles a prefetcher's request may wait for its bank before it is dropped (SH-1)
 `define L1D_SNP_STARVE        8       // snoop grants a waiting refill token lets pass before it wins
 `define L1D_LOCK_TIMEOUT      1024    // cycles an AMO lock may wait for its AMO write

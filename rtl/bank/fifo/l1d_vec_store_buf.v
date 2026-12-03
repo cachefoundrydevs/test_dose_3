@@ -86,17 +86,26 @@ module l1d_vec_store_buf #(
         for (free_scan_idx = VECTOR_STORE_SLOTS - 1; free_scan_idx >= 0; free_scan_idx = free_scan_idx - 1)
             if (!slot_used[free_scan_idx]) write_slot = free_scan_idx[VECTOR_SLOT_IDX_WIDTH-1:0];
     end
-    assign slot_available = ~&slot_used;
-
     // ---- place bookkeeping: set at the write, cleared at the release (never the same place in one cycle) ----
+    // 2g5-5: slot_used_next is the D of slot_used; slot_available is a flop of ~&slot_used_next (the same value
+    // ~&slot_used gives one cycle later), so the tracker's admission path starts at a flop, not at an AND of flops
+    reg  [VECTOR_STORE_SLOTS-1:0] slot_used_next;                     // VECTOR_STORE_SLOTS = 2 bits
+    reg                           slot_available_q;                   // = ~&slot_used, registered (2g5-5)
+    always @* begin
+        slot_used_next = slot_used;
+        if (release_valid) slot_used_next[release_slot] = 1'b0;
+        if (write_valid)   slot_used_next[write_slot]   = 1'b1;
+    end
     always @(posedge clk) begin
         if (rst) begin
-            slot_used <= {VECTOR_STORE_SLOTS{1'b0}};
+            slot_used        <= {VECTOR_STORE_SLOTS{1'b0}};
+            slot_available_q <= 1'b1;                                  // all places free after reset
         end else begin
-            if (release_valid) slot_used[release_slot] <= 1'b0;
-            if (write_valid)   slot_used[write_slot]   <= 1'b1;
+            slot_used        <= slot_used_next;
+            slot_available_q <= ~&slot_used_next;
         end
     end
+    assign slot_available = slot_available_q;
 
     // ---- the line data (no reset: a place is read only after its write) ----
     always @(posedge clk) begin

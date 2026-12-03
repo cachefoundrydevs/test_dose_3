@@ -1,0 +1,60 @@
+2:PASS: after reset: l2_error_sticky = 0
+6:PASS: (a) load miss port 0 returns the pattern word
+7:PASS: (a) exactly one L2 request for the miss
+8:PASS: (a) the L2 request is a read (RW 0) of the line
+9:PASS: (a) read has RU 0, PD 0, IS 0
+10:PASS: (a) read nc 0, mask all ones
+11:PASS: (a) read MID = 01
+12:PASS: (a) second load port 0 (hit) returns the same data
+13:PASS: (a) 4-byte load port 1 (hit): the 4 bytes from bit 0, upper bits 0
+14:PASS: (a) hits made no L2 request
+18:PASS: (b) exactly one L2 request for the store miss
+19:PASS: (b) the request is a ReadUnique (RW 0, RU 1)
+20:PASS: (b) model granted UC
+21:PASS: (b) load port 0 after the store returns the stored value
+22:PASS: (b) neighbour word keeps the memory pattern
+23:PASS: (b) loads after the store hit (no L2 request)
+61:PASS: (c) a write-back (RW 1) of the dirty line reached the L2
+62:PASS: (c) write-back has PD 1, IS 0, RU 0
+63:PASS: (c) write-back nc 0, mask all ones
+64:PASS: (c) write-back data = the dirty line
+65:PASS: (c) model acked the write-back (data 0, IS 0, PD 0)
+66:PASS: (c) model memory holds the stored value
+67:PASS: (c) exactly one request for the dirty line (its write-back)
+71:PASS: (d1) invalidate clean line: Dirty 0, SID 3 copied
+74:PASS: (d1) load after invalidate returns the data
+75:PASS: (d1) load after invalidate misses (new L2 read)
+78:PASS: (d2) invalidate dirty line: Dirty 1, SID 4 copied
+79:PASS: (d2) snoop answer data = the dirty line
+82:PASS: (d2) load after invalidate misses (new L2 read)
+83:PASS: (d2) load after invalidate gets the value back from the L2
+88:PASS: (d3) downgrade dirty line: Dirty 1, SID 6 copied
+89:PASS: (d3) downgrade answer data = the dirty line
+90:PASS: (d3) load port 1 after downgrade returns the stored value
+91:PASS: (d3) load after downgrade hits (line kept, no L2 request)
+94:PASS: (d4) snoop to a line not present: Dirty 0, SID 1 copied
+103:PASS: (d5) two snoops in flight: one answer each with its own SID (5 and 2)
+104:PASS: (d5) both clean lines answer Dirty 0
+105:PASS: (d) exactly one answer per snoop so far
+109:PASS: (e) NC load 4 bytes returns the memory bytes
+110:PASS: (e) NC load made an L2 read
+111:PASS: (e) NC read: nc 1, RU 0, PD 0
+112:PASS: (e) NC read mask = the 4 bytes of the access
+116:PASS: (e) NC store made an L2 write (RW 1)
+117:PASS: (e) NC write: nc 1, PD 0, IS 0, RU 0
+118:PASS: (e) NC write mask = the 8 bytes of the access
+119:PASS: (e) NC write data at its place in the line
+121:PASS: (e) model memory: only the 8 masked bytes changed
+124:PASS: (e) NC load port 1 after the NC store returns the stored value
+128:PASS: (f) load with UD grant returns the data
+129:PASS: (f) model granted UD (IS 0, PD 1) for the read
+164:PASS: (f) the UD line was written back when evicted (installed as Modified)
+165:PASS: (f) write-back has PD 1, IS 0, nc 0
+166:PASS: (f) write-back data = the granted line
+168:PASS: (g) l2_error_sticky = 0 before the error
+171:PASS: (g) l2_error_sticky = 1 after a response with l1d_rsp_err
+172:PASS: (end) no L2 response left pending
+173:PASS: (end) every L2 request got exactly one response taken by the cache
+174:PASS: (end) one snoop answer per snoop
+175:PASS: (end) no uncorrectable ECC error
+176:PASS: (end) amo_lock_timeout_sticky = 0

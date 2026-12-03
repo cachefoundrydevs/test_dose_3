@@ -1,0 +1,179 @@
+tb_smoke_wo_wrapper_L2: l1d_top (defaults: 4 banks x 64 sets x 4 ways, VC 8) + l2_pkt_model
+PASS: after reset: l2_error_sticky = 0
+---- (a) load miss / hit ----
+146000: l2_pkt_model: REQ #0 READ     addr=0000000000001000 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+186000: l2_pkt_model: RSP for REQ #0 TRID=0 IS=0 PD=0 err=0
+PASS: (a) load miss port 0 returns the pattern word
+PASS: (a) exactly one L2 request for the miss
+PASS: (a) the L2 request is a read (RW 0) of the line
+PASS: (a) read has RU 0, PD 0, IS 0
+PASS: (a) read nc 0, mask all ones
+PASS: (a) read MID = 01
+PASS: (a) second load port 0 (hit) returns the same data
+PASS: (a) 4-byte load port 1 (hit): the 4 bytes from bit 0, upper bits 0
+PASS: (a) hits made no L2 request
+---- (b) store miss -> ReadUnique ----
+454000: l2_pkt_model: REQ #1 READ     addr=0000000000002040 TRID=0 RU=1 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+494000: l2_pkt_model: RSP for REQ #1 TRID=0 IS=0 PD=0 err=0
+PASS: (b) exactly one L2 request for the store miss
+PASS: (b) the request is a ReadUnique (RW 0, RU 1)
+PASS: (b) model granted UC
+PASS: (b) load port 0 after the store returns the stored value
+PASS: (b) neighbour word keeps the memory pattern
+PASS: (b) loads after the store hit (no L2 request)
+---- (c) eviction of a dirty line: 16 loads to bank 2 set 5 ----
+722000: l2_pkt_model: REQ #2 READ     addr=0000000000000580 TRID=0 RU=1 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+762000: l2_pkt_model: RSP for REQ #2 TRID=0 IS=0 PD=0 err=0
+834000: l2_pkt_model: REQ #3 READ     addr=0000000000004580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+874000: l2_pkt_model: RSP for REQ #3 TRID=0 IS=0 PD=0 err=0
+946000: l2_pkt_model: REQ #4 READ     addr=0000000000008580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+986000: l2_pkt_model: RSP for REQ #4 TRID=0 IS=0 PD=0 err=0
+1058000: l2_pkt_model: REQ #5 READ     addr=000000000000c580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+1098000: l2_pkt_model: RSP for REQ #5 TRID=0 IS=0 PD=0 err=0
+1170000: l2_pkt_model: REQ #6 READ     addr=0000000000010580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+1210000: l2_pkt_model: RSP for REQ #6 TRID=0 IS=0 PD=0 err=0
+1282000: l2_pkt_model: REQ #7 READ     addr=0000000000014580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+1322000: l2_pkt_model: RSP for REQ #7 TRID=0 IS=0 PD=0 err=0
+1394000: l2_pkt_model: REQ #8 READ     addr=0000000000018580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+1434000: l2_pkt_model: RSP for REQ #8 TRID=0 IS=0 PD=0 err=0
+1506000: l2_pkt_model: REQ #9 READ     addr=000000000001c580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+1546000: l2_pkt_model: RSP for REQ #9 TRID=0 IS=0 PD=0 err=0
+1618000: l2_pkt_model: REQ #10 READ     addr=0000000000020580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+1658000: l2_pkt_model: RSP for REQ #10 TRID=0 IS=0 PD=0 err=0
+1730000: l2_pkt_model: REQ #11 READ     addr=0000000000024580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+1770000: l2_pkt_model: RSP for REQ #11 TRID=0 IS=0 PD=0 err=0
+1842000: l2_pkt_model: REQ #12 READ     addr=0000000000028580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+1882000: l2_pkt_model: RSP for REQ #12 TRID=0 IS=0 PD=0 err=0
+1954000: l2_pkt_model: REQ #13 READ     addr=000000000002c580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+1994000: l2_pkt_model: RSP for REQ #13 TRID=0 IS=0 PD=0 err=0
+2054000: l2_pkt_model: REQ #14 WRITE    addr=0000000000000580 TRID=0 RU=0 IS=0 PD=1 nc=0 mask=ffffffffffffffff
+2066000: l2_pkt_model: REQ #15 READ     addr=0000000000030580 TRID=1 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+2094000: l2_pkt_model: RSP for REQ #14 TRID=0 IS=0 PD=0 err=0
+2106000: l2_pkt_model: RSP for REQ #15 TRID=1 IS=0 PD=0 err=0
+2178000: l2_pkt_model: REQ #16 READ     addr=0000000000034580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+2218000: l2_pkt_model: RSP for REQ #16 TRID=0 IS=0 PD=0 err=0
+2290000: l2_pkt_model: REQ #17 READ     addr=0000000000038580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+2330000: l2_pkt_model: RSP for REQ #17 TRID=0 IS=0 PD=0 err=0
+2402000: l2_pkt_model: REQ #18 READ     addr=000000000003c580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+2442000: l2_pkt_model: RSP for REQ #18 TRID=0 IS=0 PD=0 err=0
+2514000: l2_pkt_model: REQ #19 READ     addr=0000000000040580 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+2554000: l2_pkt_model: RSP for REQ #19 TRID=0 IS=0 PD=0 err=0
+PASS: (c) a write-back (RW 1) of the dirty line reached the L2
+PASS: (c) write-back has PD 1, IS 0, RU 0
+PASS: (c) write-back nc 0, mask all ones
+PASS: (c) write-back data = the dirty line
+PASS: (c) model acked the write-back (data 0, IS 0, PD 0)
+PASS: (c) model memory holds the stored value
+PASS: (c) exactly one request for the dirty line (its write-back)
+---- (d) snoops ----
+2592000: l2_pkt_model: SNOOP INVALIDATE addr=0000000000001000 SID=3
+2622000: l2_pkt_model: SNOOP ANSWER SID=3 dirty=0
+PASS: (d1) invalidate clean line: Dirty 0, SID 3 copied
+2650000: l2_pkt_model: REQ #20 READ     addr=0000000000001000 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+2690000: l2_pkt_model: RSP for REQ #20 TRID=0 IS=0 PD=0 err=0
+PASS: (d1) load after invalidate returns the data
+PASS: (d1) load after invalidate misses (new L2 read)
+2728000: l2_pkt_model: SNOOP INVALIDATE addr=0000000000002040 SID=4
+2758000: l2_pkt_model: SNOOP ANSWER SID=4 dirty=1
+PASS: (d2) invalidate dirty line: Dirty 1, SID 4 copied
+PASS: (d2) snoop answer data = the dirty line
+2786000: l2_pkt_model: REQ #21 READ     addr=0000000000002040 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+2826000: l2_pkt_model: RSP for REQ #21 TRID=0 IS=0 PD=0 err=0
+PASS: (d2) load after invalidate misses (new L2 read)
+PASS: (d2) load after invalidate gets the value back from the L2
+2886000: l2_pkt_model: REQ #22 READ     addr=0000000000003080 TRID=0 RU=1 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+2926000: l2_pkt_model: RSP for REQ #22 TRID=0 IS=0 PD=0 err=0
+2964000: l2_pkt_model: SNOOP DOWNGRADE  addr=0000000000003080 SID=6
+2998000: l2_pkt_model: SNOOP ANSWER SID=6 dirty=1
+PASS: (d3) downgrade dirty line: Dirty 1, SID 6 copied
+PASS: (d3) downgrade answer data = the dirty line
+PASS: (d3) load port 1 after downgrade returns the stored value
+PASS: (d3) load after downgrade hits (line kept, no L2 request)
+3068000: l2_pkt_model: SNOOP INVALIDATE addr=0000000000090000 SID=1
+3098000: l2_pkt_model: SNOOP ANSWER SID=1 dirty=0
+PASS: (d4) snoop to a line not present: Dirty 0, SID 1 copied
+3126000: l2_pkt_model: REQ #23 READ     addr=0000000000005000 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+3166000: l2_pkt_model: RSP for REQ #23 TRID=0 IS=0 PD=0 err=0
+3226000: l2_pkt_model: REQ #24 READ     addr=00000000000050c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+3266000: l2_pkt_model: RSP for REQ #24 TRID=0 IS=0 PD=0 err=0
+3304000: l2_pkt_model: SNOOP INVALIDATE addr=0000000000005000 SID=5
+3312000: l2_pkt_model: SNOOP INVALIDATE addr=00000000000050c0 SID=2
+3334000: l2_pkt_model: SNOOP ANSWER SID=5 dirty=0
+3342000: l2_pkt_model: SNOOP ANSWER SID=2 dirty=0
+PASS: (d5) two snoops in flight: one answer each with its own SID (5 and 2)
+PASS: (d5) both clean lines answer Dirty 0
+PASS: (d) exactly one answer per snoop so far
+---- (e) non-cacheable ----
+3454000: l2_pkt_model: REQ #25 READ  NC addr=0000000000080014 TRID=0 RU=0 IS=0 PD=0 nc=1 mask=0000000000f00000
+3494000: l2_pkt_model: RSP for REQ #25 TRID=0 IS=0 PD=0 err=0
+PASS: (e) NC load 4 bytes returns the memory bytes
+PASS: (e) NC load made an L2 read
+PASS: (e) NC read: nc 1, RU 0, PD 0
+PASS: (e) NC read mask = the 4 bytes of the access
+INFO: (e) NC read packet address 0000000000080014 (access 0000000000080014)
+3542000: l2_pkt_model: REQ #26 WRITE NC addr=0000000000080108 TRID=0 RU=0 IS=0 PD=0 nc=1 mask=000000000000ff00
+3582000: l2_pkt_model: RSP for REQ #26 TRID=0 IS=0 PD=0 err=0
+PASS: (e) NC store made an L2 write (RW 1)
+PASS: (e) NC write: nc 1, PD 0, IS 0, RU 0
+PASS: (e) NC write mask = the 8 bytes of the access
+PASS: (e) NC write data at its place in the line
+INFO: (e) NC write packet address 0000000000080108 (access 0000000000080108)
+PASS: (e) model memory: only the 8 masked bytes changed
+3630000: l2_pkt_model: REQ #27 READ  NC addr=0000000000080108 TRID=0 RU=0 IS=0 PD=0 nc=1 mask=000000000000ff00
+3670000: l2_pkt_model: RSP for REQ #27 TRID=0 IS=0 PD=0 err=0
+PASS: (e) NC load port 1 after the NC store returns the stored value
+---- (f) UD grant ----
+3714000: l2_pkt_model: REQ #28 READ     addr=00000000000006c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+3754000: l2_pkt_model: RSP for REQ #28 TRID=0 IS=0 PD=1 err=0
+PASS: (f) load with UD grant returns the data
+PASS: (f) model granted UD (IS 0, PD 1) for the read
+3826000: l2_pkt_model: REQ #29 READ     addr=00000000000046c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+3866000: l2_pkt_model: RSP for REQ #29 TRID=0 IS=0 PD=0 err=0
+3938000: l2_pkt_model: REQ #30 READ     addr=00000000000086c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+3978000: l2_pkt_model: RSP for REQ #30 TRID=0 IS=0 PD=0 err=0
+4050000: l2_pkt_model: REQ #31 READ     addr=000000000000c6c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+4090000: l2_pkt_model: RSP for REQ #31 TRID=0 IS=0 PD=0 err=0
+4162000: l2_pkt_model: REQ #32 READ     addr=00000000000106c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+4202000: l2_pkt_model: RSP for REQ #32 TRID=0 IS=0 PD=0 err=0
+4274000: l2_pkt_model: REQ #33 READ     addr=00000000000146c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+4314000: l2_pkt_model: RSP for REQ #33 TRID=0 IS=0 PD=0 err=0
+4386000: l2_pkt_model: REQ #34 READ     addr=00000000000186c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+4426000: l2_pkt_model: RSP for REQ #34 TRID=0 IS=0 PD=0 err=0
+4498000: l2_pkt_model: REQ #35 READ     addr=000000000001c6c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+4538000: l2_pkt_model: RSP for REQ #35 TRID=0 IS=0 PD=0 err=0
+4610000: l2_pkt_model: REQ #36 READ     addr=00000000000206c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+4650000: l2_pkt_model: RSP for REQ #36 TRID=0 IS=0 PD=0 err=0
+4722000: l2_pkt_model: REQ #37 READ     addr=00000000000246c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+4762000: l2_pkt_model: RSP for REQ #37 TRID=0 IS=0 PD=0 err=0
+4834000: l2_pkt_model: REQ #38 READ     addr=00000000000286c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+4874000: l2_pkt_model: RSP for REQ #38 TRID=0 IS=0 PD=0 err=0
+4946000: l2_pkt_model: REQ #39 READ     addr=000000000002c6c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+4986000: l2_pkt_model: RSP for REQ #39 TRID=0 IS=0 PD=0 err=0
+5046000: l2_pkt_model: REQ #40 WRITE    addr=00000000000006c0 TRID=0 RU=0 IS=0 PD=1 nc=0 mask=ffffffffffffffff
+5058000: l2_pkt_model: REQ #41 READ     addr=00000000000306c0 TRID=1 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+5086000: l2_pkt_model: RSP for REQ #40 TRID=0 IS=0 PD=0 err=0
+5098000: l2_pkt_model: RSP for REQ #41 TRID=1 IS=0 PD=0 err=0
+5170000: l2_pkt_model: REQ #42 READ     addr=00000000000346c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+5210000: l2_pkt_model: RSP for REQ #42 TRID=0 IS=0 PD=0 err=0
+5282000: l2_pkt_model: REQ #43 READ     addr=00000000000386c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+5322000: l2_pkt_model: RSP for REQ #43 TRID=0 IS=0 PD=0 err=0
+5394000: l2_pkt_model: REQ #44 READ     addr=000000000003c6c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+5434000: l2_pkt_model: RSP for REQ #44 TRID=0 IS=0 PD=0 err=0
+5506000: l2_pkt_model: REQ #45 READ     addr=00000000000406c0 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+5546000: l2_pkt_model: RSP for REQ #45 TRID=0 IS=0 PD=0 err=0
+PASS: (f) the UD line was written back when evicted (installed as Modified)
+PASS: (f) write-back has PD 1, IS 0, nc 0
+PASS: (f) write-back data = the granted line
+---- (g) error response ----
+PASS: (g) l2_error_sticky = 0 before the error
+5606000: l2_pkt_model: REQ #46 READ     addr=0000000000007000 TRID=0 RU=0 IS=0 PD=0 nc=0 mask=ffffffffffffffff
+5646000: l2_pkt_model: RSP for REQ #46 TRID=0 IS=0 PD=0 err=1
+PASS: (g) l2_error_sticky = 1 after a response with l1d_rsp_err
+PASS: (end) no L2 response left pending
+PASS: (end) every L2 request got exactly one response taken by the cache
+PASS: (end) one snoop answer per snoop
+PASS: (end) no uncorrectable ECC error
+PASS: (end) amo_lock_timeout_sticky = 0
+tb_smoke_wo_wrapper_L2: 47 L2 requests, 6 snoops, 0 errors (model 0)
+TEST PASSED
+tb_wo/tb_smoke_wo_wrapper_L2.v:734: $finish called at 5900000 (1ps)

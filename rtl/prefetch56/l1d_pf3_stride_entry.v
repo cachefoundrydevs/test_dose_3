@@ -56,6 +56,9 @@
 //   event_pc_tag, event_is_store     in  12, 1 the event's PC tag and store bit (L1D_DEBUG
 //                               check of own_hit only)
 //   event_offset, event_triple_offset     in  12,14 page offset of the event and 3 x it
+//   s1_event_offset, s1_event_triple_offset in 12,14 (2g5-2) the same one cycle earlier (S1), 0 off this set;
+//                               loaded into the card's own copy for the adders
+//   s1_event_lane_onehot, s1_lane_prev_prev_key_match in 4, 4 (2g5-2) S1 values of event_lane_onehot / lane_prev_prev_key_match
 //   event_page_hash             in  10    page hash of the event
 //   filter_page_match           in  4     filter slot k: valid and same page hash
 //                               as the event (slot 0 newest)
@@ -136,6 +139,11 @@ module l1d_pf3_stride_entry #(
     //      the card's key and registered (the S2 hit is then flops) ----
     input  wire [LANES*PC_TAG_WIDTH-1:0]                  s1_lane_pc_tag,     // 4 x 12: lane PC tags
     input  wire [LANES-1:0]                        s1_lane_is_store,      // 4: lane store bits
+    // 2g5-2: the S1 event for this card's own copy of its offsets (see hit_event_proc)
+    input  wire [LANES-1:0]                        s1_event_lane_onehot,  // 4: S1 lane of the event, 0 if not this set
+    input  wire [LANES-1:0]                        s1_lane_prev_prev_key_match, // 4: S1 lane l had E-2's key (0 if not this set)
+    input  wire [PAGE_OFFSET_WIDTH-1:0]                    s1_event_offset,       // PAGE_OFFSET_WIDTH = 12 bits: S1 event offset (0 if not this set)
+    input  wire [PAGE_OFFSET_WIDTH+1:0]                    s1_event_triple_offset, // 14 bits: 3 x it (0 if not this set)
     input  wire [LANES-1:0]                        event_lane_onehot,    // 4: lane of the S2
                                                             //   event (flop)
     input  wire [LANES-1:0]                        lane_prev_prev_key_match,  // 4: lane l had the
@@ -266,6 +274,9 @@ module l1d_pf3_stride_entry #(
 
     // ---- operands of the adders ----
     wire [STRIDE_WIDTH-1:0]  offset_padded;    // 13 bits: {0, lo}
+    reg  [PAGE_OFFSET_WIDTH-1:0]    hit_event_offset_q;        // 2g5-2: = event_offset whenever own_hit, 12 bits
+    reg  [PAGE_OFFSET_WIDTH+1:0]    hit_event_triple_offset_q; // 2g5-2: = event_triple_offset whenever own_hit, 14 bits
+    wire                 may_hit_next;     // 2g5-2: S1: the event's lane may hold this card's key (superset of own_hit)
     wire [STRIDE_WIDTH-1:0]  event_offset_padded; // 13 bits: {0, event_offset}
     wire [STRIDE_WIDTH-1:0]  event_offset_double;// 13 bits: 2 x event_offset
     wire [TARGET_WIDTH-1:0]     event_offset_long;   // 15 bits: event_offset
@@ -353,7 +364,7 @@ module l1d_pf3_stride_entry #(
                                           : (page_hash_from_prev_q ? lane_prev_page_match : lane_page_match_q));
     assign same_page = |page_match_terms;                        // = (page_hash_q == event_page_hash)
     assign offset_padded    = {1'b0, offset_q};
-    assign event_offset_padded = {1'b0, event_offset};
+    assign event_offset_padded = {1'b0, hit_event_offset_q};      // 2g5-2: own-hit copy (read only under own_hit)
     assign expected_match    = (expected_q == event_offset_padded);            // lo + stride == event_offset
     assign correct   = same_page & expected_match;
     assign steady    = (trust_state_q == TRUST_STEADY);
@@ -362,7 +373,7 @@ module l1d_pf3_stride_entry #(
     // fire reads the stored target: a card E-1 allocated is not armed
     // (stride 0), so it never fires (fire needs ~alloc_q)
     assign in_page   = (target_q[TARGET_WIDTH-1:PAGE_OFFSET_WIDTH] == {(TARGET_WIDTH-PAGE_OFFSET_WIDTH){1'b0}});
-    assign own_line  = (target_q[PAGE_OFFSET_WIDTH-1:OFFSET_WIDTH] == event_offset[PAGE_OFFSET_WIDTH-1:OFFSET_WIDTH]);
+    assign own_line  = (target_q[PAGE_OFFSET_WIDTH-1:OFFSET_WIDTH] == hit_event_offset_q[PAGE_OFFSET_WIDTH-1:OFFSET_WIDTH]);   // 2g5-2: fire needs own_hit
 
     // filter: the target must not be one of the last keys sent; slots 0..2
     // are always inside the window of this event, slot 3 only when the
@@ -392,12 +403,14 @@ module l1d_pf3_stride_entry #(
     // ======================================================================
     // adders (parallel with the compares, all operands are flops)
     // ======================================================================
-    assign event_offset_double = {event_offset, 1'b0};
-    assign event_offset_long    = {{(TARGET_WIDTH-PAGE_OFFSET_WIDTH){1'b0}}, event_offset};
-    assign event_quad_offset_long   = {1'b0, event_offset, 2'b00};
-    assign event_triple_offset_long   = {1'b0, event_triple_offset};
+    // 2g5-2: every adder and compare below is read only under own_hit (kept / new / restart selects, fire, trust), so
+    // they take the card's own copy of the event offsets
+    assign event_offset_double = {hit_event_offset_q, 1'b0};
+    assign event_offset_long    = {{(TARGET_WIDTH-PAGE_OFFSET_WIDTH){1'b0}}, hit_event_offset_q};
+    assign event_quad_offset_long   = {1'b0, hit_event_offset_q, 2'b00};
+    assign event_triple_offset_long   = {1'b0, hit_event_triple_offset_q};
     assign triple_offset_long      = {1'b0, triple_offset_q};
-    assign stride_nonzero_if_new     = (event_offset != offset_q);                // delta != 0
+    assign stride_nonzero_if_new     = (hit_event_offset_q != offset_q);                // delta != 0
 
     l1d_pf3_ks_add #(.WIDTH(STRIDE_WIDTH), .SUBTRACT(0)) u_expected_if_kept_add (
         .operand_a (event_offset_padded), .operand_b (stride_q), .sum (expected_if_kept)   // event_offset + stride
@@ -561,6 +574,26 @@ module l1d_pf3_stride_entry #(
                                 & (s1_lane_is_store[lane_idx] == is_store_q);
         end // for lane_idx
     end // always s1_key_match_proc
+
+    // TIMING OPT (2g5-2, 2026-12-03): the card's own copy of the event offsets (no function change).
+    // test_dose_3 iteration 1 (ASAP7, 400 ps): g_event_copy[14].u_event_reg.copy_q[25] (event_offset[1] of one set) ->
+    // fan-out 10 + BUF + INV x1 driving 30 (slew 211 ps) -> half adder at 306 ps -> 13-bit adder -> expected_q[12]:
+    // -119.8 ps. One event bit fed the adders and compares of all 4 cards of the set. Now each card loads the S1 event
+    // offsets into its own flops, masked with may_hit_next, so each card's copy has a different D (no tool merges them)
+    // and drives only this card's adders.
+    // Exact: every read of event_offset / event_triple_offset by an adder or compare is under own_hit (the kept / new /
+    // restart selects and the trust update need own_hit_copies, fire needs own_hit). own_hit = event_set_on & valid_q &
+    // |(event_lane_onehot & (key_written_q ? lane_prev_prev_key_match : lane_key_match_q)), and these flops load, one
+    // cycle earlier, s1_event_lane_onehot, s1_lane_prev_prev_key_match and lane_key_match (all 0 off this set). So
+    // own_hit = 1 implies may_hit_next was 1 at the edge, and then hit_event_offset_q = the S1 offset = event_offset.
+    // The offset_q / triple_offset_q writes (also after an allocation, fresh hit) keep the shared event_offset.
+    // Worked example: event on lane 2 for this set, lane 2 key matches: may_hit_next = 1, the copy loads the offset;
+    //   another set's event: s1_event_lane_onehot = 0 -> the copy loads 0 (own_hit is 0 next cycle anyway).
+    assign may_hit_next = |(s1_event_lane_onehot & (lane_key_match | s1_lane_prev_prev_key_match));
+    always @(posedge clk) begin : hit_event_proc
+        hit_event_offset_q        <= s1_event_offset        & {PAGE_OFFSET_WIDTH{may_hit_next}};     // 12 bits
+        hit_event_triple_offset_q <= s1_event_triple_offset & {(PAGE_OFFSET_WIDTH+2){may_hit_next}}; // 14 bits
+    end // always hit_event_proc
 
     always @(posedge clk) begin : key_written_proc
         if (rst) begin

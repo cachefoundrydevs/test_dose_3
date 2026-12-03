@@ -219,6 +219,9 @@ module l1d_pf3_stride #(
     wire [EVENT_COPIES*EVENT_WIDTH-1:0] copy_event_word;  // 16 x 49: event word, per copy
     wire [EVENT_COPIES*EVENT_WIDTH-1:0] copy_prev_event_word; // 16 x 49: the event before (alloc)
     wire [EVENT_COPIES*BANKS-1:0]  copy_event_lane_onehot;    // 16 x 4: the S2 event's lane
+    wire [EVENT_COPIES*EVENT_WIDTH-1:0] copy_event_word_next;  // 2g5-2: 16 x 49: D of copy_event_word (S1 event, 0 for other sets)
+    wire [EVENT_COPIES*BANKS-1:0]  copy_lane_onehot_next;     // 2g5-2: 16 x 4: D of copy_event_lane_onehot
+    wire [EVENT_COPIES*BANKS-1:0]  copy_lane_prev_prev_next;  // 2g5-2: 16 x 4: D of copy_lane_prev_prev_key_match
     wire [EVENT_COPIES*BANKS-1:0]  copy_lane_prev_prev_key_match;  // 16 x 4: lane l had E-2's key
     wire [EVENT_COPIES*BANKS-1:0]  copy_lane_event_page_match;   // 16 x 4: lane l had E-1's page
                                          //   hash (the S2 event of then)
@@ -461,6 +464,11 @@ module l1d_pf3_stride #(
             // (the merged copy drove 401 loads, -1579 ps at 200 ps).
             wire copy_set_picked; // 1 = the S1 event is for a set of this copy
             assign copy_set_picked = |pick_set_onehot[event_copy_idx*SETS_PER_EVENT_COPY +: SETS_PER_EVENT_COPY];
+            // 2g5-2: the D values, also read by the cards (their own offset copies, l1d_pf3_stride_entry hit_event_proc)
+            assign copy_event_word_next[event_copy_idx*EVENT_WIDTH +: EVENT_WIDTH] =                 // EVENT_WIDTH = 49 bits
+                   pick_event_word_copies[(event_copy_idx/EVENTS_PER_PICK_COPY)*EVENT_WIDTH +: EVENT_WIDTH] & {EVENT_WIDTH{copy_set_picked}};
+            assign copy_lane_onehot_next[event_copy_idx*BANKS +: BANKS]    = lane_pick_onehot         & {BANKS{copy_set_picked}};   // 4 bits
+            assign copy_lane_prev_prev_next[event_copy_idx*BANKS +: BANKS] = lane_prev_prev_key_match & {BANKS{copy_set_picked}};   // 4 bits
             // the set-on bits of this copy's SETS_PER_EVENT_COPY sets (reset: no event)
             l1d_pf3_rep #(.WIDTH(SETS_PER_EVENT_COPY), .HAS_RESET(1), .HAS_LOAD_EN(0)) u_set_onehot_reg (
                 .clk (clk),
@@ -474,8 +482,7 @@ module l1d_pf3_stride #(
                 .clk (clk),
                 .rst (1'b0),
                 .load_en  (1'b1),
-                .stage_value   (pick_event_word_copies[(event_copy_idx/EVENTS_PER_PICK_COPY)*EVENT_WIDTH +: EVENT_WIDTH]
-                                & {EVENT_WIDTH{copy_set_picked}}),   // EVENT_WIDTH = 49 bits, 0 for other sets
+                .stage_value   (copy_event_word_next[event_copy_idx*EVENT_WIDTH +: EVENT_WIDTH]),   // EVENT_WIDTH = 49 bits, 0 for other sets
                 .copy_q   (copy_event_word[event_copy_idx*EVENT_WIDTH +: EVENT_WIDTH])
             );
             // the event's lane (one-hot) and "it has E-2's key": the
@@ -563,6 +570,8 @@ module l1d_pf3_stride #(
             wire [PAGE_OFFSET_WIDTH-1:0]    event_offset;                   // 12 bits
             wire [TRIPLE_OFFSET_WIDTH-1:0]     event_triple_offset;                  // 14 bits
             wire [PAGE_HASH_WIDTH-1:0]      event_page_hash;                   // 10 bits
+            wire [PAGE_OFFSET_WIDTH-1:0]    s1_event_offset;                // 2g5-2: S1 event offset (0 off this copy), 12 bits
+            wire [TRIPLE_OFFSET_WIDTH-1:0]     s1_event_triple_offset;      // 2g5-2: 3 x it, 14 bits
             wire [PC_TAG_WIDTH-1:0]     prev_pc_tag;                   // 12: event before
             wire                 prev_is_store;                    // its store bit
             wire [PAGE_OFFSET_WIDTH-1:0]    prev_offset;                    // 12 bits
@@ -580,6 +589,9 @@ module l1d_pf3_stride #(
             assign event_set_on = copy_set_onehot[(table_set_idx / SETS_PER_EVENT_COPY)*SETS_PER_EVENT_COPY + (table_set_idx % SETS_PER_EVENT_COPY)];
             assign {event_pc_tag, event_is_store, event_offset, event_triple_offset, event_page_hash} =
                    copy_event_word[(table_set_idx / SETS_PER_EVENT_COPY)*EVENT_WIDTH +: EVENT_WIDTH];
+            // 2g5-2: the S1 (D) values of the offset fields, for the cards' own copies
+            assign s1_event_offset        = copy_event_word_next[(table_set_idx / SETS_PER_EVENT_COPY)*EVENT_WIDTH + TRIPLE_OFFSET_WIDTH + PAGE_HASH_WIDTH +: PAGE_OFFSET_WIDTH];
+            assign s1_event_triple_offset = copy_event_word_next[(table_set_idx / SETS_PER_EVENT_COPY)*EVENT_WIDTH + PAGE_HASH_WIDTH +: TRIPLE_OFFSET_WIDTH];
             assign {prev_pc_tag, prev_is_store, prev_offset, prev_triple_offset, prev_page_hash} =
                    copy_prev_event_word[(table_set_idx / SETS_PER_EVENT_COPY)*EVENT_WIDTH +: EVENT_WIDTH];
             // filter slot k: valid and same page hash as the event
@@ -609,6 +621,10 @@ module l1d_pf3_stride #(
                     .event_set_on  (event_set_on),
                     .s1_lane_pc_tag     (s1_pc_tag_copies[(table_set_idx/SETS_PER_FOLD_COPY)*BANKS*PC_TAG_WIDTH +: BANKS*PC_TAG_WIDTH]),
                     .s1_lane_is_store      (train_is_store),
+                    .s1_event_lane_onehot  (copy_lane_onehot_next[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),     // 2g5-2
+                    .s1_lane_prev_prev_key_match (copy_lane_prev_prev_next[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]), // 2g5-2
+                    .s1_event_offset       (s1_event_offset),                                                              // 2g5-2
+                    .s1_event_triple_offset (s1_event_triple_offset),                                                      // 2g5-2
                     .event_lane_onehot    (copy_event_lane_onehot[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),
                     .lane_prev_prev_key_match  (copy_lane_prev_prev_key_match[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),
                     .s1_lane_page_hash      (s1_page_hash_copies[(table_set_idx/SETS_PER_FOLD_COPY)*BANKS*PAGE_HASH_WIDTH +: BANKS*PAGE_HASH_WIDTH]),

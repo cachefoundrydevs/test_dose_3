@@ -47,7 +47,7 @@ jobs:
             echo "### compile log (first 60 lines)"
             echo '```'; head -n 60 logs/compile.log; echo '```'
             echo "### ERROR lines in the run log (first 100)"
-            echo '```'; grep -n "ERROR" logs/run.log | head -n 100; echo '```'
+            echo '```'; { grep -n "ERROR" logs/run.log || true; } | head -n 100; echo '```'
             echo "### run log (last 40 lines)"
             echo '```'; tail -n 40 logs/run.log; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

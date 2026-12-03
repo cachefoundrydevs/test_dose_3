@@ -103,6 +103,10 @@
 //   s2_line_wr                          out  1      a line is written in way s2_write_way now: merged store line or corrected line
 //   s2_store_or_refill_line           out  512    (CB-6) per granule: the merged store line (live op) or the refill line;
 //                                                 never the scrub line (l1d_bank_r encodes it)
+//   s2_store_or_refill_check          out  64     (2g5-2) the check bits of s2_store_or_refill_line (8 per granule), encoded here
+//                                                 per source and per way (ECC is linear), the way picked after the encoders
+//   s2_new_byte_sel / s2_keep_byte_sel in  64/64  (2g5-2) flops of u_s1: live && be[b] / live && !be[b]
+//   s2_keep_way_sel                   in   32     (2g5-2) flops of u_s1: bit g*4+w = (s2_write_way == w) && !(all bytes of granule g enabled)
 //   s2_scrub_line, s2_scrub_check        out  512/64 (CB-6) the corrected line of a scrub and its check bits (from the stored ones)
 //   s2_scrub_granule_mask              out  8      (CB-6) = ecc_data_scrub, one copy per granule (l1d_bank_r's scrub select)
 //   s2_tag_scrub_wr, s2_write_tag       out  1/50   a corrected tag is written in way s2_write_way; the tag written (refill or fix)
@@ -164,7 +168,7 @@ module l1d_bank_s2 #(
     clk, rst,
     s2_valid, s2_kind, s2_seat, s2_req, s2_mshr_id, s2_line_addr, s2_snp_inv,
     s2_hit, s2_sc_fail, s2_snp_hit, s2_snp_hands_data, s2_way, s2_way_onehot_copy, s2_token_held, s2_refill_is_swap, s2_kill,
-    s2_kind_onehot_copy, s2_live_copy,
+    s2_kind_onehot_copy, s2_live_copy, s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel,
     s2_load_words, s2_lines, s2_tags, s2_store_byte_en, s2_store_line_data,
     s2_victim_wb_pend, s2_victim_valid, s2_victim_dirty, s2_victim_shared, s2_victim_line_addr, s2_victim_vc_slot,
     s2_tag_hit, s2_pf_hit, s2_tag_blocked,
@@ -176,7 +180,7 @@ module l1d_bank_s2 #(
     vc_hit, vc_hit_slot, vc_hit_slot_state, vc_hit_line_data, vc_hit_dirty,
     nc_can_allocate,
     s2_refill_install, s2_maintenance_valid, s2_line_wr, s2_tag_scrub_wr, s2_write_way, s2_write_way_onehot,
-    s2_store_or_refill_line, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag,
+    s2_store_or_refill_line, s2_store_or_refill_check, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag,
     s2_needs_unique, s2_is_amo, s2_allocate_is_write, s2_allocate_no_response, s2_allocate_is_pf,
     s2_line_answer, vector_release_valid, vector_release_slot,
     s2_used_way_line,
@@ -265,6 +269,9 @@ module l1d_bank_s2 #(
     input  wire                        s2_snp_hands_data;                  // snoop: the line was M, its data is handed over
     input  wire [WAY_WIDTH-1:0]            s2_way;                   // the way used in S1, WAY_WIDTH = 2 bits (CB-3: s3_way and debug only)
     input  wire [S2_WAY_COPIES*WAYS-1:0] s2_way_onehot_copy;     // CB-3: 12 one-hot copies of s2_write_way (flops of u_s1, each = its decode), 48 bits
+    input  wire [LINE_BYTES-1:0]       s2_new_byte_sel;          // 2g5-2: byte b = s2_live && s2_store_byte_en[b] (flop of u_s1), LINE_BYTES = 64 bits
+    input  wire [LINE_BYTES-1:0]       s2_keep_byte_sel;         // 2g5-2: byte b = s2_live && !s2_store_byte_en[b] (flop of u_s1), 64 bits
+    input  wire [GRANULES*WAYS-1:0]    s2_keep_way_sel;          // 2g5-2: bit g*WAYS+w = (s2_write_way == w) && !&be[granule g] (flop of u_s1), 32 bits
     input  wire                        s2_token_held;                  // the refill / maintenance token was held in S1
     input  wire                        s2_refill_is_swap;                  // the refill is a swap back from the victim cache
     input  wire                        s2_kill;                  // the fresh request was cancelled in R (ghost)
@@ -317,6 +324,7 @@ module l1d_bank_s2 #(
     output wire [WAYS-1:0]             s2_write_way_onehot;      // CB-3: the same way, one-hot (= decode of s2_write_way), WAYS = 4 bits
     output reg  [LINE_WIDTH-1:0]           s2_store_or_refill_line;  // CB-6: per granule: the merged store line (live op) or the
                                                                  // refill line (no live op); never the scrub line, 512 bits
+    output wire [SCRUB_CHECK_WIDTH-1:0]    s2_store_or_refill_check; // 2g5-2: enc(s2_store_or_refill_line), 8 per granule, 64 bits (0 without ECC)
     output wire [LINE_WIDTH-1:0]           s2_scrub_line;               // CB-6 (port; was a local wire): s2_used_way_line with every
                                                                  // correctable granule put right (8 x l1d_ecc_fix), 512 bits
     output wire [SCRUB_CHECK_WIDTH-1:0]    s2_scrub_check;           // CB-6: check bits of s2_scrub_line, from the stored check bits
@@ -810,8 +818,13 @@ module l1d_bank_s2 #(
     // a store is in R, S1 or S2.
     // Worked example: store of 1 byte at offset 9, way 1 hit: bytes 8..15 (granule 1) -> new_sel = 0000_0010,
     //   old_sel = 1111_1101 -> byte 9 = store byte, other bytes = s2_used_way_line; a refill: live copies 0 -> s2_install_line_data.
-    wire [LINE_BYTES-1:0] store_new_byte_sel;                    // CB-6: live op and byte enable: take the store byte, 64 bits
-    wire [LINE_BYTES-1:0] store_old_byte_sel;                    // CB-6: live op and no byte enable: keep the old byte, 64 bits
+    // TIMING OPT (2g5-2, 2026-12-03): the byte selects are flops of u_s1 with a different D each (s2_new_byte_sel,
+    // s2_keep_byte_sel, s2_keep_way_sel; see onehot_copy_proc in l1d_bank_s1). Before, they were built here from the
+    // live and way copies, which synthesis merges into one flop each (no keep attribute, SYNTH_RULES S-1): the old-byte
+    // way select hung behind a 5-level buffer tree (test_dose_3 iteration 1: -89.4 ps into the data macro b_wdata).
+    // Old: new_sel[b] = live_g & be[b]; old byte = live_g & ~be[b] & OR_w(way_copy_g[w] & line_w[b]).
+    // New: new_sel[b] = s2_new_byte_sel[b]; old byte = s2_keep_byte_sel[b] & OR_w(s2_keep_way_sel[g,w] & line_w[b]);
+    // the same value in every cycle (l1d_bank_s1 gives the proof). The refill leg (~live_g & install) is unchanged.
     genvar write_granule_idx;                                    // loop variable: granule
     generate
         for (write_granule_idx = 0; write_granule_idx < GRANULES; write_granule_idx = write_granule_idx + 1) begin : g_write_granule
@@ -825,21 +838,83 @@ module l1d_bank_s2 #(
             assign s2_scrub_granule_mask[write_granule_idx]   =
                    s2_live_copy[write_granule_idx] && s2_cacheable && s2_hit &&
                    (|(s2_way_onehot_copy[write_granule_idx*WAYS +: WAYS] & s2_data_way_correctable & ~s2_data_way_uncorrectable));   // WAYS = 4 bits
-            // CB-6: the byte selects of granule g from live copy g and the byte enables (flops), WRITE_DATA_BYTES = 8 bits each
-            assign store_new_byte_sel[write_granule_idx*WRITE_DATA_BYTES +: WRITE_DATA_BYTES] =
-                   {WRITE_DATA_BYTES{s2_live_copy[write_granule_idx]}} &  s2_store_byte_en[write_granule_idx*WRITE_DATA_BYTES +: WRITE_DATA_BYTES];
-            assign store_old_byte_sel[write_granule_idx*WRITE_DATA_BYTES +: WRITE_DATA_BYTES] =
-                   {WRITE_DATA_BYTES{s2_live_copy[write_granule_idx]}} & ~s2_store_byte_en[write_granule_idx*WRITE_DATA_BYTES +: WRITE_DATA_BYTES];
         end
     endgenerate
     integer store_byte_idx;                                      // CB-6: loop variable: byte of the line
+    integer keep_way_idx;                                        // 2g5-2: loop variable: way of the old byte
     always @* begin : store_or_refill_line_proc
-        for (store_byte_idx = 0; store_byte_idx < LINE_BYTES; store_byte_idx = store_byte_idx + 1)
+        for (store_byte_idx = 0; store_byte_idx < LINE_BYTES; store_byte_idx = store_byte_idx + 1) begin
             s2_store_or_refill_line[store_byte_idx*8 +: 8] =
-                ({8{store_new_byte_sel[store_byte_idx]}}                     & s2_store_line_data[store_byte_idx*8 +: 8]) |
-                ({8{store_old_byte_sel[store_byte_idx]}}                     & s2_used_way_line[store_byte_idx*8 +: 8])    |
+                ({8{s2_new_byte_sel[store_byte_idx]}}                         & s2_store_line_data[store_byte_idx*8 +: 8]) |
                 ({8{~s2_live_copy[store_byte_idx / WRITE_DATA_BYTES]}}            & s2_install_line_data[store_byte_idx*8 +: 8]);
+            for (keep_way_idx = 0; keep_way_idx < WAYS; keep_way_idx = keep_way_idx + 1)
+                s2_store_or_refill_line[store_byte_idx*8 +: 8] = s2_store_or_refill_line[store_byte_idx*8 +: 8] |
+                    ({8{s2_keep_byte_sel[store_byte_idx] & s2_keep_way_sel[(store_byte_idx / WRITE_DATA_BYTES)*WAYS + keep_way_idx]}} &
+                     s2_lines[keep_way_idx*LINE_WIDTH + store_byte_idx*8 +: 8]);
+        end
     end // always store_or_refill_line_proc
+
+    // TIMING OPT (2g5-2, 2026-12-03): the check bits of s2_store_or_refill_line, made here instead of by one encoder per
+    // granule in l1d_bank_r behind the way select. The ECC code is linear (every check bit is an XOR of data bits, enc(0)
+    // = 0), and the three legs of a byte are disjoint (new: live & be, keep: live & ~be, refill: ~live) and the way
+    // select is one-hot, so the OR of the legs is their XOR and
+    //   enc(line_g) = enc(new_g) ^ (~live_g & enc(install_g)) ^ XOR_w(keep_way_sel[g,w] & enc(keep_g & line_w_g)).
+    // Every encoder input is a flop AND a flop; the late selects (live, way) meet the 8 check bits of each source
+    // after the encoders, one AND level and the XOR of 6 terms. Cost: 6 encoders per granule instead of 1.
+    // Worked example: a 1-byte store at offset 9, way 1: granule 1 check = enc(store byte 9 only) ^ enc(way 1 bytes
+    //   8, 10..15) = enc(merged granule 1); granule 0 check = enc(way 1 granule 0) (new leg 0, refill leg 0).
+    generate
+        if (HAS_ECC != 0) begin : g_store_or_refill_ecc
+            genvar check_granule_idx;                            // loop variable: granule
+            genvar check_way_idx;                                // loop variable: way
+            for (check_granule_idx = 0; check_granule_idx < GRANULES; check_granule_idx = check_granule_idx + 1) begin : g_check_granule
+                wire [GRANULE_DATA_WIDTH-1:0]   new_granule;          // the store bytes of the granule, 64 bits
+                wire [DATA_HAMMING_WIDTH:0]     new_check;            // enc(new_granule), 8 bits
+                wire [DATA_HAMMING_WIDTH:0]     install_check;        // enc(refill granule), 8 bits
+                wire [WAYS*(DATA_HAMMING_WIDTH+1)-1:0] keep_check;    // enc(kept bytes of way w), 4*8 = 32 bits
+                wire [DATA_HAMMING_WIDTH:0]     keep_check_picked;    // the hit way's, 8 bits
+                genvar new_byte_idx;                             // loop variable: byte of the granule
+                for (new_byte_idx = 0; new_byte_idx < WRITE_DATA_BYTES; new_byte_idx = new_byte_idx + 1) begin : g_new_byte
+                    assign new_granule[new_byte_idx*8 +: 8] = {8{s2_new_byte_sel[check_granule_idx*WRITE_DATA_BYTES + new_byte_idx]}} &
+                                                              s2_store_line_data[(check_granule_idx*WRITE_DATA_BYTES + new_byte_idx)*8 +: 8];
+                end
+                l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_new_ecc_enc (
+                    .data       (new_granule),
+                    .check_bits (new_check)
+                );
+                l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_install_ecc_enc (
+                    .data       (s2_install_line_data[check_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]),
+                    .check_bits (install_check)
+                );
+                for (check_way_idx = 0; check_way_idx < WAYS; check_way_idx = check_way_idx + 1) begin : g_keep_way
+                    wire [GRANULE_DATA_WIDTH-1:0] keep_granule;     // kept bytes of this way's granule, 64 bits
+                    genvar keep_byte_idx;                        // loop variable: byte of the granule
+                    for (keep_byte_idx = 0; keep_byte_idx < WRITE_DATA_BYTES; keep_byte_idx = keep_byte_idx + 1) begin : g_keep_byte
+                        assign keep_granule[keep_byte_idx*8 +: 8] = {8{s2_keep_byte_sel[check_granule_idx*WRITE_DATA_BYTES + keep_byte_idx]}} &
+                               s2_lines[check_way_idx*LINE_WIDTH + (check_granule_idx*WRITE_DATA_BYTES + keep_byte_idx)*8 +: 8];
+                    end
+                    l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_keep_ecc_enc (
+                        .data       (keep_granule),
+                        .check_bits (keep_check[check_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1])
+                    );
+                end
+                // the hit way's kept-byte check bits: AND per way with its select, XOR over the ways (one-hot, = the OR)
+                wire [(WAYS+1)*(DATA_HAMMING_WIDTH+1)-1:0] keep_check_chain;  // running XOR over ways 0..w-1, (4+1)*8 = 40 bits
+                assign keep_check_chain[0 +: DATA_HAMMING_WIDTH+1] = {(DATA_HAMMING_WIDTH+1){1'b0}};
+                for (check_way_idx = 0; check_way_idx < WAYS; check_way_idx = check_way_idx + 1) begin : g_keep_pick
+                    assign keep_check_chain[(check_way_idx+1)*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1] =                // 8 bits
+                           keep_check_chain[check_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1] ^
+                           ({(DATA_HAMMING_WIDTH+1){s2_keep_way_sel[check_granule_idx*WAYS + check_way_idx]}} &
+                            keep_check[check_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1]);
+                end
+                assign keep_check_picked = keep_check_chain[WAYS*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1];       // 8 bits
+                assign s2_store_or_refill_check[check_granule_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1] =      // 8 bits
+                       new_check ^ ({(DATA_HAMMING_WIDTH+1){~s2_live_copy[check_granule_idx]}} & install_check) ^ keep_check_picked;
+            end
+        end else begin : g_no_store_or_refill_ecc
+            assign s2_store_or_refill_check = {SCRUB_CHECK_WIDTH{1'b0}};
+        end
+    endgenerate
     assign s2_write_tag  = ecc_tag_scrub_wr ? scrub_fixed_tag : s2_line_addr[LINE_ADDR_TAG_LSB +: TAG_WIDTH];
 
     // ---- response packet built in S2: | rd_wr | size | master_id | idx | data |. The data word: 1 for a failed SC, 0 for a store ack,

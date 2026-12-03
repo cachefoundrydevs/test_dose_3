@@ -37,6 +37,7 @@
 //   s1_valid ... s1_snp_id, s1_kill in   regs   the S1 registers (from l1d_bank_r)
 //   s1_coded_tags, s1_coded_lines        in   228/2304  registered coded tags and lines of all ways
 //   s1_store_byte_en             in   64     2g5-1: store byte enables of s1_req, made one stage earlier in l1d_bank_r
+//   r_line_addr                  in   58     2g5-2: line address of the op in R; its set is read from the meta flops one cycle early
 //   amo_lock_valid, amo_lock_line        in   1/58   the AMO-locked line (never chosen as a victim)
 //   install_state, install_is_swap, install_vc_slot   in   2/1/3  the MSHR entry being installed: its state, swap or not, its reserved VC slot
 //   install_is_pf               in   1      ... it is a prefetch (the installed line gets the pf bit)
@@ -50,6 +51,9 @@
 //   s2_mshr_id_onehot_copy           out  64     (CB-3) 8 registered one-hot copies of s2_mshr_id (to l1d_mshr)
 //   s2_kind_onehot_copy          out  4      (CB-4c) registered: bit k = (s2_valid && s2_kind == k) (to l1d_bank_s2)
 //   s2_live_copy                 out  10     (CB-4c) 10 registered copies of s2_live (valid CPU op, not PF, not a ghost)
+//   s2_new_byte_sel              out  64     (2g5-2) registered per byte: s2_live && store byte enable (take the store byte)
+//   s2_keep_byte_sel             out  64     (2g5-2) registered per byte: s2_live && !store byte enable (keep the old byte)
+//   s2_keep_way_sel              out  32     (2g5-2) registered per granule g, way w: (s2_write_way == w) && not all 8 bytes of g enabled
 //   vector_read_slot                out  1      (C-20) data place of the vector store in S1 (to l1d_vec_store_buf)
 //   vector_read_line_data           in   512    (C-20) its line: the store data of a vector store (all 64 byte enables on)
 //   s2_valid ... s2_victim_vc_slot         out  regs   the S2 registers (see their comments)
@@ -75,7 +79,7 @@ module l1d_bank_s1 #(
 ) (
     clk, rst,
     s1_valid, s1_kind, s1_seat, s1_req, s1_mshr_id, s1_line_addr, s1_maintenance_way, s1_maintenance_is_flush, s1_snp_inv, s1_snp_id, s1_kill,
-    s1_coded_tags, s1_coded_lines, s1_store_byte_en,
+    s1_coded_tags, s1_coded_lines, s1_store_byte_en, r_line_addr,
     amo_lock_valid, amo_lock_line,
     install_state, install_is_swap, install_vc_slot, install_is_pf, vc_has_free_slot, vc_free_slot,
     sc_reservation_matches, reservation_line_addr,
@@ -89,7 +93,8 @@ module l1d_bank_s1 #(
     s2_data_syndrome, s2_data_granule_correctable, s2_data_way_correctable, s2_data_way_uncorrectable, s2_stored_check,
     s2_tag_syndrome, s2_tag_correctable_raw, s2_tag_correctable, s2_tag_uncorrectable, s2_tag_blocked,
     s2_tags, s2_way_onehot_copy, s2_mshr_id_onehot_copy,
-    s2_kind_onehot_copy, s2_live_copy
+    s2_kind_onehot_copy, s2_live_copy,
+    s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
@@ -124,6 +129,7 @@ module l1d_bank_s1 #(
     input  wire [WAYS*CODED_TAG_WIDTH-1:0]     s1_coded_tags;              // the coded tags of all ways, WAYS*CODED_TAG_WIDTH = 228 bits
     input  wire [WAYS*CODED_LINE_WIDTH-1:0]     s1_coded_lines;                 // the coded lines of all ways, WAYS*CODED_LINE_WIDTH = 2304 bits
     input  wire [LINE_BYTES-1:0]           s1_store_byte_en;           // 2g5-1: store byte enables of s1_req, made in R (l1d_bank_r), LINE_BYTES = 64 bits
+    input  wire [LINE_ADDR_WIDTH-1:0]      r_line_addr;                // 2g5-2: line address of the op in R (enters S1 next cycle), 58 bits
     // ---- side inputs ----
     input  wire                        amo_lock_valid;               // reserved, always 0: AMO lock retired (was: a line of this bank is AMO-locked)
     input  wire [LINE_ADDR_WIDTH-1:0]      amo_lock_line;                // reserved, always 0: AMO lock retired (was: the locked line), 58 bits
@@ -192,6 +198,9 @@ module l1d_bank_s1 #(
     // tool from merging flops with equal D inputs; all 10 live copies have the same D)
     output reg [KIND_SNOOP:KIND_LSU] s2_kind_onehot_copy;      // CB-4c: bit k = (s2_valid && s2_kind == k), KIND_SNOOP:KIND_LSU = 4 bits, registered
     output reg [S2_LIVE_COPIES-1:0] s2_live_copy;        // CB-4c: each bit = s2_live of l1d_bank_s2, S2_LIVE_COPIES = 10 bits, registered
+    output reg [LINE_BYTES-1:0]     s2_new_byte_sel;     // 2g5-2: byte b = s2_live && s2_store_byte_en[b], LINE_BYTES = 64 bits, registered
+    output reg [LINE_BYTES-1:0]     s2_keep_byte_sel;    // 2g5-2: byte b = s2_live && !s2_store_byte_en[b], 64 bits, registered
+    output reg [GRANULES*WAYS-1:0]  s2_keep_way_sel;     // 2g5-2: bit g*WAYS+w = (s2_write_way == w) && !(all bytes of granule g enabled), 8*4 = 32 bits, registered
 
     // ======================================================================
     // The coded words split into tags / lines and their check bits
@@ -223,6 +232,8 @@ module l1d_bank_s1 #(
     wire               s1_whole_line;                               // a whole-line VPU access
     wire               s2_lsu;                                   // a CPU request is in S2 (the SC check needs it)
     assign s1_set     = s1_line_addr[LINE_ADDR_SET_LSB +: INDEX_WIDTH];
+    wire [INDEX_WIDTH-1:0] r_set;                                    // 2g5-2: set number of the op in R (s1_set of the next cycle), 6 bits
+    assign r_set      = r_line_addr[LINE_ADDR_SET_LSB +: INDEX_WIDTH];
     assign s1_tag     = s1_line_addr[LINE_ADDR_TAG_LSB +: TAG_WIDTH];
     assign s1_cacheable   = s1_req[REQ_CACHEABLE_BIT];
     assign s1_store   = (s1_req[REQ_IS_WRITE_BIT] == OPERATION_WRITE);
@@ -275,10 +286,11 @@ module l1d_bank_s1 #(
     // flops) instead of the 64-set storage; the storage takes them one cycle later from flops, and every read sees them
     // (forwarding after the read). Same values on every read and in u_meta.states / plru / pf_bit, cycle by cycle.
     l1d_meta_flops #(.SETS(SETS), .WAYS(WAYS), .INDEX_WIDTH(INDEX_WIDTH), .WAY_WIDTH(WAY_WIDTH),
-                     .READ_ONEHOT(1), .WRITE_ONEHOT(1), .PLRU_ONEHOT(1), .WRITE_BEHIND(1)) u_meta (
+                     .READ_ONEHOT(1), .WRITE_ONEHOT(1), .PLRU_ONEHOT(1), .WRITE_BEHIND(3)) u_meta (   // 2g5-2: early read (was 1)
         .clk                    (clk),
         .rst                    (rst),
         .read_set               (s1_set),
+        .read_set_next          (r_set),                 // 2g5-2: the set entering S1 next cycle (s1_line_addr <= r_line_addr)
         .read_way_states_flat   (set_way_states),
         .read_way_valid         (set_way_valid),
         .read_plru_bits         (set_plru_bits),
@@ -828,6 +840,29 @@ module l1d_bank_s1 #(
     // Worked example: a load of port 1 in S1 (valid, KIND_LSU, not a prefetch, not cancelled): at the edge
     //   s2_kind_onehot_copy = 0001 and all 10 live copies = 1. The same load cancelled in R (s1_kill = 1): 0001
     //   and all live copies 0. A refill token: 0010 and 0. A snoop: 1000 and 0. Reset: 0000 and 0.
+    // TIMING OPT (2g5-2, 2026-12-03): the store read-modify-write selects of l1d_bank_s2 as distinct flops.
+    // The test_dose_3 run of iteration 1 (ASAP7, 400 ps): u_bank_s1.s2_way_onehot_copy[45] -> 5 BUFx2 levels (158 ps)
+    // -> way AND-OR -> l1d_ecc_enc -> data macro b_wdata[575]: -89.4 ps. The 12 way copies (and the 10 live copies)
+    // have equal D inputs; with no keep attribute allowed (SYNTH_RULES S-1) synthesis merges them into ONE flop per
+    // way with about 2300 loads. These flops have a different D each, so they stay separate:
+    //   s2_new_byte_sel[b]   = live && be[b]             (old: s2_live_copy[g] &  s2_store_byte_en[b] in l1d_bank_s2)
+    //   s2_keep_byte_sel[b]  = live && !be[b]            (old: s2_live_copy[g] & ~s2_store_byte_en[b])
+    //   s2_keep_way_sel[g,w] = way_onehot[w] && !&be[g]  (old: s2_way_onehot_copy[g*WAYS+w] in the old-byte AND-OR)
+    // Exact: the keep term of byte b is keep_byte_sel[b] & OR_w(keep_way_sel[g,w] & line_w[b]); when keep_byte_sel[b]
+    // = 1, be[b] = 0, so !&be[g] = 1 and keep_way_sel[g,w] = way_onehot[w], the old select. When it is 0, both terms
+    // are 0. live = s1_lsu && !s1_pf && !s1_kill, the D of s2_live_copy; be = s1_store_byte_en, the D of s2_store_byte_en.
+    // Worked example: a 1-byte store at offset 9 hitting way 1: new_byte_sel = bit 9, keep_byte_sel = all but bit 9,
+    //   keep_way_sel granule 1 = 0010 (bytes 8..15 not all enabled), every other granule 0010 too.
+    wire                     s1_store_live;                      // 2g5-2: = the D of s2_live_copy (live CPU op, not PF, not cancelled)
+    wire [GRANULES*WAYS-1:0] keep_way_sel_next;                  // 2g5-2: D of s2_keep_way_sel, 8*4 = 32 bits
+    assign s1_store_live = s1_lsu && !s1_pf && !s1_kill;
+    genvar keep_granule_idx;                                     // 2g5-2: loop variable: granule
+    generate
+        for (keep_granule_idx = 0; keep_granule_idx < GRANULES; keep_granule_idx = keep_granule_idx + 1) begin : g_keep_way_sel
+            assign keep_way_sel_next[keep_granule_idx*WAYS +: WAYS] =                                    // WAYS = 4 bits
+                   s1_way_onehot & {WAYS{~&s1_store_byte_en[keep_granule_idx*WRITE_DATA_BYTES +: WRITE_DATA_BYTES]}};   // 8 bytes
+        end
+    endgenerate
     always @(posedge clk) begin : onehot_copy_proc
         if (rst) begin
             s2_way_onehot_copy <= {S2_WAY_COPIES{s2_way_decoded}};   // reset: follow the held s2_write_way
@@ -838,6 +873,9 @@ module l1d_bank_s1 #(
             s2_kind_onehot_copy[KIND_MAINTENANCE]  <= 1'b0;
             s2_kind_onehot_copy[KIND_SNOOP]  <= 1'b0;
             s2_live_copy                  <= {S2_LIVE_COPIES{1'b0}};   // S2_LIVE_COPIES = 10 bits
+            s2_new_byte_sel               <= {LINE_BYTES{1'b0}};       // 2g5-2: s2_live = 0 in reset, LINE_BYTES = 64 bits
+            s2_keep_byte_sel              <= {LINE_BYTES{1'b0}};       // 2g5-2: 64 bits
+            s2_keep_way_sel               <= {(GRANULES*WAYS){1'b0}};  // 2g5-2: read only behind s2_keep_byte_sel = 0, 32 bits
         end else begin
             s2_way_onehot_copy <= {S2_WAY_COPIES{s1_way_onehot}};    // = decode of s2_write_way after this edge
             s2_mshr_id_onehot_copy <= {GRANULES{s1_mshr_id_onehot}};         // = decode of s2_mshr_id after this edge
@@ -848,6 +886,10 @@ module l1d_bank_s1 #(
             s2_kind_onehot_copy[KIND_SNOOP]  <= s1_snp;                 // s1_valid && (s1_kind == KIND_SNOOP)
             // CB-4c: = s2_valid && s2_kind == KIND_LSU && !s2_req[REQ_PF_BIT] && !s2_kill (s2_live) after this edge
             s2_live_copy                  <= {S2_LIVE_COPIES{s1_lsu && !s1_pf && !s1_kill}};
+            // 2g5-2: the store merge selects as flops, each with its own D (no two equal, so no tool merges them)
+            s2_new_byte_sel               <= {LINE_BYTES{s1_store_live}} &  s1_store_byte_en;   // 64 bits
+            s2_keep_byte_sel              <= {LINE_BYTES{s1_store_live}} & ~s1_store_byte_en;   // 64 bits
+            s2_keep_way_sel               <= keep_way_sel_next;                                 // 32 bits
         end
     end // always onehot_copy_proc
 

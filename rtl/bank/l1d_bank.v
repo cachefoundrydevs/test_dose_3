@@ -345,6 +345,10 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     wire [WAY_WIDTH-1:0]        s2_write_way;                 // the way of the S2 write, 2 bits
     wire [WAYS-1:0]         s2_write_way_onehot;          // CB-3: the same way, one-hot (u_bank_s2 -> u_bank_r), 4 bits
     wire [LINE_WIDTH-1:0]       s2_store_or_refill_line;      // CB-6: the S2 store / refill line to encode (u_bank_s2 -> u_bank_r), 512 bits
+    wire [SCRUB_CHECK_WIDTH-1:0] s2_store_or_refill_check;    // 2g5-2: its check bits, encoded in u_bank_s2 (u_bank_s2 -> u_bank_r), 64 bits
+    wire [LINE_BYTES-1:0]       s2_new_byte_sel;              // 2g5-2: live && store byte enable, per byte (u_bank_s1 -> u_bank_s2), 64 bits
+    wire [LINE_BYTES-1:0]       s2_keep_byte_sel;             // 2g5-2: live && !store byte enable, per byte (u_bank_s1 -> u_bank_s2), 64 bits
+    wire [GRANULES*WAYS-1:0]    s2_keep_way_sel;              // 2g5-2: way select of the kept bytes, per granule (u_bank_s1 -> u_bank_s2), 32 bits
     wire [LINE_WIDTH-1:0]       s2_scrub_line;                   // CB-6: the corrected line of a scrub (u_bank_s2 -> u_bank_r), 512 bits
     wire [SCRUB_CHECK_WIDTH-1:0] s2_scrub_check;              // CB-6: its check bits, from the stored ones (u_bank_s2 -> u_bank_r), 64 bits
     wire [GRANULES-1:0]     s2_scrub_granule_mask;         // CB-6: 1 = the S2 write is a scrub, per granule (u_bank_s2 -> u_bank_r), 8 bits
@@ -572,7 +576,8 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_refill_install (s2_refill_install), .s2_line_wr (s2_line_wr), .s2_tag_scrub_wr (s2_tag_scrub_wr), .s2_write_way (s2_write_way),
         .s2_write_way_onehot (s2_write_way_onehot),                                                 // CB-3
         .s2_line_addr (s2_line_addr),
-        .s2_store_or_refill_line (s2_store_or_refill_line), .s2_scrub_line (s2_scrub_line),                   // CB-6
+        .s2_store_or_refill_line (s2_store_or_refill_line), .s2_store_or_refill_check (s2_store_or_refill_check),   // 2g5-2
+        .s2_scrub_line (s2_scrub_line),                                                                 // CB-6
         .s2_scrub_check (s2_scrub_check), .s2_scrub_granule_mask (s2_scrub_granule_mask),                 // CB-6
         .s2_write_tag (s2_write_tag),
         .s3_amo_valid (s3_amo_valid), .s3_way (s3_way), .s3_line_addr (s3_line_addr), .s3_merged_line (s3_merged_line),
@@ -588,6 +593,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s1_line_addr (s1_line_addr), .s1_maintenance_way (s1_maintenance_way), .s1_maintenance_is_flush (s1_maintenance_is_flush), .s1_snp_inv (s1_snp_inv), .s1_snp_id (s1_snp_id),
         .s1_kill (s1_kill), .s1_coded_tags (s1_coded_tags), .s1_coded_lines (s1_coded_lines),
         .s1_store_byte_en (s1_store_byte_en),                                                     // 2g5-1
+        .r_line_addr (r_line_addr),                                                               // 2g5-2
         .amo_lock_valid (amo_lock_valid), .amo_lock_line (amo_lock_line),
         .install_state (install_state), .install_is_swap (install_is_swap), .install_vc_slot (install_vc_slot), .install_is_pf (install_is_pf),
         .vc_has_free_slot (vc_has_free_slot), .vc_free_slot (vc_free_slot),
@@ -608,7 +614,8 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_tag_syndrome (s2_tag_syndrome), .s2_tag_correctable_raw (), .s2_tag_correctable (s2_tag_correctable), .s2_tag_uncorrectable (s2_tag_uncorrectable),
         .s2_tag_blocked (s2_tag_blocked), .s2_tags (s2_tags),
         .s2_way_onehot_copy (s2_way_onehot_copy), .s2_mshr_id_onehot_copy (s2_mshr_id_onehot_copy),  // CB-3
-        .s2_kind_onehot_copy (s2_kind_onehot_copy), .s2_live_copy (s2_live_copy)             // CB-4c
+        .s2_kind_onehot_copy (s2_kind_onehot_copy), .s2_live_copy (s2_live_copy),            // CB-4c
+        .s2_new_byte_sel (s2_new_byte_sel), .s2_keep_byte_sel (s2_keep_byte_sel), .s2_keep_way_sel (s2_keep_way_sel)   // 2g5-2
     );
 
     l1d_bank_s2 #(`L1D_PARAMS_PASS, .BANK_ID(BANK_ID)) u_bank_s2 (
@@ -619,6 +626,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_token_held (s2_token_held), .s2_refill_is_swap (s2_refill_is_swap), .s2_kill (s2_kill),
         .s2_way_onehot_copy (s2_way_onehot_copy),                                             // CB-3
         .s2_kind_onehot_copy (s2_kind_onehot_copy), .s2_live_copy (s2_live_copy),             // CB-4c
+        .s2_new_byte_sel (s2_new_byte_sel), .s2_keep_byte_sel (s2_keep_byte_sel), .s2_keep_way_sel (s2_keep_way_sel),  // 2g5-2
         .s2_load_words (s2_load_words), .s2_lines (s2_lines), .s2_tags (s2_tags), .s2_store_byte_en (s2_store_byte_en), .s2_store_line_data (s2_store_line_data),
         .s2_victim_wb_pend (s2_victim_wb_pend), .s2_victim_valid (s2_victim_valid), .s2_victim_dirty (s2_victim_dirty), .s2_victim_shared (s2_victim_shared),
         .s2_victim_line_addr (s2_victim_line_addr), .s2_victim_vc_slot (s2_victim_vc_slot),
@@ -634,7 +642,8 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .nc_can_allocate (nc_can_allocate),
         .s2_refill_install (s2_refill_install), .s2_maintenance_valid (s2_maintenance_valid), .s2_line_wr (s2_line_wr), .s2_tag_scrub_wr (s2_tag_scrub_wr),
         .s2_write_way (s2_write_way), .s2_write_way_onehot (s2_write_way_onehot),            // CB-3
-        .s2_store_or_refill_line (s2_store_or_refill_line), .s2_scrub_line (s2_scrub_line),                   // CB-6
+        .s2_store_or_refill_line (s2_store_or_refill_line), .s2_store_or_refill_check (s2_store_or_refill_check),   // 2g5-2
+        .s2_scrub_line (s2_scrub_line),                                                                 // CB-6
         .s2_scrub_check (s2_scrub_check), .s2_scrub_granule_mask (s2_scrub_granule_mask),                 // CB-6
         .s2_write_tag (s2_write_tag),
         .s2_needs_unique (s2_needs_unique), .s2_is_amo (s2_is_amo), .s2_allocate_is_write (s2_allocate_is_write),

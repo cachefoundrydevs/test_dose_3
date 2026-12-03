@@ -1,6 +1,6 @@
 // ============================================================================
 // l1d_bank_r.v  -  bank stage R: the tag and data SRAMs (coded words), the ECC encoders of the write path (CB-6: 8 on the
-//                  S2 store / refill line, 8 on the S3 AMO line), the R check of a fresh request, the R -> S1 registers
+//                  S3 AMO line; 2g5-2: the S2 store / refill line comes encoded from l1d_bank_s2), the R check of a fresh request, the R -> S1 registers
 // ============================================================================
 // IN SIMPLE WORDS
 //   The granted operation's set was sent to the SRAMs in stage G (l1d_bank_s0). In stage R the SRAMs give back the coded
@@ -8,8 +8,8 @@
 //   (l1d_data_array, 576 bits each: 512 data + 64 check bits). Their outputs go straight into flip-flops at the end of R
 //   (s1_coded_tags, s1_coded_lines): no logic between the SRAM and the flop, so the slow SRAM read has the whole cycle.
 //   The SRAM WRITE port is also here: Stage 2 writes a refill line, a store's merged line or an ECC-corrected line (cache_v6),
-//   Stage 3 an AMO's line. CB-6: the S2 store / refill line gets its check bits from 8 encoders (l1d_ecc_enc), the S3 AMO
-//   line from 8 more; the scrub word's check bits come from u_s2 (s2_scrub_check, from the stored check bits, no encoder).
+//   Stage 3 an AMO's line. 2g5-2: the S2 store / refill line comes with its check bits (encoded in l1d_bank_s2 in front of
+//   the way select), the S3 AMO line gets them from 8 encoders (l1d_ecc_enc); the scrub word's check bits come from u_s2 (s2_scrub_check, from the stored check bits, no encoder).
 //   One AND-OR per pin selects AMO > scrub > store / refill. A written tag gets its 7 check bits.
 //   THE R CHECK (cache_v6, PLAN_v6 3.5): a request that issued FRESH (in its arrival cycle, on trust) is cancelled here when
 //   (1) its tracker entry has a dependency bit set (an older request of its set where one of the two writes), or (2) a store
@@ -20,7 +20,7 @@
 //   sram_read_set (stage G) --> tag SRAMs (4 ways) --> s1_coded_tags (register, to S1)
 //                   --> data SRAMs (4 ways) --> s1_coded_lines    (register, to S1)
 //   r_* registers ------------------------------------> s1_* registers (to S1) + s1_kill (R check)
-//   write port (CB-6): store / refill line (S2) --> 8 encoders --+
+//   write port (CB-6): store / refill line + check (S2, 2g5-2) --+
 //                      AMO line (S3)            --> 8 encoders --+--> AND-OR per pin --> data SRAM
 //                      ECC fix line + its check bits (S2) -------+
 //                      refill / ECC fix tag (S2) --> encoder --> tag SRAM
@@ -48,7 +48,8 @@
 //   s2_tag_scrub_wr                in   1      S2 writes an ECC-corrected tag in way s2_write_way (cache_v6)
 //   s2_write_way, s2_line_addr              in   2/58   way and line address of the S2 write
 //   s2_write_way_onehot                in   4      (CB-3) the same way, one-hot (from u_s2; SRAM write enables)
-//   s2_store_or_refill_line      in   512    (CB-6) the S2 store / refill line to encode (never the scrub line)
+//   s2_store_or_refill_line      in   512    (CB-6) the S2 store / refill line (never the scrub line)
+//   s2_store_or_refill_check     in   64     (2g5-2) its check bits, encoded in u_s2 per source and way (no encoder here)
 //   s2_scrub_line                   in   512    (CB-6) the corrected line of a scrub (u_s2)
 //   s2_scrub_check               in   64     (CB-6) its check bits, from the stored ones (u_s2)
 //   s2_scrub_granule_mask         in   8      (CB-6) 1 = the S2 write is a scrub (= ecc_data_scrub), per granule
@@ -81,7 +82,7 @@ module l1d_bank_r #(
     r_valid, r_kind, r_seat, r_req, r_fresh_issue, r_mshr_id, r_line_addr, r_maintenance_way, r_maintenance_is_flush, r_snp_inv, r_snp_id,
     r_seat_dependencies,
     s2_refill_install, s2_line_wr, s2_tag_scrub_wr, s2_write_way, s2_write_way_onehot, s2_line_addr,
-    s2_store_or_refill_line, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag,
+    s2_store_or_refill_line, s2_store_or_refill_check, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag,
     s3_amo_valid, s3_way, s3_line_addr, s3_merged_line,
     s1_valid, s1_kind, s1_seat, s1_req, s1_mshr_id, s1_line_addr, s1_maintenance_way, s1_maintenance_is_flush, s1_snp_inv, s1_snp_id, s1_kill,
     s1_coded_tags, s1_coded_lines, s1_store_byte_en
@@ -119,7 +120,8 @@ module l1d_bank_r #(
     input  wire [WAY_WIDTH-1:0]            s2_write_way;                   // way of the S2 write, 2 bits (CB-3: debug / check only)
     input  wire [WAYS-1:0]             s2_write_way_onehot;            // CB-3: the same way, one-hot (= decode of s2_write_way), WAYS = 4 bits
     input  wire [LINE_ADDR_WIDTH-1:0]      s2_line_addr;                  // line address of the operation in S2, 58 bits
-    input  wire [LINE_WIDTH-1:0]           s2_store_or_refill_line;  // CB-6: the S2 store / refill line to encode (never the scrub line), 512 bits
+    input  wire [LINE_WIDTH-1:0]           s2_store_or_refill_line;  // CB-6: the S2 store / refill line (never the scrub line), 512 bits
+    input  wire [SCRUB_CHECK_WIDTH-1:0]    s2_store_or_refill_check; // 2g5-2: its check bits, encoded in u_s2 (0 without ECC), 64 bits
     input  wire [LINE_WIDTH-1:0]           s2_scrub_line;               // CB-6: the corrected line of a scrub (u_s2), 512 bits
     input  wire [SCRUB_CHECK_WIDTH-1:0]    s2_scrub_check;           // CB-6: its check bits, from the stored ones (u_s2), 64 bits
     input  wire [GRANULES-1:0]         s2_scrub_granule_mask;     // CB-6: 1 = the S2 write is a scrub (= ecc_data_scrub), per granule, 8 bits
@@ -210,10 +212,9 @@ module l1d_bank_r #(
             for (encode_granule_idx = 0; encode_granule_idx < GRANULES; encode_granule_idx = encode_granule_idx + 1) begin : g_encode_granule
                 wire [DATA_ECC_WIDTH-1:0] store_or_refill_granule_check; // CB-6: enc(store / refill granule), DATA_ECC_WIDTH = 8 bits
                 wire [DATA_ECC_WIDTH-1:0] amo_granule_check;            // CB-6: enc(AMO granule), 8 bits
-                l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_store_or_refill_ecc_enc (     // CB-6: was u_enc
-                    .data  (s2_store_or_refill_line[encode_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]),
-                    .check_bits (store_or_refill_granule_check)
-                );
+                // TIMING OPT (2g5-2, 2026-12-03): the store / refill check bits come encoded from u_s2, where the encoders sit
+                // in front of the late way and live selects (ECC is linear); the same 8 bits as enc(s2_store_or_refill_line granule)
+                assign store_or_refill_granule_check = s2_store_or_refill_check[encode_granule_idx*DATA_ECC_WIDTH +: DATA_ECC_WIDTH];
                 l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_amo_ecc_enc (                  // CB-6: new
                     .data  (s3_merged_line[encode_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]),
                     .check_bits (amo_granule_check)

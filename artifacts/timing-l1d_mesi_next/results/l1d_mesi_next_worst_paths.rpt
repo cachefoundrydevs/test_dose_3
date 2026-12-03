@@ -1,0 +1,162 @@
+Startpoint: current_state[1] (input port clocked by vclk)
+Endpoint: state_write_enable (output port clocked by vclk)
+Path Group: vclk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock vclk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 v input external delay
+     7    4.935    0.000    0.000    0.000 v current_state[1] (in)
+     5    4.943   30.618   14.675   14.675 ^ _079_/Y (INVx1_ASAP7_75t_R)
+     6    4.585   51.850   32.247   46.922 v _105_/CON (HAxp5_ASAP7_75t_R)
+     1    0.541    6.597   21.124   68.046 v _088_/Y (AND3x1_ASAP7_75t_R)
+     2    1.282   10.865   22.369   90.416 v _090_/Y (OA211x2_ASAP7_75t_R)
+     1    0.634    6.129   17.185  107.601 v _091_/Y (OA21x2_ASAP7_75t_R)
+     1    0.000    3.817   13.054  120.655 v _092_/Y (AO21x1_ASAP7_75t_R)
+                   3.817    0.000  120.655 v state_write_enable (out)
+                                   120.655   data arrival time
+
+                   0.000  200.000  200.000   clock vclk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                            0.000  190.000   output external delay
+                                   190.000   data required time
+---------------------------------------------------------------------------------
+                                   190.000   data required time
+                                  -120.655   data arrival time
+---------------------------------------------------------------------------------
+                                    69.345   slack (MET)
+
+
+Startpoint: current_state[1] (input port clocked by vclk)
+Endpoint: next_state[1] (output port clocked by vclk)
+Path Group: vclk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock vclk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 ^ input external delay
+     7    4.779    0.000    0.000    0.000 ^ current_state[1] (in)
+     5    5.195   26.395   13.502   13.502 v _079_/Y (INVx1_ASAP7_75t_R)
+     1    1.333   23.574   18.329   31.831 ^ _103_/CON (HAxp5_ASAP7_75t_R)
+     7    6.794   10.599   18.157   49.987 ^ _056_/Y (BUFx6f_ASAP7_75t_R)
+     1    0.634   13.106    6.392   56.380 v _098_/Y (NAND2x1_ASAP7_75t_R)
+     1    0.439    5.870   14.854   71.234 v _099_/Y (AO21x1_ASAP7_75t_R)
+     1    0.649    9.252   25.812   97.046 v _100_/Y (OA211x2_ASAP7_75t_R)
+     1    0.000    8.138   22.742  119.787 v _101_/Y (OA33x2_ASAP7_75t_R)
+                   8.138    0.000  119.787 v next_state[1] (out)
+                                   119.787   data arrival time
+
+                   0.000  200.000  200.000   clock vclk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                            0.000  190.000   output external delay
+                                   190.000   data required time
+---------------------------------------------------------------------------------
+                                   190.000   data required time
+                                  -119.787   data arrival time
+---------------------------------------------------------------------------------
+                                    70.213   slack (MET)
+
+
+Startpoint: current_state[1] (input port clocked by vclk)
+Endpoint: next_state[0] (output port clocked by vclk)
+Path Group: vclk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock vclk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 v input external delay
+     7    4.935    0.000    0.000    0.000 v current_state[1] (in)
+     5    4.943   30.618   14.675   14.675 ^ _079_/Y (INVx1_ASAP7_75t_R)
+     6    4.585   51.850   32.247   46.922 v _105_/CON (HAxp5_ASAP7_75t_R)
+     1    0.648    7.063   21.436   68.358 v _057_/Y (AND3x1_ASAP7_75t_R)
+     1    0.579    5.995   15.993   84.351 v _063_/Y (OA21x2_ASAP7_75t_R)
+     1    0.000    8.138   26.624  110.975 v _078_/Y (OA33x2_ASAP7_75t_R)
+                   8.138    0.000  110.975 v next_state[0] (out)
+                                   110.975   data arrival time
+
+                   0.000  200.000  200.000   clock vclk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                            0.000  190.000   output external delay
+                                   190.000   data required time
+---------------------------------------------------------------------------------
+                                   190.000   data required time
+                                  -110.975   data arrival time
+---------------------------------------------------------------------------------
+                                    79.025   slack (MET)
+
+
+Startpoint: current_state[1] (input port clocked by vclk)
+Endpoint: snoop_hands_over_data (output port clocked by vclk)
+Path Group: vclk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock vclk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 v input external delay
+     7    4.935    0.000    0.000    0.000 v current_state[1] (in)
+     5    4.943   30.618   14.675   14.675 ^ _079_/Y (INVx1_ASAP7_75t_R)
+     6    4.585   51.850   32.247   46.922 v _105_/CON (HAxp5_ASAP7_75t_R)
+     1    0.541    6.597   21.124   68.046 v _088_/Y (AND3x1_ASAP7_75t_R)
+     2    1.282   10.865   22.369   90.416 v _090_/Y (OA211x2_ASAP7_75t_R)
+     1    0.000    2.872   11.397  101.813 v _102_/Y (AND3x1_ASAP7_75t_R)
+                   2.872    0.000  101.813 v snoop_hands_over_data (out)
+                                   101.813   data arrival time
+
+                   0.000  200.000  200.000   clock vclk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                            0.000  190.000   output external delay
+                                   190.000   data required time
+---------------------------------------------------------------------------------
+                                   190.000   data required time
+                                  -101.813   data arrival time
+---------------------------------------------------------------------------------
+                                    88.187   slack (MET)
+
+
+Startpoint: current_state[1] (input port clocked by vclk)
+Endpoint: upgrade_needed (output port clocked by vclk)
+Path Group: vclk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock vclk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 ^ input external delay
+     7    4.779    0.000    0.000    0.000 ^ current_state[1] (in)
+     5    5.195   26.395   13.502   13.502 v _079_/Y (INVx1_ASAP7_75t_R)
+     6    4.612   50.257   31.944   45.447 ^ _105_/CON (HAxp5_ASAP7_75t_R)
+     2    0.906   14.648   10.297   55.744 v _082_/Y (NAND2x1_ASAP7_75t_R)
+     1    0.000    7.608   27.275   83.019 v _083_/Y (OA211x2_ASAP7_75t_R)
+                   7.608    0.000   83.019 v upgrade_needed (out)
+                                    83.019   data arrival time
+
+                   0.000  200.000  200.000   clock vclk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                            0.000  190.000   output external delay
+                                   190.000   data required time
+---------------------------------------------------------------------------------
+                                   190.000   data required time
+                                   -83.019   data arrival time
+---------------------------------------------------------------------------------
+                                   106.981   slack (MET)
+
+

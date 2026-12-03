@@ -430,12 +430,22 @@ module l1d_victim_cache #(`L1D_PARAMS) (
     // values as lookup_line_match_q / slot_in_use_q, so equal in every cycle) and its own pick, and drives only LINE_WIDTH / LOOKUP_COPIES data bits.
     localparam LOOKUP_COPIES = 4;                                // number of copies
     localparam LOOKUP_PART_WIDTH  = LINE_WIDTH / LOOKUP_COPIES;                  // LOOKUP_PART_WIDTH = 128 bits per part
-    reg [SLOTS-1:0] lookup_line_match_copy [0:LOOKUP_COPIES-1];            // SLOTS = 8 bits per copy
-    reg [SLOTS-1:0] slot_in_use_copy [0:LOOKUP_COPIES-1];            // SLOTS = 8 bits per copy
+    // TIMING OPT (2g5-4, 2026-12-03): the copies hold the match AND in-use in one flop per slot, each copy with its own
+    // "no match -> pick slot c" term, so every copy has a different D and stays a separate flop (no keep attribute,
+    // SYNTH_RULES S-1; before, the 4 copies had equal D inputs and synthesis merged them: test_dose_3 iteration 1, l1d_top,
+    // slot_in_use_copy -> NOR -> 4 BUFx2 levels -> data tree -> response merge, -85 to -93 ps).
+    // Same value whenever lookup_line_data is used: with a matching slot the extra term is 0 and the tree gives the lowest
+    // matching slot as before; with no match it gives slot c instead of slot 0, and lookup_line_data is then not read
+    // (every reader in l1d_bank_s2 needs vc_hit = lookup_hit: rsp_from_vc, snp_from_vc, the swap allocation; the MSHR line
+    // buffer loads it while free, and a fetch overwrites it with the beats before it is read).
+    // Worked example: slots 2 and 5 match: every copy picks slot 2; no slot matches: copy 0 picks slot 0, copy 1 slot 1, ...
+    reg [SLOTS-1:0] lookup_copy_match_q [0:LOOKUP_COPIES-1];            // match && in use (+ no-match term), SLOTS = 8 bits per copy
+    wire [SLOTS-1:0] lookup_match_next = lookup_line_match_next & slot_in_use_next;   // D of lookup_slot_match, SLOTS = 8 bits
+    wire             lookup_none_next  = ~|lookup_match_next;                         // no slot will match
     genvar copy_idx;
     generate
         for (copy_idx = 0; copy_idx < LOOKUP_COPIES; copy_idx = copy_idx + 1) begin : g_lookup_copy
-            wire [SLOTS-1:0] copy_match = lookup_line_match_copy[copy_idx] & slot_in_use_copy[copy_idx];     // SLOTS = 8 bits
+            wire [SLOTS-1:0] copy_match = lookup_copy_match_q[copy_idx];                                       // SLOTS = 8 bits
             // VC-S: a priority-mux tree per copy (LOOKUP_PART_WIDTH = 128 data bits)
             wire [LOOKUP_PART_WIDTH-1:0] tree_value [0:2*SLOTS-2];                // node values, LOOKUP_PART_WIDTH = 128 bits
             wire             tree_any_match [0:2*SLOTS-2];                // node has a match
@@ -463,11 +473,11 @@ module l1d_victim_cache #(`L1D_PARAMS) (
             assign lookup_line_data[copy_idx*LOOKUP_PART_WIDTH +: LOOKUP_PART_WIDTH] = tree_value[2*SLOTS-2];
             always @(posedge clk) begin
                 if (rst) begin
-                    lookup_line_match_copy[copy_idx] <= {SLOTS{1'b0}};
-                    slot_in_use_copy[copy_idx] <= {SLOTS{1'b0}};
+                    lookup_copy_match_q[copy_idx] <= {SLOTS{1'b0}};
                 end else begin
-                    lookup_line_match_copy[copy_idx] <= lookup_line_match_next;
-                    slot_in_use_copy[copy_idx] <= slot_in_use_next;
+                    // 2g5-4: bit (copy_idx % SLOTS) also set when nothing matches (the copy's own don't-care pick)
+                    lookup_copy_match_q[copy_idx] <= lookup_match_next |
+                                                     ({SLOTS{lookup_none_next}} & ({{(SLOTS-1){1'b0}}, 1'b1} << (copy_idx % SLOTS)));
                 end
             end
         end

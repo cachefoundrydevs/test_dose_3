@@ -1,0 +1,125 @@
+
+##### INSIDE other #####
+Startpoint: g_entry[1].u_mshr_entry.busy_prefetch_q$_SDFF_PP0_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: pf_room_q$_SDFF_PP1_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Delay     Time   Description
+-----------------------------------------------------------------
+          0.000    0.000   clock clk (rise edge)
+          0.000    0.000   clock network delay (ideal)
+          0.000    0.000 ^ g_entry[1].u_mshr_entry.busy_prefetch_q$_SDFF_PP0_/CLK (DFFHQNx1_ASAP7_75t_R)
+     1   32.012   32.012 ^ g_entry[1].u_mshr_entry.busy_prefetch_q$_SDFF_PP0_/QN (DFFHQNx1_ASAP7_75t_R)
+     1   10.475   42.487 v _088304_/Y (INVx1_ASAP7_75t_R)
+     1   17.222   59.709 ^ _169548_/CON (FAx1_ASAP7_75t_R)
+     1   11.540   71.248 v _169548_/SN (FAx1_ASAP7_75t_R)
+     1   13.459   84.707 ^ _157839_/Y (INVx1_ASAP7_75t_R)
+     1   29.394  114.101 v _169549_/SN (FAx1_ASAP7_75t_R)
+     1   13.516  127.617 ^ _157917_/Y (INVx1_ASAP7_75t_R)
+     1   27.411  155.028 ^ _169550_/SN (FAx1_ASAP7_75t_R)
+     1    9.481  164.509 v _112277_/Y (INVx1_ASAP7_75t_R)
+     2   13.944  178.452 ^ _169551_/CON (HAxp5_ASAP7_75t_R)
+     1   12.111  190.563 v _112278_/Y (INVx1_ASAP7_75t_R)
+     2   21.623  212.186 ^ _169547_/CON (FAx1_ASAP7_75t_R)
+     1   12.078  224.264 v _160082_/Y (NOR2x1_ASAP7_75t_R)
+     1   27.913  252.177 v _160083_/Y (OA211x2_ASAP7_75t_R)
+     1   15.598  267.775 v _160084_/Y (AO21x1_ASAP7_75t_R)
+     1   14.611  282.386 v _160087_/Y (AO21x1_ASAP7_75t_R)
+          0.000  282.386 v pf_room_q$_SDFF_PP1_/D (DFFHQNx1_ASAP7_75t_R)
+                 282.386   data arrival time
+
+        400.000  400.000   clock clk (rise edge)
+          0.000  400.000   clock network delay (ideal)
+        -20.000  380.000   clock uncertainty
+          0.000  380.000   clock reconvergence pessimism
+                 380.000 ^ pf_room_q$_SDFF_PP1_/CLK (DFFHQNx1_ASAP7_75t_R)
+         -8.027  371.974   library setup time
+                 371.974   data required time
+-----------------------------------------------------------------
+                 371.974   data required time
+                -282.386   data arrival time
+-----------------------------------------------------------------
+                  89.587   slack (MET)
+
+
+Startpoint: g_entry[2].u_mshr_entry.busy_q$_SDFF_PP0_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: g_entry[5].u_mshr_entry.line_addr_q[50]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Delay     Time   Description
+-----------------------------------------------------------------
+          0.000    0.000   clock clk (rise edge)
+          0.000    0.000   clock network delay (ideal)
+          0.000    0.000 ^ g_entry[2].u_mshr_entry.busy_q$_SDFF_PP0_/CLK (DFFHQNx1_ASAP7_75t_R)
+     1   30.565   30.565 v g_entry[2].u_mshr_entry.busy_q$_SDFF_PP0_/QN (DFFHQNx1_ASAP7_75t_R)
+     9   19.320   49.885 v _111655_/Y (BUFx3_ASAP7_75t_R)
+     5   33.045   82.929 v _121645_/Y (OR4x1_ASAP7_75t_R)
+     6   44.279  127.209 v _150980_/Y (OR5x1_ASAP7_75t_R)
+     1   20.883  148.092 v _150981_/Y (OR2x2_ASAP7_75t_R)
+     7   16.769  164.860 v _150982_/Y (BUFx3_ASAP7_75t_R)
+    10   16.941  181.801 v _150983_/Y (BUFx6f_ASAP7_75t_R)
+    10   17.371  199.172 v _150985_/Y (BUFx6f_ASAP7_75t_R)
+     1    8.041  207.212 ^ _150998_/Y (NAND2x1_ASAP7_75t_R)
+     1   16.676  223.889 ^ _150999_/Y (OA21x2_ASAP7_75t_R)
+          0.000  223.889 ^ g_entry[5].u_mshr_entry.line_addr_q[50]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+                 223.889   data arrival time
+
+        400.000  400.000   clock clk (rise edge)
+          0.000  400.000   clock network delay (ideal)
+        -20.000  380.000   clock uncertainty
+          0.000  380.000   clock reconvergence pessimism
+                 380.000 ^ g_entry[5].u_mshr_entry.line_addr_q[50]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+        -15.058  364.942   library setup time
+                 364.942   data required time
+-----------------------------------------------------------------
+                 364.942   data required time
+                -223.889   data arrival time
+-----------------------------------------------------------------
+                 141.054   slack (MET)
+
+
+Startpoint: g_entry[2].u_mshr_entry.busy_q$_SDFF_PP0_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: g_entry[5].u_mshr_entry.line_addr_q[55]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Delay     Time   Description
+-----------------------------------------------------------------
+          0.000    0.000   clock clk (rise edge)
+          0.000    0.000   clock network delay (ideal)
+          0.000    0.000 ^ g_entry[2].u_mshr_entry.busy_q$_SDFF_PP0_/CLK (DFFHQNx1_ASAP7_75t_R)
+     1   30.565   30.565 v g_entry[2].u_mshr_entry.busy_q$_SDFF_PP0_/QN (DFFHQNx1_ASAP7_75t_R)
+     9   19.320   49.885 v _111655_/Y (BUFx3_ASAP7_75t_R)
+     5   33.045   82.929 v _121645_/Y (OR4x1_ASAP7_75t_R)
+     6   44.279  127.209 v _150980_/Y (OR5x1_ASAP7_75t_R)
+     1   20.883  148.092 v _150981_/Y (OR2x2_ASAP7_75t_R)
+     7   16.769  164.860 v _150982_/Y (BUFx3_ASAP7_75t_R)
+    10   16.941  181.801 v _150983_/Y (BUFx6f_ASAP7_75t_R)
+    10   17.371  199.172 v _150985_/Y (BUFx6f_ASAP7_75t_R)
+     1    8.041  207.212 ^ _150988_/Y (NAND2x1_ASAP7_75t_R)
+     1   16.597  223.810 ^ _150989_/Y (OA21x2_ASAP7_75t_R)
+          0.000  223.810 ^ g_entry[5].u_mshr_entry.line_addr_q[55]$_DFFE_PP_/D (DFFHQNx1_ASAP7_75t_R)
+                 223.810   data arrival time
+
+        400.000  400.000   clock clk (rise edge)
+          0.000  400.000   clock network delay (ideal)
+        -20.000  380.000   clock uncertainty
+          0.000  380.000   clock reconvergence pessimism
+                 380.000 ^ g_entry[5].u_mshr_entry.line_addr_q[55]$_DFFE_PP_/CLK (DFFHQNx1_ASAP7_75t_R)
+        -15.057  364.943   library setup time
+                 364.943   data required time
+-----------------------------------------------------------------
+                 364.943   data required time
+                -223.810   data arrival time
+-----------------------------------------------------------------
+                 141.133   slack (MET)
+
+
+

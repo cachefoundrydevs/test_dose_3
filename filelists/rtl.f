@@ -1,4 +1,4 @@
-# TARGET tree: rtl/ = cache_v7 rtl_wo_wrapper_L2 at Data_Cache_HPC 5ee8983 (front training from PREFETCH_WORK, default off; Prefetch/ folder; no l1d_cam, no l1d_front_s0). Top l1d_top.
+# TARGET tree: rtl/ = cache_v7_freeze/rtl at Data_Cache_HPC 659dde2 (four L2 bank ports; l1d_l2_port and l1d_snoop_ctrl per bank). Top l1d_top.
 # Order = rtl_wo_wrapper_L2/all_files.f (children first).
 -i rtl/include
 rtl/common/l1d_fifo.v

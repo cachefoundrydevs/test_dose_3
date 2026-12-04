@@ -17,6 +17,19 @@
 //   per bank (stride > stream > SMS, rule SH-1), drops duplicates and
 //   registers the hints for the banks.
 //
+//   TRAINING SOURCE (L1D_PF_TRAIN_FRONT, 2026-12-03):
+//     0  the banks' S2 records (default): 4 lanes in c0+4, the lowest
+//        lane wins in stride / stream, so records of other banks are
+//        lost and the order of the program is lost across banks.
+//     1  the port front: every load / store the LSU hands to the cache
+//        (ports 0..2) goes through l1d_pf3_train_queue in program order,
+//        one per cycle, on lane 0 of every engine (c0+2). The cache side
+//        still gives what only it knows: misses and first uses of
+//        prefetched lines go to the stream as push events (all 4 lanes,
+//        none dropped), evictions still go to SMS. The stride's 3 x page
+//        offset (2g5-5) then comes from the queue (out_triple_offset),
+//        bit for bit the bank's value for the same address.
+//
 // THE 3-CYCLE PROMISE (user decision, 2026-11-11; GOD RULE GR-1)
 //   A training record on the pins in cycle t (from the banks' S2 flops)
 //   gives its first hint in pf_req_* in cycle t + 3, when the prefetcher
@@ -37,12 +50,27 @@
 //   PF_HOLD_MAX   default 2: decision cycles of a request in the rank stage
 //   PF_PHYSICAL_ADDR_WIDTH       default 56: physical address bits the prefetchers use
 //   PF_REGION_BYTES default 2048: SMS region (32 lines of 64 bytes)
+//   PF_TRAIN_FRONT  default `L1D_PF_TRAIN_FRONT (0): the training source
+//                   (see above); 1 = port front
+//   PF_FRONT_DEPTH  default 8: places of the front training queue
+//   SIMULATION TEST KNOBS (macros set by the test run script only; the
+//   defaults are the normal design):
+//     VISHWA_PF_ENGINES      default 3'b111: engine mask, bit 0 stride,
+//                            bit 1 stream, bit 2 SMS (0 = its candidate
+//                            valid is forced to 0)
+//     VISHWA_PF_STREAM_DEPTH default 4: the stream's LEAD_DEPTH (lines)
 //
 // PORTS (same as the 5-stage l1d_prefetch_unit; b = bank, [b*W +: W])
 //   clk, rst                     in   1          clock; synchronous reset
 //   pf_enable                    in   1          1 = prefetching on
 //   train_valid/_pc/_addr/_is_store/_miss/_pf_hit/_no_train
 //                                in   4 / 4x64 / 4x64 / 4 / 4 / 4 / 4
+//                                the banks' S2 records (c0+4)
+//   train_triple_offset          in   4x14       2g5-5: 3 x page offset
+//   front_valid/_pc/_addr/_store in   3 / 3x64 / 3x64 / 3
+//                                the port front (pins, c0): a trainable
+//                                request of port p (used only if
+//                                PF_TRAIN_FRONT = 1)
 //   evict_valid, evict_line_addr in   4 / 4x58   the banks' eviction events
 //   pf_feedback_valid/_line_addr/_result in 4 / 4x58 / 4x2  feedback (credits)
 //   pf_req_ready                 in   4          bank b takes a hint (flop)
@@ -55,8 +83,12 @@
 //   and their levels are in each block header: S1 / S2 in the prefetchers,
 //   S3 in l1d_pf3_rank).
 // ASSUMPTIONS AND LIMITS (V-9.2; all are "hints are lossy")
-//   A1 stride and stream take one record per cycle (lowest bank lane);
-//      SMS takes one (rotating lane) and queues the rest in its FIFO.
+//   A1 PF_TRAIN_FRONT = 0: stride and stream take one record per cycle
+//      (lowest bank lane) and lose the others; SMS takes one (rotating
+//      lane) and queues the rest in its FIFO.
+//      PF_TRAIN_FRONT = 1: one record per cycle from the front queue,
+//      nothing lost unless more than PF_FRONT_DEPTH records wait (not
+//      counted in this version; never with the single-port core).
 //   A2 the feedback of bank b returns one SMS credit of bank b; its line
 //      address and result are not needed (the bank is the lane).
 //   A3 a hint registered here reaches the bank one cycle after
@@ -72,11 +104,14 @@ module l1d_prefetch_unit #(
     `L1D_PARAMS,                                    // all cache parameters
     parameter PF_HOLD_MAX = `L1D_PF_HOLD_MAX,       // default 2: decision cycles
     parameter PF_PHYSICAL_ADDR_WIDTH     = 56,                     // default 56 bits: PA width
-    parameter PF_REGION_BYTES = 2048                // default 2048 bytes: SMS region
+    parameter PF_REGION_BYTES = 2048,               // default 2048 bytes: SMS region
+    parameter PF_TRAIN_FRONT = `L1D_PF_TRAIN_FRONT, // default 0: bank training (1 = port front)
+    parameter PF_FRONT_DEPTH = 8                    // default 8 records: front queue places
 ) (
     clk, rst, pf_enable,
     train_valid, train_pc, train_addr, train_triple_offset, train_is_store, train_miss,
     train_pf_hit, train_no_train,
+    front_valid, front_pc, front_addr, front_store,
     evict_valid, evict_line_addr,
     pf_feedback_valid, pf_feedback_line_addr, pf_feedback_result,
     pf_req_ready, pf_req_valid, pf_req_line_addr, pf_req_unique
@@ -89,6 +124,20 @@ module l1d_prefetch_unit #(
     localparam SMS_LINE_IN_REGION_WIDTH = $clog2(PF_REGION_BYTES / LINE_BYTES); // 5 bits:
                                                    //   line in region
     localparam SMS_PATTERN_WIDTH = (1 << SMS_LINE_IN_REGION_WIDTH);       // 32 bits: footprint
+    localparam FRONT_PORTS = 3;                       // 3: front request ports 0..2 with a PC
+                                                      //   (the VPU port has none)
+
+    // ---- simulation test knobs (defaults = the normal design) ----
+`ifdef VISHWA_PF_ENGINES
+    localparam [2:0] PF_ENGINE_ENABLE = `VISHWA_PF_ENGINES; // 3 bits: engine mask
+`else
+    localparam [2:0] PF_ENGINE_ENABLE = 3'b111;   // default 3'b111: stride, stream, SMS on
+`endif
+`ifdef VISHWA_PF_STREAM_DEPTH
+    localparam PF_STREAM_LEAD_DEPTH = `VISHWA_PF_STREAM_DEPTH; // stream lead in lines
+`else
+    localparam PF_STREAM_LEAD_DEPTH = 4;          // default 4 lines: the stream's LEAD_DEPTH
+`endif
 
     // ---- ports ----
     input  wire                      clk;               // clock
@@ -102,6 +151,10 @@ module l1d_prefetch_unit #(
     input  wire [BANKS-1:0]             train_miss;        // 4
     input  wire [BANKS-1:0]             train_pf_hit;      // 4
     input  wire [BANKS-1:0]             train_no_train;    // 4
+    input  wire [FRONT_PORTS-1:0]            front_valid;  // FRONT_PORTS = 3: port p trainable (pins, c0)
+    input  wire [FRONT_PORTS*PC_WIDTH-1:0]   front_pc;     // 3 x 64: its instruction PC
+    input  wire [FRONT_PORTS*ADDR_WIDTH-1:0] front_addr;   // 3 x 64: its byte address
+    input  wire [FRONT_PORTS-1:0]            front_store;  // 3: 1 = store (port 2)
     input  wire [BANKS-1:0]             evict_valid;       // 4
     input  wire [BANKS*LINE_ADDR_WIDTH-1:0] evict_line_addr;   // 4 x 58
     input  wire [BANKS-1:0]             pf_feedback_valid;       // 4
@@ -146,9 +199,99 @@ module l1d_prefetch_unit #(
     wire [SMS_LINE_IN_REGION_WIDTH-1:0]   load_second_line;    // 5 bits, line after the first
     wire [SMS_PATTERN_WIDTH-1:0]   load_rest_mask;      // SMS_PATTERN_WIDTH = 32 bits
     wire                   feedback_unused;      // keeps lint quiet (A2)
+    // the engines' candidate valids before the test-knob engine mask
+    wire                   stride_valid_raw;         // stride candidate, unmasked
+    wire [BANKS:0]         stride_valid_copies_raw;  // BANKS+1 = 5: its copies, unmasked
+    wire                   stream_valid_raw;         // stream candidate, unmasked
+    wire [BANKS:0]         stream_valid_copies_raw;  // BANKS+1 = 5: its copies, unmasked
+    wire                   sms_valid_raw;            // SMS candidate, unmasked
+    wire                   sms_valid_copy_raw;       // its data copy, unmasked
+    // the records the engines train on (front queue or bank lanes)
+    wire [BANKS-1:0]                    engine_train_valid;    // BANKS = 4
+    wire [BANKS*PC_WIDTH-1:0]           engine_train_pc;       // 4 x 64
+    wire [BANKS*ADDR_WIDTH-1:0]         engine_train_addr;     // 4 x 64
+    wire [BANKS*TRAIN_TRIPLE_WIDTH-1:0] engine_triple_offset;  // 4 x 14: 3 x page offset
+    wire [BANKS-1:0]                    engine_train_is_store; // 4
+    wire [BANKS-1:0]                    engine_train_miss;     // 4
+    wire [BANKS-1:0]                    engine_train_pf_hit;   // 4
+    wire [BANKS-1:0]                    engine_train_no_train; // 4
+    wire [BANKS-1:0]                    stream_push_valid;     // BANKS = 4: stream push lanes
+    wire [BANKS*ADDR_WIDTH-1:0]         stream_push_addr;      // 4 x 64: their addresses
 
     assign stride_clear = 1'b0;
     assign feedback_unused    = &{1'b0, pf_feedback_line_addr, pf_feedback_result};
+
+    // ---- test knobs: an engine switched off offers nothing ----
+    assign stride_valid        = stride_valid_raw & PF_ENGINE_ENABLE[0];
+    assign stride_valid_copies = stride_valid_copies_raw & {(BANKS+1){PF_ENGINE_ENABLE[0]}};
+    assign stream_valid        = stream_valid_raw & PF_ENGINE_ENABLE[1];
+    assign stream_valid_copies = stream_valid_copies_raw & {(BANKS+1){PF_ENGINE_ENABLE[1]}};
+    assign sms_valid           = sms_valid_raw & PF_ENGINE_ENABLE[2];
+    assign sms_valid_copy      = sms_valid_copy_raw & PF_ENGINE_ENABLE[2];
+
+    // ---- training source (PF_TRAIN_FRONT) ----
+    generate
+        if (PF_TRAIN_FRONT != 0) begin : g_front
+            wire                          queue_valid;  // queue record valid
+            wire [PC_WIDTH-1:0]           queue_pc;     // PC_WIDTH = 64 bits
+            wire [ADDR_WIDTH-1:0]         queue_addr;   // ADDR_WIDTH = 64 bits
+            wire [TRAIN_TRIPLE_WIDTH-1:0] queue_triple_offset; // 14 bits: 3 x page offset
+            wire                          queue_store;  // store bit
+            l1d_pf3_train_queue #(
+                .PORTS      (FRONT_PORTS),
+                .PC_WIDTH   (PC_WIDTH),
+                .ADDR_WIDTH (ADDR_WIDTH),
+                .DEPTH      (PF_FRONT_DEPTH),
+                .PAGE_BYTES (`L1D_PF_PAGE_BYTES)   // same page as the stride (2g5-5)
+            ) u_train_queue (
+                .clk               (clk),
+                .rst               (rst),
+                .pf_enable         (pf_enable),
+                .in_valid          (front_valid),
+                .in_pc             (front_pc),
+                .in_addr           (front_addr),
+                .in_store          (front_store),
+                .out_valid         (queue_valid),
+                .out_pc            (queue_pc),
+                .out_addr          (queue_addr),
+                .out_triple_offset (queue_triple_offset),
+                .out_store         (queue_store)
+            );
+            // the queue record on lane 0; lanes 1..3 idle (the hint
+            // bank of every engine comes from the address, not the lane)
+            assign engine_train_valid    = {{(BANKS-1){1'b0}}, queue_valid};
+            assign engine_train_pc       = {{((BANKS-1)*PC_WIDTH){1'b0}}, queue_pc};
+            assign engine_train_addr     = {{((BANKS-1)*ADDR_WIDTH){1'b0}}, queue_addr};
+            // the stride's 3 x page offset of the queue record (2g5-5)
+            assign engine_triple_offset  = {{((BANKS-1)*TRAIN_TRIPLE_WIDTH){1'b0}},
+                                            queue_triple_offset};
+            assign engine_train_is_store = {{(BANKS-1){1'b0}}, queue_store};
+            // hit / miss unknown at the front: the stream takes them
+            // from the push lanes (FRONT_TRAIN), the others never use them
+            assign engine_train_miss     = {BANKS{1'b0}};
+            assign engine_train_pf_hit   = {BANKS{1'b0}};
+            // the front already left out untrainable requests
+            assign engine_train_no_train = {BANKS{1'b0}};
+            // push: a trainable bank record that missed or used a
+            // prefetched line for the first time; all 4 lanes kept
+            assign stream_push_valid     = train_valid & ~train_no_train
+                                           & (train_miss | train_pf_hit);
+            assign stream_push_addr      = train_addr;
+        end
+        else begin : g_bank
+            // bank training (default): the banks' records, no push events
+            assign engine_train_valid    = train_valid;
+            assign engine_train_pc       = train_pc;
+            assign engine_train_addr     = train_addr;
+            assign engine_triple_offset  = train_triple_offset;
+            assign engine_train_is_store = train_is_store;
+            assign engine_train_miss     = train_miss;
+            assign engine_train_pf_hit   = train_pf_hit;
+            assign engine_train_no_train = train_no_train;
+            assign stream_push_valid     = {BANKS{1'b0}};
+            assign stream_push_addr      = {(BANKS*ADDR_WIDTH){1'b0}};
+        end // else (bank training)
+    endgenerate
 
     l1d_pf3_stride #(
         .BANKS         (BANKS),
@@ -162,14 +305,14 @@ module l1d_prefetch_unit #(
         .rst            (rst),
         .pf_enable      (pf_enable),
         .clear          (stride_clear),
-        .train_valid    (train_valid),
-        .train_no_train (train_no_train),
-        .train_is_store (train_is_store),
-        .train_pc       (train_pc),
-        .train_addr     (train_addr),
-        .train_triple_offset (train_triple_offset),   // 2g5-5
-        .candidate_valid     (stride_valid),
-        .candidate_valid_copies  (stride_valid_copies),
+        .train_valid    (engine_train_valid),
+        .train_no_train (engine_train_no_train),
+        .train_is_store (engine_train_is_store),
+        .train_pc       (engine_train_pc),
+        .train_addr     (engine_train_addr),
+        .train_triple_offset (engine_triple_offset),   // 2g5-5 (bank or queue)
+        .candidate_valid     (stride_valid_raw),
+        .candidate_valid_copies  (stride_valid_copies_raw),
         .candidate_line_addr      (stride_line_addr),
         .candidate_bank_onehot      (stride_bank_onehot),
         .candidate_unique    (stride_unique)
@@ -179,20 +322,24 @@ module l1d_prefetch_unit #(
         .BANKS         (BANKS),
         .ADDR_WIDTH     (ADDR_WIDTH),
         .PHYSICAL_ADDR_WIDTH       (PF_PHYSICAL_ADDR_WIDTH),
-        .LINE_BYTES (LINE_BYTES)
+        .LINE_BYTES (LINE_BYTES),
+        .LEAD_DEPTH (PF_STREAM_LEAD_DEPTH),   // test knob, default 4 (= its default)
+        .FRONT_TRAIN (PF_TRAIN_FRONT)
     ) u_stream (
         .clk            (clk),
         .rst            (rst),
         .pf_enable      (pf_enable),
-        .train_valid    (train_valid),
-        .train_no_train (train_no_train),
-        .train_addr     (train_addr),
-        .train_is_store (train_is_store),
-        .train_miss     (train_miss),
-        .train_pf_hit   (train_pf_hit),
+        .train_valid    (engine_train_valid),
+        .train_no_train (engine_train_no_train),
+        .train_addr     (engine_train_addr),
+        .train_is_store (engine_train_is_store),
+        .train_miss     (engine_train_miss),
+        .train_pf_hit   (engine_train_pf_hit),
+        .push_valid     (stream_push_valid),
+        .push_addr      (stream_push_addr),
         .offer_held           (stream_held),
-        .candidate_valid     (stream_valid),
-        .candidate_valid_data  (stream_valid_copies),
+        .candidate_valid     (stream_valid_raw),
+        .candidate_valid_data  (stream_valid_copies_raw),
         .candidate_line      (stream_line_addr),
         .candidate_line_scan   (stream_scan_line_addr),
         .candidate_line_direct (stream_direct_line_addr),
@@ -213,10 +360,10 @@ module l1d_prefetch_unit #(
         .clk             (clk),
         .rst             (rst),
         .pf_enable       (pf_enable),
-        .train_valid     (train_valid),
-        .train_no_train  (train_no_train),
-        .train_pc        (train_pc),
-        .train_addr      (train_addr),
+        .train_valid     (engine_train_valid),
+        .train_no_train  (engine_train_no_train),
+        .train_pc        (engine_train_pc),
+        .train_addr      (engine_train_addr),
         .evict_valid     (evict_valid),
         .evict_line_addr (evict_line_addr),
         .load_valid      (load_valid),
@@ -245,10 +392,10 @@ module l1d_prefetch_unit #(
         .load_second_line     (load_second_line),
         .load_rest_mask       (load_rest_mask),
         .offer_held            (sms_held),
-        .candidate_valid      (sms_valid),
+        .candidate_valid      (sms_valid_raw),
         .candidate_line       (sms_line_addr),
         .candidate_bank       (sms_bank_onehot),
-        .candidate_valid_data   (sms_valid_copy),
+        .candidate_valid_data   (sms_valid_copy_raw),
         .candidate_line_scan  (sms_scan_line_addr),
         .candidate_line_direct(sms_direct_line_addr),
         .candidate_pick_scan  (sms_pick_scan)

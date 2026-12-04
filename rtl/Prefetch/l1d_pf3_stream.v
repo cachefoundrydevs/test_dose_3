@@ -37,6 +37,14 @@
 //       stored ahead line directly (ahead + 1 == key is ahead == key - 1).
 //   Scan pick (X1) runs in parallel: it picks the next pending card one
 //   cycle ahead (scan_sel_onehot_q), from flops.
+//   PUSH lanes (L1D_PF_TRAIN_FRONT, 2026-12-03): when the training
+//   record comes from the port front it carries no hit / miss. The
+//   banks' outcomes come in on push_valid / push_addr (one lane per
+//   bank, a miss or the first use of a prefetched line). Their page tags
+//   are folded here like the training lanes and EVERY lane goes to
+//   every card (no lane is picked, none dropped); a card whose page is
+//   pushed sets pending if its confidence is on. push_valid = 0 gives
+//   the old behaviour exactly.
 //
 // INSTANTIATED BY : l1d_prefetch_unit, instance u_stream, 1 copy.
 //
@@ -53,6 +61,10 @@
 //   CONFIDENCE_START      2       count   confidence at which requests start (>=1)
 //   CONFIDENCE_MAX     3       count   confidence saturation value
 //   NUM_RECENT_KEYS     4       keys    last requested lines kept for dedupe
+//   FRONT_TRAIN  0       flag    1 = records from the port front: no
+//                                hit / miss on them, so a record on a
+//                                page with no card allocates one, and
+//                                the trigger comes only from push lanes
 //
 // PORTS (default widths; b = lane, bus slice [b*W +: W]):
 //   clk, rst          in  1      clock, synchronous reset (high)
@@ -63,6 +75,9 @@
 //   train_is_store    in  4      store access (unique stream)
 //   train_miss        in  4      the access missed
 //   train_pf_hit      in  4      the access hit a prefetched line
+//   push_valid        in  4      FRONT_TRAIN: bank b saw a miss or a
+//                                first use of a prefetched line (else 0)
+//   push_addr         in  4x64   its byte address
 //   held              in  1      rank still holds the stream's offer
 //   candidate_valid        out 1      S3 offer: OR of 16 card flags + scan flag
 //                                (copy for the rank's control logic)
@@ -131,7 +146,8 @@ module l1d_pf3_stream #(
     parameter LEAD_DEPTH       = 4,    // default 4 lines: lead
     parameter CONFIDENCE_START     = 2,    // default 2: confidence to start
     parameter CONFIDENCE_MAX    = 3,    // default 3: confidence maximum
-    parameter NUM_RECENT_KEYS    = 4     // default 4: dedupe keys
+    parameter NUM_RECENT_KEYS    = 4,    // default 4: dedupe keys
+    parameter FRONT_TRAIN    = 0     // default 0: bank-lane training
 ) (
     // ---- clock and reset ----
     input  wire                      clk,            // clock
@@ -144,6 +160,9 @@ module l1d_pf3_stream #(
     input  wire [BANKS-1:0]             train_is_store, // 4
     input  wire [BANKS-1:0]             train_miss,     // 4
     input  wire [BANKS-1:0]             train_pf_hit,   // 4
+    // ---- cache-side push events (front training; else 0) ----
+    input  wire [BANKS-1:0]             push_valid,     // BANKS = 4: bank b pushes
+    input  wire [BANKS*ADDR_WIDTH-1:0]  push_addr,      // 4 x 64: its address
     // ---- rank ----
     input  wire                      offer_held,           // offer still held
     // ---- offer (S3, from flops) ----
@@ -193,6 +212,8 @@ module l1d_pf3_stream #(
     reg  [BANKS-1:0]            lane_pick_onehot;      // 4: chosen lane
     reg                      lower_lane_seen;      // a lower lane has one
     reg  [BANKS*PAGE_TAG_WIDTH-1:0]      lane_page_tag;       // 4 x 12
+    reg  [BANKS*PAGE_TAG_WIDTH-1:0]      push_page_tag;       // BANKS x PAGE_TAG_WIDTH = 4 x 12: push page tags
+    wire [BANKS-1:0]                     push_valid_on;       // BANKS = 4: push lanes, gated by pf_enable
     wire [BANKS*LINE_IN_PAGE_WIDTH-1:0]      lane_line;      // 4 x 6
     wire [BANKS*(LINE_IN_PAGE_WIDTH+1)-1:0]  lane_line_plus_one;   // 4 x 7
     reg  [BANKS*LINE_IN_PAGE_WIDTH-1:0]      lane_target_up;    // 4 x 6
@@ -400,6 +421,23 @@ module l1d_pf3_stream #(
         end // for lane_idx
     end // always lane_tag_target_proc
 
+    // ---- push lanes: the same XOR fold of the page number (1 copy) ----
+    always @* begin : push_tag_proc
+        integer lane_idx; // push lane
+        integer bit_idx;  // page number bit
+        push_page_tag = {(BANKS*PAGE_TAG_WIDTH){1'b0}};
+        for (lane_idx = 0; lane_idx < BANKS; lane_idx = lane_idx + 1) begin
+            for (bit_idx = 0; bit_idx < PAGE_NUMBER_WIDTH; bit_idx = bit_idx + 1) begin
+                // fold bit b of the page number into tag bit b % PAGE_TAG_WIDTH
+                push_page_tag[lane_idx*PAGE_TAG_WIDTH + (bit_idx % PAGE_TAG_WIDTH)] =
+                    push_page_tag[lane_idx*PAGE_TAG_WIDTH + (bit_idx % PAGE_TAG_WIDTH)]
+                    ^ push_addr[lane_idx*ADDR_WIDTH + PAGE_OFFSET_WIDTH + bit_idx];
+            end // for bit_idx
+        end // for lane_idx
+    end // always push_tag_proc
+    // a push only while prefetching is on
+    assign push_valid_on = push_valid & {BANKS{pf_enable}};
+
     // ---- S1: lowest trainable lane, its values, compares with E-1 ----
     always @* begin : lane_pick_proc
         integer lane_idx; // training lane
@@ -435,9 +473,13 @@ module l1d_pf3_stream #(
                           & lane_target_up[lane_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]);
             pick_target_down = pick_target_down | ({LINE_IN_PAGE_WIDTH{lane_pick_onehot[lane_idx]}}
                           & lane_target_down[lane_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]);
+            // FRONT_TRAIN: no trigger on the record (push lanes give
+            // it), and any record may allocate (its miss is unknown)
             pick_miss_or_pf_hit   = pick_miss_or_pf_hit | (lane_pick_onehot[lane_idx]
-                          & (train_miss[lane_idx] | train_pf_hit[lane_idx]));
-            pick_miss   = pick_miss | (lane_pick_onehot[lane_idx] & train_miss[lane_idx]);
+                          & (train_miss[lane_idx] | train_pf_hit[lane_idx])
+                          & (FRONT_TRAIN == 0));
+            pick_miss   = pick_miss | (lane_pick_onehot[lane_idx]
+                          & (train_miss[lane_idx] | (FRONT_TRAIN != 0)));
             pick_store  = pick_store | (lane_pick_onehot[lane_idx]
                           & train_is_store[lane_idx]);
             // compares with the event now in S2 (its card is being written,
@@ -565,6 +607,8 @@ module l1d_pf3_stream #(
                 .lane_page_tag      (lane_page_tag),
                 .lane_line     (lane_line),
                 .lane_line_plus_one  (lane_line_plus_one),
+                .push_valid     (push_valid_on),
+                .push_page_tag  (push_page_tag),
                 .event_vld        (event_vld_q),
                 .event_page       (event_page_q),
                 .event_line       (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 4*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]),

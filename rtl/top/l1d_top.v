@@ -476,6 +476,28 @@ module l1d_top #(
     wire [BANKS-1:0]               bank_ecc_correctable;          // per bank: a scrub was written (pulse), 4 bits
     wire [BANKS-1:0]               bank_ecc_uncorrectable;          // per bank: an uncorrectable error was seen (pulse), 4 bits
 
+    // ======================================================================
+    // FRONT TRAINING RECORDS (L1D_PF_TRAIN_FRONT, 2026-12-03): what the LSU hands to the cache on ports 0..2, straight from
+    // the pins (the prefetch unit registers them first). A request trains when it is cacheable, from the LSU (master id
+    // MASTER_ID_LSU) and not an LR / SC / AMO: the same rule as the bank's train_no_train. Port 2 is the store port. The VPU
+    // port has no PC and does not train (as before). Read by the prefetch unit only when L1D_PF_TRAIN_FRONT = 1; with the
+    // default 0, or HAS_PF = 0, nothing reads them.
+    // ======================================================================
+    localparam FRONT_TRAIN_PORTS = 3;                                       // 3: ports 0..2 carry a PC
+    wire [FRONT_TRAIN_PORTS-1:0]            front_train_valid;  // per port 0..2: a trainable request this cycle, 3 bits
+    wire [FRONT_TRAIN_PORTS*PC_WIDTH-1:0]   front_train_pc;     // per port: its instruction PC, 3*64 bits
+    wire [FRONT_TRAIN_PORTS*ADDR_WIDTH-1:0] front_train_addr;   // per port: its byte address, 3*64 bits
+    wire [FRONT_TRAIN_PORTS-1:0]            front_train_store;  // per port: store (port 2 only), 3 bits
+    assign front_train_valid[0] = cpu_request_valid_0 && cpu_request_cacheable_0 && !is_lr_0
+                                  && (cpu_request_master_id_0 == MASTER_ID_LSU);       // port 0 load trains
+    assign front_train_valid[1] = cpu_request_valid_1 && cpu_request_cacheable_1 && !is_lr_1
+                                  && (cpu_request_master_id_1 == MASTER_ID_LSU);       // port 1 load trains
+    assign front_train_valid[2] = cpu_request_valid_2 && cpu_request_cacheable_2 && !is_atomic_2
+                                  && (cpu_request_master_id_2 == MASTER_ID_LSU);       // port 2 store trains
+    assign front_train_pc    = {cpu_request_pc_2, cpu_request_pc_1, cpu_request_pc_0};       // port p at [p*64 +: 64]
+    assign front_train_addr  = {cpu_request_addr_2, cpu_request_addr_1, cpu_request_addr_0}; // port p at [p*64 +: 64]
+    assign front_train_store = 3'b100;                                                       // only port 2 stores
+
     wire [BANKS-1:0]               bank_read_req_valid, bank_read_req_ready, bank_read_req_non_cacheable, bank_read_req_unique;
     wire [BANKS*AXI_ADDR_WIDTH-1:0]    bank_read_req_addr;
     wire [BANKS*8-1:0]             bank_read_req_burst_len;
@@ -641,6 +663,10 @@ module l1d_top #(
                 .train_miss       (bank_train_miss),
                 .train_pf_hit     (bank_train_pf_hit),
                 .train_no_train   (bank_train_no_train),
+                .front_valid      (front_train_valid),
+                .front_pc         (front_train_pc),
+                .front_addr       (front_train_addr),
+                .front_store      (front_train_store),
                 .evict_valid      (bank_evict_valid),
                 .evict_line_addr  (bank_evict_line_addr),
                 .pf_feedback_valid      (bank_pf_feedback_valid),

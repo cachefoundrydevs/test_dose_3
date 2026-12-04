@@ -41,6 +41,10 @@
 //   lane_pick_onehot            in  4     S1: the lane the parent picks (one-hot)
 //   lane_page_tag, lane_line  in  4x12, 4x6  S1: each lane's page tag, line
 //   lane_line_plus_one         in  4x7   S1: each lane's line + 1 (7 bits)
+//   push_valid, push_page_tag  in  4, 4x12  S1: cache-side push events
+//                                  (bank b saw a miss or a first use of a
+//                                  prefetched line in page tag b); 0 when
+//                                  training comes from the banks
 //   event_vld               in  1     S2: an event is in S2
 //   event_page              in  44    S2: the event's page
 //   event_line              in  6     S2: its line in the page
@@ -93,6 +97,17 @@
 //   conf 2 = CONFIDENCE_START, ahead 52, target 56, pending: the direct
 //   candidate asks line 53 in S2 and ahead becomes 53; the scan asks
 //   54, 55, 56 later and clears pending.
+//
+//   PUSH (L1D_PF_TRAIN_FRONT, 2026-12-03): with training from the port
+//   front the record does not know hit or miss (event_miss_or_pf_hit =
+//   0). The banks' miss / prefetched-hit outcomes arrive as push events,
+//   every lane compared in S1 (none is dropped): a push on this card's
+//   page sets pending in S2 when confidence >= CONFIDENCE_START (it also
+//   counts as the trigger of an event on the card in the same cycle).
+//   Without push events (push_valid = 0) the card works exactly as
+//   before. Estimate: push path S1 compare 4 + OR of 4 lanes 2 + AND 1
+//   = about 7 levels to push_q; S2 pending gains one OR term (pend_kept
+//   = view_pend | push_set) in front of the existing selects.
 //
 // LOGIC LEVELS (T-9, estimate): S1 compare 4 (+ lane select 2 in the
 //   register mux, + view select 1); S2: ahead compares 4 from flops (in
@@ -148,6 +163,9 @@ module l1d_pf3_stream_card #(
     input  wire [BANKS*PAGE_TAG_WIDTH-1:0]       lane_page_tag,      // 4 x 12
     input  wire [BANKS*LINE_IN_PAGE_WIDTH-1:0]       lane_line,     // 4 x 6
     input  wire [BANKS*(LINE_IN_PAGE_WIDTH+1)-1:0]   lane_line_plus_one,  // 4 x 7, line + 1
+    // ---- S1: cache-side push events (L1D_PF_TRAIN_FRONT) ----
+    input  wire [BANKS-1:0]             push_valid,    // BANKS = 4: lane b pushes
+    input  wire [BANKS*PAGE_TAG_WIDTH-1:0] push_page_tag, // 4 x 12: its page tag
     // ---- S2: the event ----
     input  wire                      event_vld,        // event in S2
     input  wire [PAGE_NUMBER_WIDTH-1:0]     event_page,       // 44 bits
@@ -290,6 +308,8 @@ module l1d_pf3_stream_card #(
     reg  [BANKS-1:0]         lane_same_line; // 4: per lane same line
     reg  [BANKS-1:0]         lane_line_up;   // 4: per lane last + 1
     reg  [BANKS-1:0]         lane_line_down;   // 4: per lane last - 1
+    reg  [BANKS-1:0]         push_lane_hit;    // BANKS = 4: push lane b is this page
+    reg                      push_q;           // S2: a push on this card (flop)
 
     // ---- S2 ----
     wire                  same_line;       // same line (selected source)
@@ -307,6 +327,9 @@ module l1d_pf3_stream_card #(
     reg                   new_direction_up;      // direction after
     reg  [LINE_IN_PAGE_WIDTH-1:0]      new_target_line;      // 6 bits
     wire                  new_pend;     // pending after the rule
+    wire                  confidence_on_view; // view confidence >= CONFIDENCE_START
+    wire                  push_set;     // a push sets pending (no event)
+    wire                  pend_kept;    // pending without an event
     wire [LINE_IN_PAGE_WIDTH-1:0]      ahead_plus_one;     // 6 bits, ahead + 1
     wire [LINE_IN_PAGE_WIDTH-1:0]      ahead_minus_one;     // 6 bits, ahead - 1
     wire [LINE_IN_PAGE_WIDTH-1:0]      ahead_plus_two;     // 6 bits, ahead + 2
@@ -445,8 +468,22 @@ module l1d_pf3_stream_card #(
                                    == view_last_line_plus_one);
             lane_line_down[lane_idx]   = (lane_line_plus_one[lane_idx*(LINE_IN_PAGE_WIDTH+1) +: LINE_IN_PAGE_WIDTH+1]
                                    == {1'b0, view_last_line});
+            // push: every lane compared (none dropped), same tag compare
+            push_lane_hit[lane_idx] = push_valid[lane_idx] & view_valid
+                & (view_tag == push_page_tag[lane_idx*PAGE_TAG_WIDTH +: PAGE_TAG_WIDTH]);
         end // for lane_idx
     end // always s1_compare_proc
+
+    // ---- S1 -> S2: any push lane on this card (reset: no push) ----
+    always @(posedge clk) begin : push_reg_proc
+        if (rst) begin
+            push_q <= 1'b0;
+        end
+        else begin
+            // a push while prefetching is off is ignored
+            push_q <= (|push_lane_hit) & ~flush;
+        end // else (rst)
+    end // always push_reg_proc
 
     always @(posedge clk) begin : s1_reg_proc
         s1_tag_hit_q  <= |(lane_pick_onehot & lane_tag_hit);
@@ -507,7 +544,12 @@ module l1d_pf3_stream_card #(
             new_target_line   = event_target_down;
         end // else (jump)
     end // always step_rule_proc
-    assign new_pend = (new_confidence >= CONFIDENCE_START_VALUE) & (event_miss_or_pf_hit | view_pend);
+    // a push in the same cycle counts as the event's trigger
+    assign new_pend = (new_confidence >= CONFIDENCE_START_VALUE) & (event_miss_or_pf_hit | push_q | view_pend);
+    // no event on the card: a push on a confirmed stream sets pending
+    assign confidence_on_view = (view_confidence >= CONFIDENCE_START_VALUE);
+    assign push_set           = push_q & confidence_on_view;
+    assign pend_kept          = view_pend | push_set;
 
     // ======================================================================
     // S2: the direct candidate (the first request right after training)
@@ -613,8 +655,10 @@ module l1d_pf3_stream_card #(
     assign pend_next_event   = new_pend & ~event_leaves_page;
     assign ahead_other_if_go    = event_hit ? (make_from_kept ? kept_next_line : view_ahead_line)
                            : (scan_go ? ahead_next_line : view_ahead_line);
-    assign pend_other_if_go   = event_hit ? (new_pend & ~kept_done) : (view_pend & ~scan_done);
-    assign pend_other_if_stop = event_hit ? (new_pend & ~kept_done) : view_pend;
+    // no event on the card: a push (push_set) keeps / sets pending too
+    assign pend_other_if_go   = event_hit ? (new_pend & ~kept_done)
+                                          : (pend_kept & ~scan_done);
+    assign pend_other_if_stop = event_hit ? (new_pend & ~kept_done) : pend_kept;
     assign ahead_next_other    = offer_slot_go ? ahead_other_if_go : view_ahead_line;
     assign pend_next_other  = offer_slot_go ? pend_other_if_go : pend_other_if_stop;
     l1d_pf3_mux2 #(.WIDTH (LINE_IN_PAGE_WIDTH + 1)) u_pend_ahead_mux (

@@ -1,35 +1,35 @@
-# TARGET tree: rtl/ = cache_v7 rtl_wo_wrapper_L2 (no single-port wrapper; L2 side = the four L1-L2 document packets). Top l1d_top.
-# Order = rtl_wo_wrapper_L2/all_files.f (children first); rtl/front/l1d_front_s0.v (extra timing top, not used by l1d_top) added after l1d_bank_s0.
+# TARGET tree: rtl/ = cache_v7 rtl_wo_wrapper_L2 at Data_Cache_HPC 5ee8983 (front training from PREFETCH_WORK, default off; Prefetch/ folder; no l1d_cam, no l1d_front_s0). Top l1d_top.
+# Order = rtl_wo_wrapper_L2/all_files.f (children first).
 -i rtl/include
 rtl/common/l1d_fifo.v
 rtl/common/l1d_pri_enc.v
 rtl/common/l1d_arb_rr.v
 rtl/common/l1d_arb_rr_flat.v
 rtl/common/l1d_age_matrix.v
-rtl/common/l1d_cam.v
 rtl/common/l1d_sram_tdp.v
 rtl/common/l1d_ecc_enc.v
 rtl/common/l1d_ecc_syn.v
 rtl/common/l1d_ecc_fix.v
-rtl/prefetch56/l1d_pf3_rep.v
-rtl/prefetch56/l1d_pf3_fifo.v
-rtl/prefetch56/l1d_pf3_or_rows.v
-rtl/prefetch56/l1d_pf3_fold.v
-rtl/prefetch56/l1d_pf3_keep_or.v
-rtl/prefetch56/l1d_pf3_mux2.v
-rtl/prefetch56/l1d_pf3_mux4oh.v
-rtl/prefetch56/l1d_pf3_ffs.v
-rtl/prefetch56/l1d_pf3_ks_add.v
-rtl/prefetch56/l1d_pf3_stride_anew.v
-rtl/prefetch56/l1d_pf3_stride_entry.v
-rtl/prefetch56/l1d_pf3_stride.v
-rtl/prefetch56/l1d_pf3_stream_card.v
-rtl/prefetch56/l1d_pf3_stream.v
-rtl/prefetch56/l1d_pf3_sms_way_pick.v
-rtl/prefetch56/l1d_pf3_sms_core.v
-rtl/prefetch56/l1d_pf3_sms_expand.v
-rtl/prefetch56/l1d_pf3_rank_low.v
-rtl/prefetch56/l1d_pf3_rank.v
+rtl/Prefetch/l1d_pf3_rep.v
+rtl/Prefetch/l1d_pf3_fifo.v
+rtl/Prefetch/l1d_pf3_or_rows.v
+rtl/Prefetch/l1d_pf3_fold.v
+rtl/Prefetch/l1d_pf3_keep_or.v
+rtl/Prefetch/l1d_pf3_mux2.v
+rtl/Prefetch/l1d_pf3_mux4oh.v
+rtl/Prefetch/l1d_pf3_ffs.v
+rtl/Prefetch/l1d_pf3_ks_add.v
+rtl/Prefetch/l1d_pf3_stride_anew.v
+rtl/Prefetch/l1d_pf3_stride_entry.v
+rtl/Prefetch/l1d_pf3_stride.v
+rtl/Prefetch/l1d_pf3_stream_card.v
+rtl/Prefetch/l1d_pf3_stream.v
+rtl/Prefetch/l1d_pf3_sms_way_pick.v
+rtl/Prefetch/l1d_pf3_sms_core.v
+rtl/Prefetch/l1d_pf3_sms_expand.v
+rtl/Prefetch/l1d_pf3_rank_low.v
+rtl/Prefetch/l1d_pf3_rank.v
+rtl/Prefetch/l1d_pf3_train_queue.v
 rtl/front/l1d_bank_order.v
 rtl/front/l1d_port_front.v
 rtl/front/l1d_resp_merge.v
@@ -38,7 +38,6 @@ rtl/bank/fifo/l1d_vec_store_buf.v
 rtl/bank/s0/l1d_req_tracker.v
 rtl/bank/s0/l1d_book_select.v
 rtl/bank/s0/l1d_bank_s0.v
-rtl/front/l1d_front_s0.v
 rtl/bank/s1/l1d_plru.v
 rtl/bank/s1/l1d_meta_flops.v
 rtl/bank/s1/l1d_s1_lookup.v

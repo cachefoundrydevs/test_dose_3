@@ -84,6 +84,12 @@
 `define L1D_PF_MSHR_MAX       2       // cache_v6: MSHR entries per bank a prefetch may hold at one time (the rest stay for demand misses)
 `define L1D_PF_PAGE_BYTES     4096    // 2g5-5: page of the stride prefetcher (its PAGE_BYTES); the bank's train record carries 3 x the page offset
 `define L1D_PF_HOLD_MAX       2       // cache_v6: cycles a prefetcher's request may wait for its bank before it is dropped (SH-1)
+// Training source of the prefetchers (2026-12-03, PREFETCH_WORK): 0 = the banks' S2 records (default, the design as before);
+// 1 = the port front: every trainable load / store on ports 0..2 goes through l1d_pf3_train_queue in program order, and the
+// banks' misses / first uses of prefetched lines reach the stream as push events. May be set from the command line.
+`ifndef L1D_PF_TRAIN_FRONT
+`define L1D_PF_TRAIN_FRONT    0       // default 0: train from the banks' records (1 = from the port front)
+`endif
 `define L1D_SNP_STARVE        8       // snoop grants a waiting refill token lets pass before it wins
 `define L1D_LOCK_TIMEOUT      1024    // cycles an AMO lock may wait for its AMO write
 `define L1D_RSV_CLR_ON_EVICT  1       // 1 = evicting the reserved line clears the LR reservation (needed with snoops)

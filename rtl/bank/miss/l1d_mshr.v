@@ -296,17 +296,19 @@ module l1d_mshr #(`L1D_PARAMS) (
         end
         for (pf_level_idx = 0; pf_level_idx < MSHR_ID_WIDTH; pf_level_idx = pf_level_idx + 1) begin
             pf_group_width = (1 << pf_level_idx);
-            for (pf_group_idx = 0; pf_group_idx < (PF_PADDED_ENTRIES >> (pf_level_idx + 1)); pf_group_idx = pf_group_idx + 1) begin
-                for (pf_slot_idx = 0; pf_slot_idx <= 2*pf_group_width; pf_slot_idx = pf_slot_idx + 1) begin
-                    pf_merge_bit = 1'b0;
-                    for (pf_low_idx = 0; pf_low_idx <= pf_group_width; pf_low_idx = pf_low_idx + 1) begin
-                        pf_high_idx = pf_slot_idx - pf_low_idx;
-                        if (pf_high_idx >= 0 && pf_high_idx <= pf_group_width)
-                            pf_merge_bit = pf_merge_bit |
-                                (pf_thermo_levels[pf_level_idx*PF_THERMO_STRIDE + (2*pf_group_idx)*(pf_group_width+1) + pf_low_idx] &
-                                 pf_thermo_levels[pf_level_idx*PF_THERMO_STRIDE + (2*pf_group_idx+1)*(pf_group_width+1) + pf_high_idx]);
+            for (pf_group_idx = 0; pf_group_idx < PF_PADDED_ENTRIES / 2; pf_group_idx = pf_group_idx + 1) begin
+                for (pf_slot_idx = 0; pf_slot_idx <= PF_PADDED_ENTRIES; pf_slot_idx = pf_slot_idx + 1) begin
+                    if (pf_group_idx < (PF_PADDED_ENTRIES >> (pf_level_idx + 1)) && pf_slot_idx <= 2*pf_group_width) begin
+                        pf_merge_bit = 1'b0;
+                        for (pf_low_idx = 0; pf_low_idx <= PF_PADDED_ENTRIES / 2; pf_low_idx = pf_low_idx + 1) begin
+                            pf_high_idx = pf_slot_idx - pf_low_idx;
+                            if (pf_low_idx <= pf_group_width && pf_high_idx >= 0 && pf_high_idx <= pf_group_width)
+                                pf_merge_bit = pf_merge_bit |
+                                    (pf_thermo_levels[pf_level_idx*PF_THERMO_STRIDE + (2*pf_group_idx)*(pf_group_width+1) + pf_low_idx] &
+                                     pf_thermo_levels[pf_level_idx*PF_THERMO_STRIDE + (2*pf_group_idx+1)*(pf_group_width+1) + pf_high_idx]);
+                        end
+                        pf_thermo_levels[(pf_level_idx+1)*PF_THERMO_STRIDE + pf_group_idx*(2*pf_group_width+1) + pf_slot_idx] = pf_merge_bit;
                     end
-                    pf_thermo_levels[(pf_level_idx+1)*PF_THERMO_STRIDE + pf_group_idx*(2*pf_group_width+1) + pf_slot_idx] = pf_merge_bit;
                 end
             end
         end

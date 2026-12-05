@@ -80,7 +80,7 @@ module l1d_port_front #(
             wire [SKID_WIDTH-1:0] skid_push_data;
             assign skid_push_data = {port_pc[skid_port_idx*PC_WIDTH +: PC_WIDTH], port_packet[skid_port_idx*REQ_WIDTH +: REQ_WIDTH]};
             l1d_fifo #(.WIDTH(SKID_WIDTH), .DEPTH(PORT_QUEUE_DEPTH), .CNT_WIDTH(SKID_CNT_WIDTH), .POP_LAST(SKID_POP_LAST)) u_skid_fifo (
-                .clk (clk), .rst (rst), .push (skid_push[skid_port_idx]), .push_data (skid_push_data), .data_write (port_valid[skid_port_idx]), .pop (skid_pop[skid_port_idx]),
+                .clk (clk), .rst (rst), .push (skid_push[skid_port_idx]), .push_data (skid_push_data), .data_write (skid_push[skid_port_idx]), .pop (skid_pop[skid_port_idx]),
                 .front_data (skid_head[skid_port_idx*SKID_WIDTH +: SKID_WIDTH]), .empty (skid_empty[skid_port_idx]), .full (skid_full[skid_port_idx]),
                 .used_slots (skid_used_cnt[skid_port_idx*SKID_CNT_WIDTH +: SKID_CNT_WIDTH]), .free_slots (), .free_slots_next ()
             );

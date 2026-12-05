@@ -140,33 +140,7 @@ module l1d_victim_cache #(`L1D_PARAMS) (
     endfunction
     wire [SLOTS-1:0]       free_onehot  = find_lowest_onehot(free_candidate);
     wire [VC_ID_WIDTH-1:0] free_slot = encode_onehot(free_onehot);
-    wire [SLOTS-1:0] slot_valid_dirty;
-    genvar valid_dirty_idx;
-    generate
-        for (valid_dirty_idx = 0; valid_dirty_idx < SLOTS; valid_dirty_idx = valid_dirty_idx + 1) begin : g_valid_dirty
-            assign slot_valid_dirty[valid_dirty_idx] = ({1'b0, slot_state[valid_dirty_idx]} == VC_SLOT_VALID) && slot_dirty[valid_dirty_idx];
-        end
-    endgenerate
-    reg  [3:0]       any_free_variant;
-    reg  [3:0]       any_dirty_variant;
-    reg  [4*SLOTS-1:0] dirty_first_variant;
-    reg  [SLOTS-1:0] variant_exclusion;
-    reg  [SLOTS-1:0] variant_dirty_candidate;
-    integer          variant_idx;
-    integer          variant_slot_idx;
-    always @* begin
-        for (variant_idx = 0; variant_idx < 4; variant_idx = variant_idx + 1) begin
-            variant_exclusion        = ((variant_idx & 1) ? swap_slot_onehot : {SLOTS{1'b0}}) | ((variant_idx & 2) ? snoop_slot_onehot : {SLOTS{1'b0}});
-            variant_dirty_candidate  = slot_valid_dirty & ~variant_exclusion;
-            any_free_variant[variant_idx]  = |(~slot_in_use_q & ~variant_exclusion);
-            any_dirty_variant[variant_idx] = |variant_dirty_candidate;
-            for (variant_slot_idx = 0; variant_slot_idx < SLOTS; variant_slot_idx = variant_slot_idx + 1)
-                dirty_first_variant[variant_idx*SLOTS + variant_slot_idx] = variant_dirty_candidate[variant_slot_idx] && ~|(variant_dirty_candidate & ((1 << variant_slot_idx) - 1));
-        end
-    end
-    wire [1:0]       exclusion_case = {snoop_hit_valid, swap_start_valid};
-    wire             any_free  = any_free_variant[exclusion_case];
-    wire [SLOTS-1:0] dirty_first_onehot = dirty_first_variant[exclusion_case*SLOTS +: SLOTS];
+    wire               any_free  = |free_candidate;
     wire [VC_ID_WIDTH-1:0] oldest_clean_slot;
     wire               any_clean;
     l1d_age_matrix #(.ENTRIES(SLOTS), .IDX_WIDTH(VC_ID_WIDTH), .MULTI_GROUPS(AGE_GROUPS)) u_clean_slot_age_matrix (
@@ -192,7 +166,7 @@ module l1d_victim_cache #(`L1D_PARAMS) (
     wire [SLOTS-1:0] wb_pend_onehot  = find_lowest_onehot(wb_pend_candidate);
     wire [SLOTS-1:0] dirty_onehot = find_lowest_onehot(dirty_candidate);
     wire         any_wb_pend  = |wb_pend_candidate;
-    wire         any_dirty = any_dirty_variant[exclusion_case];
+    wire         any_dirty = |dirty_candidate;
     reg                wb_active;
     reg [VC_ID_WIDTH-1:0]  wb_slot;
     reg [SLOTS-1:0]        wb_slot_onehot;
@@ -206,7 +180,7 @@ module l1d_victim_cache #(`L1D_PARAMS) (
     always @* begin
         for (pick_slot = 0; pick_slot < SLOTS; pick_slot = pick_slot + 1)
             wb_start_onehot[pick_slot] = (!wb_active && wb_pend_candidate[pick_slot] && ~|(wb_pend_candidate & ((1 << pick_slot) - 1))) ||
-                        (wb_dirty_allowed && dirty_first_onehot[pick_slot]);
+                        (wb_dirty_allowed && dirty_candidate[pick_slot] && ~|(dirty_candidate & ((1 << pick_slot) - 1)));
     end
     reg  [LINE_ADDR_WIDTH-1:0] wb_line_addr;
     reg  [LINE_WIDTH-1:0]      wb_data;

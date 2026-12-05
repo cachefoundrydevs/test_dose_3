@@ -284,13 +284,19 @@ module l1d_victim_cache #(`L1D_PARAMS) (
                     (lookup_byte_offset_next[LOAD_BYTE_IDX_WIDTH-1:0] == load_in_byte_idx[LOAD_BYTE_IDX_WIDTH-1:0]) &&
                     (load_out_byte_idx < (1 << lookup_access_size_next));
     end
+    reg  [SLOTS-1:0]                           load_slot_gate;
+    integer load_gate_slot_idx;
+    always @*
+        for (load_gate_slot_idx = 0; load_gate_slot_idx < SLOTS; load_gate_slot_idx = load_gate_slot_idx + 1)
+            load_slot_gate[load_gate_slot_idx] = (slot_line_addr[load_gate_slot_idx] == lookup_line_addr_next) ||
+                                                 (insert_slot == load_gate_slot_idx[VC_ID_WIDTH-1:0]);
     reg  [LOAD_WORDS-1:0]                      load_word_sel_q [0:SLOTS-1];
     reg  [LOAD_WORD_BYTES*LOAD_WORD_BYTES-1:0] load_byte_sel_q;
     integer load_flop_slot_idx;
     always @(posedge clk) begin
         load_byte_sel_q <= load_byte_sel_next;
         for (load_flop_slot_idx = 0; load_flop_slot_idx < SLOTS; load_flop_slot_idx = load_flop_slot_idx + 1)
-            load_word_sel_q[load_flop_slot_idx] <= load_word_onehot_next & {LOAD_WORDS{lookup_line_match_next[load_flop_slot_idx]}};
+            load_word_sel_q[load_flop_slot_idx] <= load_word_onehot_next & {LOAD_WORDS{load_slot_gate[load_flop_slot_idx]}};
     end
     wire [SLOTS*WRITE_DATA_WIDTH-1:0] slot_load_flat;
     genvar load_slot_idx;

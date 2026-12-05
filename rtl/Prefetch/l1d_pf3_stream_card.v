@@ -28,8 +28,6 @@ module l1d_pf3_stream_card #(
     input  wire [LINE_IN_PAGE_WIDTH-1:0]          event_line_minus_one,
     input  wire                      event_line_is_last,
     input  wire                      event_line_is_first,
-    input  wire [LINE_IN_PAGE_WIDTH-1:0]          event_target_up,
-    input  wire [LINE_IN_PAGE_WIDTH-1:0]          event_target_down,
     input  wire                      event_miss_or_pf_hit,
     input  wire                      prev_wrote_card,
     input  wire                      same_tag_as_prev,
@@ -41,7 +39,6 @@ module l1d_pf3_stream_card #(
     input  wire [PAGE_NUMBER_WIDTH-1:0]     prev_page,
     input  wire [LINE_IN_PAGE_WIDTH-1:0]          prev_line,
     input  wire [LINE_IN_PAGE_WIDTH:0]            prev_line_plus_one_wide,
-    input  wire [LINE_IN_PAGE_WIDTH-1:0]          prev_target_down,
     input  wire                      prev_store,
     input  wire                      scan_idle,
     input  wire                      scan_sel,
@@ -78,14 +75,9 @@ module l1d_pf3_stream_card #(
     localparam [CONFIDENCE_WIDTH-1:0] CONFIDENCE_ONE   = 1;
     localparam [LINE_IN_PAGE_WIDTH-1:0]  LINE_ONE    = 1;
     localparam [LINE_IN_PAGE_WIDTH-1:0]  LINE_TWO    = 2;
-    localparam NUM_ALLOCATE_COPIES = 4;
     localparam NUM_VICTIM_CLASSES = CONFIDENCE_MAX + 2;
     localparam [NUM_VICTIM_CLASSES-1:0] CLASS_FREE = 1;
     localparam [NUM_VICTIM_CLASSES-1:0] CLASS_NEW  = 2;
-    localparam WIDE_LINE_WIDTH = LINE_IN_PAGE_WIDTH + 2;
-    localparam [WIDE_LINE_WIDTH-1:0] STEP_LEAD = LEAD_DEPTH + 1;
-    localparam [WIDE_LINE_WIDTH-1:0] LAST_LINE_WIDE = (1 << LINE_IN_PAGE_WIDTH) - 1;
-    localparam [LINE_IN_PAGE_WIDTH-1:0]  LAST_LINE = (1 << LINE_IN_PAGE_WIDTH) - 1;
     localparam LEAD_WIDTH = LINE_IN_PAGE_WIDTH + 1;
     localparam [LEAD_WIDTH-1:0] LEAD_ZERO  = 0;
     localparam [LEAD_WIDTH-1:0] LEAD_ONE   = 1;
@@ -95,6 +87,7 @@ module l1d_pf3_stream_card #(
     localparam signed [LEAD_WIDTH-1:0] LEAD_STEP_UP       = LEAD_DEPTH + 1;
     localparam signed [LEAD_WIDTH-1:0] LEAD_STEP_DOWN     = -(LEAD_DEPTH + 1);
     localparam LEAD_STATE_WIDTH = LEAD_WIDTH + 2;
+    localparam [LEAD_STATE_WIDTH-1:0] LEAD_STATE_ALLOCATED = {1'b1, 1'b1, LEAD_ZERO};
     reg                   valid_q;
     reg  [PAGE_TAG_WIDTH-1:0]      tag_q;
     reg  [PAGE_NUMBER_WIDTH-1:0] page_q;
@@ -107,21 +100,15 @@ module l1d_pf3_stream_card #(
     reg  [CONFIDENCE_WIDTH-1:0]     confidence_next;
     reg  [CONFIDENCE_WIDTH-1:0]     class_confidence;
     reg  [LINE_IN_PAGE_WIDTH-1:0]      ahead_line_q;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]      target_line_q;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]      step_target_up_q;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]      step_target_down_q;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]      event_step_target_up;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]      event_step_target_down;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]      prev_step_target_up;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]      prev_step_target_down;
-    wire [LINE_IN_PAGE_WIDTH-1:0]      view_step_target_up;
-    wire [LINE_IN_PAGE_WIDTH-1:0]      view_step_target_down;
+    reg  [LINE_IN_PAGE_WIDTH-1:0]      ahead_line_n_q;
     reg                   store_q;
     reg                   pend_q;
     reg  [LEAD_WIDTH-1:0]     lead_q;
     reg                   behind_up_q;
     reg                   behind_down_q;
-    wire [NUM_ALLOCATE_COPIES-1:0]       allocate_copies;
+    reg                   allocate_view_q;
+    reg                   allocate_view_n_q;
+    wire                  allocate_data_view;
     wire                  allocate_next;
     wire                  view_valid;
     wire [PAGE_TAG_WIDTH-1:0]      view_tag;
@@ -131,7 +118,6 @@ module l1d_pf3_stream_card #(
     wire                  view_direction_up;
     wire [CONFIDENCE_WIDTH-1:0]     view_confidence;
     wire [LINE_IN_PAGE_WIDTH-1:0]      view_ahead_line;
-    wire [LINE_IN_PAGE_WIDTH-1:0]      view_target_line;
     wire                  view_store;
     wire                  view_pend;
     reg                   s1_tag_hit_q;
@@ -157,7 +143,6 @@ module l1d_pf3_stream_card #(
     wire                  ahead_passed;
     reg  [CONFIDENCE_WIDTH-1:0]     new_confidence;
     reg                   new_direction_up;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]      new_target_line;
     wire                  new_pend;
     wire                  confidence_on_view;
     wire                  push_set;
@@ -225,47 +210,29 @@ module l1d_pf3_stream_card #(
     wire [LEAD_STATE_WIDTH-1:0] lead_state_if_other;
     wire [LEAD_STATE_WIDTH-1:0] lead_state_if_event;
     wire [LEAD_STATE_WIDTH-1:0] lead_state_next;
+    wire [LEAD_STATE_WIDTH-1:0] lead_state_write;
     assign allocate_next = allocate_en & ~flush;
-    genvar copy_idx;
-    generate
-        for (copy_idx = 0; copy_idx < NUM_ALLOCATE_COPIES; copy_idx = copy_idx + 1) begin : g_allocate_copy
-            l1d_pf3_rep #(.WIDTH (1), .HAS_RESET (1), .HAS_LOAD_EN (0)) u_allocate_reg (
-                .clk (clk), .rst (rst), .load_en (1'b1),
-                .stage_value   (allocate_next), .copy_q (allocate_copies[copy_idx])
-            );
+    always @(posedge clk) begin : allocate_view_proc
+        if (rst) begin
+            allocate_view_q   <= 1'b0;
+            allocate_view_n_q <= 1'b1;
         end
-    endgenerate
-    assign view_valid   = valid_q | allocate_copies[0];
-    assign view_tag     = allocate_copies[0] ? prev_tag      : tag_q;
-    assign view_page    = allocate_copies[2] ? prev_page     : page_q;
-    assign view_last_line    = allocate_copies[0] ? prev_line     : last_line_q;
-    assign view_last_line_plus_one = allocate_copies[0] ? prev_line_plus_one_wide : last_line_plus_one_q;
-    assign view_direction_up     = allocate_copies[1] ? 1'b0       : direction_up_q;
-    assign view_confidence    = allocate_copies[1] ? {CONFIDENCE_WIDTH{1'b0}} : confidence_q;
-    assign view_ahead_line   = allocate_copies[1] ? prev_line     : ahead_line_q;
-    assign view_target_line     = allocate_copies[1] ? prev_target_down   : target_line_q;
-    assign view_store   = allocate_copies[2] ? prev_store    : store_q;
-    assign view_pend    = allocate_copies[2] ? 1'b0       : pend_q;
-    assign view_step_target_up     = allocate_copies[1] ? prev_step_target_up      : step_target_up_q;
-    assign view_step_target_down     = allocate_copies[1] ? prev_step_target_down      : step_target_down_q;
-    always @* begin : step_target_proc
-        reg [WIDE_LINE_WIDTH-1:0] event_line_wide;
-        reg [WIDE_LINE_WIDTH-1:0] prev_line_wide;
-        reg [WIDE_LINE_WIDTH-1:0] event_up_sum;
-        reg [WIDE_LINE_WIDTH-1:0] prev_up_sum;
-        reg [LINE_IN_PAGE_WIDTH-1:0]  event_down_difference;
-        reg [LINE_IN_PAGE_WIDTH-1:0]  prev_down_difference;
-        event_line_wide = {{(WIDE_LINE_WIDTH-LINE_IN_PAGE_WIDTH){1'b0}}, event_line};
-        prev_line_wide  = {{(WIDE_LINE_WIDTH-LINE_IN_PAGE_WIDTH){1'b0}}, prev_line};
-        event_up_sum  = event_line_wide + STEP_LEAD;
-        prev_up_sum   = prev_line_wide + STEP_LEAD;
-        event_down_difference  = event_line - STEP_LEAD[LINE_IN_PAGE_WIDTH-1:0];
-        prev_down_difference   = prev_line - STEP_LEAD[LINE_IN_PAGE_WIDTH-1:0];
-        event_step_target_up  = (event_up_sum > LAST_LINE_WIDE) ? LAST_LINE : event_up_sum[LINE_IN_PAGE_WIDTH-1:0];
-        prev_step_target_up   = (prev_up_sum > LAST_LINE_WIDE) ? LAST_LINE : prev_up_sum[LINE_IN_PAGE_WIDTH-1:0];
-        event_step_target_down  = (event_line_wide >= STEP_LEAD) ? event_down_difference : {LINE_IN_PAGE_WIDTH{1'b0}};
-        prev_step_target_down   = (prev_line_wide >= STEP_LEAD) ? prev_down_difference : {LINE_IN_PAGE_WIDTH{1'b0}};
+        else begin
+            allocate_view_q   <= allocate_next;
+            allocate_view_n_q <= ~allocate_next;
+        end
     end
+    assign allocate_data_view = ~allocate_view_n_q;
+    assign view_valid   = valid_q | allocate_view_q;
+    assign view_tag     = allocate_view_q ? prev_tag      : tag_q;
+    assign view_page    = allocate_data_view ? prev_page     : page_q;
+    assign view_last_line    = allocate_view_q ? prev_line     : last_line_q;
+    assign view_last_line_plus_one = allocate_view_q ? prev_line_plus_one_wide : last_line_plus_one_q;
+    assign view_direction_up     = allocate_data_view ? 1'b0       : direction_up_q;
+    assign view_confidence    = confidence_q;
+    assign view_ahead_line   = allocate_data_view ? prev_line     : ahead_line_q;
+    assign view_store   = allocate_data_view ? prev_store    : store_q;
+    assign view_pend    = pend_q;
     always @* begin : s1_compare_proc
         integer lane_idx;
         for (lane_idx = 0; lane_idx < BANKS; lane_idx = lane_idx + 1) begin
@@ -301,8 +268,8 @@ module l1d_pf3_stream_card #(
     assign behind_up = behind_up_q;
     assign behind_down = behind_down_q;
     assign confidence_zero   = (view_confidence == {CONFIDENCE_WIDTH{1'b0}});
-    assign step_up      = line_up & (confidence_zero | view_direction_up);
-    assign step_down      = line_down & (confidence_zero | ~view_direction_up);
+    assign step_up      = line_up & (confidence_zero | direction_up_q);
+    assign step_down      = line_down & (confidence_zero | ~direction_up_q);
     assign step_in_direction      = step_up | step_down;
     assign step_against_direction      = (line_up | line_down) & ~step_in_direction;
     assign ahead_passed = line_up ? behind_up : behind_down;
@@ -310,22 +277,18 @@ module l1d_pf3_stream_card #(
         if (same_line) begin
             new_confidence  = view_confidence;
             new_direction_up   = view_direction_up;
-            new_target_line   = view_target_line;
         end
         else if (step_in_direction) begin
             new_confidence  = (view_confidence == CONFIDENCE_MAX_VALUE) ? view_confidence : (view_confidence + CONFIDENCE_ONE);
             new_direction_up   = line_up;
-            new_target_line   = line_up ? event_target_up : event_target_down;
         end
         else if (step_against_direction) begin
             new_confidence  = {CONFIDENCE_WIDTH{1'b0}};
             new_direction_up   = line_up;
-            new_target_line   = line_up ? event_target_up : event_target_down;
         end
         else begin
             new_confidence  = {CONFIDENCE_WIDTH{1'b0}};
             new_direction_up   = 1'b0;
-            new_target_line   = event_target_down;
         end
     end
     assign new_pend = (new_confidence >= CONFIDENCE_START_VALUE) & (event_miss_or_pf_hit | push_q | view_pend);
@@ -346,23 +309,23 @@ module l1d_pf3_stream_card #(
         own_ahead_minus_one_duplicate = 1'b0;
         for (key_idx = 0; key_idx < NUM_RECENT_KEYS; key_idx = key_idx + 1) begin
             ahead_plus_one_duplicate = ahead_plus_one_duplicate | (recent_vld[key_idx] & recent_tag_match[key_idx]
-                & (recent_line_minus_one[key_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] == ahead_line_q));
+                & (recent_line_minus_one[key_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] == ~ahead_line_n_q));
             ahead_minus_one_duplicate = ahead_minus_one_duplicate | (recent_vld[key_idx] & recent_tag_match[key_idx]
-                & (recent_line_plus_one[key_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] == ahead_line_q));
+                & (recent_line_plus_one[key_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] == ~ahead_line_n_q));
             own_ahead_plus_one_duplicate = own_ahead_plus_one_duplicate | (recent_vld[key_idx]
                 & (recent_tag[key_idx*PAGE_TAG_WIDTH +: PAGE_TAG_WIDTH] == tag_q)
-                & (recent_line_minus_one[key_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] == ahead_line_q));
+                & (recent_line_minus_one[key_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] == ~ahead_line_n_q));
             own_ahead_minus_one_duplicate = own_ahead_minus_one_duplicate | (recent_vld[key_idx]
                 & (recent_tag[key_idx*PAGE_TAG_WIDTH +: PAGE_TAG_WIDTH] == tag_q)
-                & (recent_line_plus_one[key_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] == ahead_line_q));
+                & (recent_line_plus_one[key_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] == ~ahead_line_n_q));
         end
     end
     assign use_event_line = ~same_line & (~step_in_direction | (view_confidence < CONFIDENCE_START_VALUE) | ahead_passed);
     assign lead_signed       = lead_q;
     assign ahead_is_last     = &ahead_line_q;
     assign ahead_is_first    = ~|ahead_line_q;
-    assign kept_done_up   = (&step_target_up_q)  ? ahead_is_last  : (lead_signed >= LEAD_STEP_UP);
-    assign kept_done_down = (~|step_target_down_q) ? ahead_is_first : (lead_signed <= LEAD_STEP_DOWN);
+    assign kept_done_up   = ahead_is_last  | (lead_signed >= LEAD_STEP_UP);
+    assign kept_done_down = ahead_is_first | (lead_signed <= LEAD_STEP_DOWN);
     assign event_next_line = line_up ? event_line_plus_one : event_line_minus_one;
     assign event_leaves_page = line_up ? event_line_is_last : event_line_is_first;
     assign event_next_duplicate  = line_up ? event_line_plus_one_duplicate : event_line_minus_one_duplicate;
@@ -384,8 +347,8 @@ module l1d_pf3_stream_card #(
     assign direct_kept_line_minus_one = kept_next_minus_one;
     assign direct_duplicate   = use_event_line ? event_next_duplicate  : kept_next_duplicate;
     assign direct_store = view_store;
-    assign ahead_reached_up   = (&target_line_q)  ? ahead_is_last  : (lead_signed >= LEAD_TARGET_UP);
-    assign ahead_reached_down = (~|target_line_q) ? ahead_is_first : (lead_signed <= LEAD_TARGET_DOWN);
+    assign ahead_reached_up   = ahead_is_last  | (lead_signed >= LEAD_TARGET_UP);
+    assign ahead_reached_down = ahead_is_first | (lead_signed <= LEAD_TARGET_DOWN);
     assign ahead_at_target = direction_up_q ? ahead_reached_up : ahead_reached_down;
     assign ahead_next_line = direction_up_q ? ahead_plus_one : ahead_minus_one;
     always @* scan_line_duplicate = direction_up_q ? own_ahead_plus_one_duplicate : own_ahead_minus_one_duplicate;
@@ -411,7 +374,7 @@ module l1d_pf3_stream_card #(
         .value_if_not_sel ({pend_next_other, ahead_next_other}),
         .selected_value (pend_ahead_next)
     );
-    assign lead_view         = allocate_copies[3] ? LEAD_ZERO : lead_q;
+    assign lead_view         = lead_q;
     assign lead_plus_one_sum = {1'b0, lead_view}
                                + {{LEAD_WIDTH{1'b0}}, 1'b1};
     assign lead_plus_one     = lead_plus_one_sum[LEAD_WIDTH-1:0];
@@ -453,6 +416,7 @@ module l1d_pf3_stream_card #(
         .value_if_not_sel (lead_state_if_other),
         .selected_value (lead_state_next)
     );
+    assign lead_state_write = allocate_next ? LEAD_STATE_ALLOCATED : lead_state_next;
     always @* begin : class_next_proc
         integer class_idx;
         confidence_next    = event_hit ? new_confidence : view_confidence;
@@ -482,7 +446,7 @@ module l1d_pf3_stream_card #(
         end
         else begin
             valid_q <= view_valid;
-            if (flush) begin
+            if (flush || allocate_en) begin
                 pend_q <= 1'b0;
             end
             else begin
@@ -499,24 +463,19 @@ module l1d_pf3_stream_card #(
             last_line_plus_one_q <= {1'b0, event_line} + {{LINE_IN_PAGE_WIDTH{1'b0}}, 1'b1};
             direction_up_q     <= new_direction_up;
             confidence_q    <= new_confidence;
-            target_line_q     <= new_target_line;
-            step_target_up_q     <= event_step_target_up;
-            step_target_down_q     <= event_step_target_down;
         end
         else begin
             page_q    <= view_page;
             last_line_q    <= view_last_line;
             last_line_plus_one_q <= view_last_line_plus_one;
             direction_up_q     <= view_direction_up;
-            confidence_q    <= view_confidence;
-            target_line_q     <= view_target_line;
-            step_target_up_q     <= view_step_target_up;
-            step_target_down_q     <= view_step_target_down;
+            confidence_q    <= allocate_next ? {CONFIDENCE_WIDTH{1'b0}} : view_confidence;
         end
         ahead_line_q <= pend_ahead_next[LINE_IN_PAGE_WIDTH-1:0];
-        lead_q      <= lead_state_next[LEAD_WIDTH-1:0];
-        behind_down_q <= lead_state_next[LEAD_WIDTH];
-        behind_up_q <= lead_state_next[LEAD_WIDTH+1];
+        ahead_line_n_q <= ~pend_ahead_next[LINE_IN_PAGE_WIDTH-1:0];
+        lead_q      <= lead_state_write[LEAD_WIDTH-1:0];
+        behind_down_q <= lead_state_write[LEAD_WIDTH];
+        behind_up_q <= lead_state_write[LEAD_WIDTH+1];
     end
     assign pend_out  = view_pend;
     assign victim_class_out = victim_class_q;

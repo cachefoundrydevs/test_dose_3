@@ -86,7 +86,9 @@ module l1d_snoop_ctrl #(
                 !(|table_older_q[scan_entry_idx*SID_TABLE_ENTRIES +: SID_TABLE_ENTRIES]);
             table_retire[scan_entry_idx] = bank_snoop_response_valid && table_answer_match[scan_entry_idx];
             answer_sid = answer_sid |
-                ({SNP_SID_WIDTH{table_answer_match[scan_entry_idx]}} & table_sid_q[scan_entry_idx*SNP_SID_WIDTH +: SNP_SID_WIDTH]);
+                ({SNP_SID_WIDTH{table_line_q[scan_entry_idx*LINE_ADDR_WIDTH +: LINE_ADDR_WIDTH] == answer_line_addr}}
+                 & ({SNP_SID_WIDTH{table_valid_q[scan_entry_idx] && !(|table_older_q[scan_entry_idx*SID_TABLE_ENTRIES +: SID_TABLE_ENTRIES])}}
+                    & table_sid_q[scan_entry_idx*SNP_SID_WIDTH +: SNP_SID_WIDTH]));
         end
     end
     always @(posedge clk) begin : table_update_proc

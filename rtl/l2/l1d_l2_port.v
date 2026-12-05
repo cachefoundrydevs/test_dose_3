@@ -171,6 +171,10 @@ module l1d_l2_port #(
     wire [L2_ID_QUADS-1:0]        l2_id_quads_below_free;
     wire [L2_ID_BLOCKS-1:0]       l2_id_block_free;
     wire [L2_ID_BLOCKS-1:0]       l2_id_blocks_below_free;
+    reg  [L2_ID_BLOCKS:1]         l2_id_prefix_free_q;
+    wire [L2_ID_BLOCKS:1]         l2_id_prefix_free_next;
+    wire [L2_ID_BLOCKS-1:0]       l2_id_block_two_quads;
+    wire [L2_ID_BLOCKS-1:0]       l2_id_block_two_tids;
     wire [NUM_L2_IDS-1:0]         l2_id_bits_below_free;
     wire [NUM_L2_IDS-1:0]         l2_id_take_onehot;
     reg  [L2_ID_QUADS-1:0]        l2_id_quad_free_q;
@@ -220,9 +224,31 @@ module l1d_l2_port #(
             if (block_idx == 0) begin : g_lowest_block
                 assign l2_id_blocks_below_free[block_idx] = 1'b0;
             end else begin : g_upper_block
-                assign l2_id_blocks_below_free[block_idx] = |l2_id_block_free[block_idx-1:0];
+                assign l2_id_blocks_below_free[block_idx] = l2_id_prefix_free_q[block_idx];
             end
+            assign l2_id_block_two_quads[block_idx] = |(l2_id_quad_free_q[block_idx*L2_ID_QUAD_SIZE +: L2_ID_QUAD_SIZE]
+                                                      & l2_id_quads_below_free[block_idx*L2_ID_QUAD_SIZE +: L2_ID_QUAD_SIZE]);
+            assign l2_id_block_two_tids[block_idx]  = |l2_id_quad_two_free[block_idx*L2_ID_QUAD_SIZE +: L2_ID_QUAD_SIZE];
             assign l2_id_block_first[block_idx] = l2_id_block_free[block_idx] & ~l2_id_blocks_below_free[block_idx];
+        end
+        for (block_idx = 1; block_idx <= L2_ID_BLOCKS; block_idx = block_idx + 1) begin : g_l2_id_prefix
+            wire [L2_ID_BLOCKS-1:0] lower_block;
+            wire                    lower_two_quads;
+            wire                    lower_clear;
+            for (place_idx = 0; place_idx < L2_ID_BLOCKS; place_idx = place_idx + 1) begin : g_lower_block
+                assign lower_block[place_idx] = (place_idx < block_idx);
+            end
+            if (block_idx == 1) begin : g_one_block
+                assign lower_two_quads = l2_id_block_two_quads[0];
+            end else begin : g_more_blocks
+                assign lower_two_quads = |(lower_block & l2_id_block_two_quads)
+                                       | |(lower_block[L2_ID_BLOCKS-1:1] & l2_id_block_free[L2_ID_BLOCKS-1:1] & l2_id_prefix_free_q[L2_ID_BLOCKS-1:1]);
+            end
+            assign lower_clear = rsp_take & (rsp_l2_id[L2_ID_WIDTH-1:L2_ID_BLOCK_DIGIT_LSB] < block_idx);
+            assign l2_id_prefix_free_next[block_idx] = lower_clear
+                                                     | |(lower_block & l2_id_block_two_tids)
+                                                     | lower_two_quads
+                                                     | (l2_id_prefix_free_q[block_idx] & ~take_if_l2_id_free);
         end
         for (l2_id_idx = 0; l2_id_idx < NUM_L2_IDS; l2_id_idx = l2_id_idx + 1) begin : g_l2_id_onehot
             if ((l2_id_idx % L2_ID_QUAD_SIZE) == 0) begin : g_quad_first
@@ -285,7 +311,7 @@ module l1d_l2_port #(
     assign any_req    = bank_read_req_valid | bank_write_req_valid;
     assign pick_write = bank_write_req_valid & (~bank_read_req_valid | ~last_was_write_q);
     assign req_take   = take_if_requested & any_req;
-    assign take_if_requested  = ~req_valid_q & (|l2_id_block_free);
+    assign take_if_requested  = ~req_valid_q & l2_id_prefix_free_q[L2_ID_BLOCKS];
     assign take_if_l2_id_free = ~req_valid_q & any_req;
     assign read_turn          = ~bank_write_req_valid | last_was_write_q;
     assign write_turn         = ~bank_read_req_valid | ~last_was_write_q;
@@ -392,6 +418,13 @@ module l1d_l2_port #(
             l2_id_quad_free_q <= {L2_ID_QUADS{1'b1}};
         end else begin
             l2_id_quad_free_q <= l2_id_quad_free_next;
+        end
+    end
+    always @(posedge clk) begin : l2_id_prefix_free_proc
+        if (rst) begin
+            l2_id_prefix_free_q <= {L2_ID_BLOCKS{1'b1}};
+        end else begin
+            l2_id_prefix_free_q <= l2_id_prefix_free_next;
         end
     end
     assign l1_dcache_req_valid = req_valid_q;

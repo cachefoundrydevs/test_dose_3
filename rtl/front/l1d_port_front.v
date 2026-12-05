@@ -111,13 +111,12 @@ module l1d_port_front #(
     endgenerate
     wire [BANKS*PORTS-1:0] pin_for_bank;
     wire [BANKS*PORTS-1:0] arrival_request;
-    wire [BANKS*PORTS-1:0] allocate_predicted;
     wire [BANKS*PORTS-1:0] head_port_flat;
     wire [BANKS-1:0]    ring_empty;
     wire [BANKS-1:0]    drain_allocate_predicted;
     wire [BANKS*PORTS-1:0] drain_port_ready;
     wire [BANKS*PORTS-1:0] drain_allocate_port;
-    wire [BANKS*PORTS-1:0] allocate_if_ring_empty;
+    wire [BANKS*PORTS-1:0] bank_free_at_least;
     function integer count_pattern_ones;
         input integer pattern_value;
         integer       pattern_bit_idx;
@@ -135,9 +134,6 @@ module l1d_port_front #(
             wire [PORTS-1:0]        eligible_if_empty;
             wire                 free_nonzero;
             reg  [PORTS:1]          free_at_least;
-            reg  [PORTS-1:0]        allocate_here;
-            reg  [PORTS-1:0]        allocate_if_empty;
-            wire [PORTS-1:0]        join_here;
             wire [PORTS-1:0]        bank_head_port_onehot;
             assign tracker_free_cnt = bank_tracker_free_count[bank_idx*TRACKER_FREE_CNT_WIDTH +: TRACKER_FREE_CNT_WIDTH];
             assign vector_slot_ok     = bank_vector_slot_available[bank_idx];
@@ -149,13 +145,12 @@ module l1d_port_front #(
                 assign eligible_if_empty[port_idx]      = pin_for_bank[bank_idx*PORTS + port_idx] && (!pin_line_store[port_idx] || vector_slot_ok);
                 assign drain_port_ready[bank_idx*PORTS + port_idx] = !skid_empty[port_idx] && (head_bank[port_idx*BANK_WIDTH +: BANK_WIDTH] == bank_idx) && free_nonzero &&
                                                     (!head_line_store[port_idx] || vector_slot_ok);
-                assign allocate_predicted[bank_idx*PORTS + port_idx]      = allocate_here[port_idx];
-                assign allocate_if_ring_empty[bank_idx*PORTS + port_idx] = allocate_if_empty[port_idx];
-                assign join_here[port_idx]              = pin_for_bank[bank_idx*PORTS + port_idx] && !allocate_here[port_idx];
                 assign head_port_flat[bank_idx*PORTS + port_idx]       = bank_head_port_onehot[port_idx];
+                assign bank_free_at_least[bank_idx*PORTS + port_idx]   = free_at_least[port_idx + 1];
                 assign drain_allocate_port[bank_idx*PORTS + port_idx] = head_port_flat[bank_idx*PORTS + port_idx] && drain_port_ready[bank_idx*PORTS + port_idx];
             end
-            reg  [PORTS*PORTS-1:0] join_prefix_at_least;
+            reg  [PORTS*PORTS-1:0] join_prefix_if_empty;
+            reg  [PORTS*PORTS-1:0] join_prefix_if_busy;
             reg              pins_at_least;
             reg              pins_at_least_min;
             reg              eligible_at_least;
@@ -164,28 +159,13 @@ module l1d_port_front #(
             integer          join_min_cnt;
             integer          join_allocate_cnt;
             integer          join_pattern;
-            integer room_port_idx;
             integer room_lower_cnt;
-            integer room_pattern;
-            reg     lower_at_least;
             always @* begin
                 for (room_lower_cnt = 1; room_lower_cnt <= PORTS; room_lower_cnt = room_lower_cnt + 1)
                     free_at_least[room_lower_cnt] = (room_lower_cnt < (1 << TRACKER_FREE_CNT_WIDTH))
                                                   && (tracker_free_cnt >= room_lower_cnt[TRACKER_FREE_CNT_WIDTH-1:0]);
-                lower_at_least = 1'b0;
-                for (room_port_idx = 0; room_port_idx < PORTS; room_port_idx = room_port_idx + 1) begin
-                    allocate_if_empty[room_port_idx] = eligible_if_empty[room_port_idx] & free_at_least[1] & (ALLOCATE_MAX > 0);
-                    for (room_lower_cnt = 1; room_lower_cnt < PORTS; room_lower_cnt = room_lower_cnt + 1)
-                        if (room_lower_cnt <= room_port_idx) begin
-                            lower_at_least = 1'b0;
-                            for (room_pattern = 0; room_pattern < (1 << PORTS); room_pattern = room_pattern + 1)
-                                if ((room_pattern >> room_port_idx) == 0 && count_pattern_ones(room_pattern) == room_lower_cnt)
-                                    lower_at_least = lower_at_least | ((eligible_if_empty & room_pattern[PORTS-1:0]) == room_pattern[PORTS-1:0]);
-                            allocate_if_empty[room_port_idx] = allocate_if_empty[room_port_idx] & (!lower_at_least | (free_at_least[room_lower_cnt + 1] & (room_lower_cnt < ALLOCATE_MAX)));
-                        end
-                    allocate_here[room_port_idx] = allocate_if_empty[room_port_idx] & ring_empty[bank_idx];
-                end
-                join_prefix_at_least = {(PORTS*PORTS){1'b0}};
+                join_prefix_if_empty = {(PORTS*PORTS){1'b0}};
+                join_prefix_if_busy  = {(PORTS*PORTS){1'b0}};
                 pins_at_least     = 1'b0;
                 pins_at_least_min   = 1'b0;
                 eligible_at_least = 1'b0;
@@ -213,17 +193,15 @@ module l1d_port_front #(
                                 joins_if_empty = joins_if_empty | (pins_at_least &
                                     (!eligible_at_least | !(free_at_least[join_allocate_cnt + 1] & (join_allocate_cnt + 1 <= ALLOCATE_MAX))));
                             end
-                            join_prefix_at_least[(join_prefix_len-1)*PORTS + join_min_cnt - 1] = ring_empty[bank_idx] ? joins_if_empty : pins_at_least_min;
+                            join_prefix_if_empty[(join_prefix_len-1)*PORTS + join_min_cnt - 1] = joins_if_empty;
+                            join_prefix_if_busy[(join_prefix_len-1)*PORTS + join_min_cnt - 1]  = pins_at_least_min;
                         end
             end
             l1d_bank_order #(`L1D_PARAMS_PASS, .BANK_ID(bank_idx), .PORT_QUEUE_DEPTH(PORT_QUEUE_DEPTH)) u_bank_order (
                 .clk              (clk),
                 .rst              (rst),
-                .join_0           (join_here[0]),
-                .join_1           (join_here[1]),
-                .join_2           (join_here[2]),
-                .join_3           (join_here[3]),
-                .join_prefix_at_least (join_prefix_at_least),
+                .join_prefix_if_empty (join_prefix_if_empty),
+                .join_prefix_if_busy  (join_prefix_if_busy),
                 .pop              (drain_allocate_predicted[bank_idx]),
                 .drain_ready_port (drain_port_ready[bank_idx*PORTS +: PORTS]),
                 .head_port_onehot (bank_head_port_onehot),
@@ -258,17 +236,49 @@ module l1d_port_front #(
     endgenerate
     reg  [PORTS-1:0] port_allocated;
     reg  [PORTS-1:0] port_drained;
+    reg  [PORTS-1:0] lower_same_eligible;
+    reg  [PORTS:1]   own_free_at_least;
+    reg              own_vector_ok;
+    reg              own_ring_empty;
+    reg              own_bank_match;
+    reg              lower_at_least;
     integer allocate_port_idx;
     integer allocate_bank_idx;
+    integer lower_port_idx;
+    integer own_lower_cnt;
+    integer own_pattern;
     always @* begin
         for (allocate_port_idx = 0; allocate_port_idx < PORTS; allocate_port_idx = allocate_port_idx + 1) begin
-            port_allocated[allocate_port_idx] = 1'b0;
-            port_drained[allocate_port_idx]   = 1'b0;
+            own_free_at_least = {PORTS{1'b0}};
+            own_vector_ok     = 1'b0;
+            own_ring_empty    = 1'b0;
             for (allocate_bank_idx = 0; allocate_bank_idx < BANKS; allocate_bank_idx = allocate_bank_idx + 1) begin
-                port_allocated[allocate_port_idx] = port_allocated[allocate_port_idx] | allocate_if_ring_empty[allocate_bank_idx*PORTS + allocate_port_idx];
-                port_drained[allocate_port_idx]   = port_drained[allocate_port_idx]   | drain_allocate_port[allocate_bank_idx*PORTS + allocate_port_idx];
+                own_bank_match    = (pin_bank[allocate_port_idx*BANK_WIDTH +: BANK_WIDTH] == allocate_bank_idx[BANK_WIDTH-1:0]);
+                own_free_at_least = own_free_at_least | ({PORTS{own_bank_match}} & bank_free_at_least[allocate_bank_idx*PORTS +: PORTS]);
+                own_vector_ok     = own_vector_ok     | (own_bank_match & bank_vector_slot_available[allocate_bank_idx]);
+                own_ring_empty    = own_ring_empty    | (own_bank_match & ring_empty[allocate_bank_idx]);
             end
-            port_allocated[allocate_port_idx] = port_allocated[allocate_port_idx] & ring_empty[pin_bank[allocate_port_idx*BANK_WIDTH +: BANK_WIDTH]];
+            lower_same_eligible = {PORTS{1'b0}};
+            for (lower_port_idx = 0; lower_port_idx < PORTS; lower_port_idx = lower_port_idx + 1)
+                if (lower_port_idx < allocate_port_idx)
+                    lower_same_eligible[lower_port_idx] = port_valid[lower_port_idx]
+                        && (pin_bank[lower_port_idx*BANK_WIDTH +: BANK_WIDTH] == pin_bank[allocate_port_idx*BANK_WIDTH +: BANK_WIDTH])
+                        && (!pin_line_store[lower_port_idx] || own_vector_ok);
+            port_allocated[allocate_port_idx] = port_valid[allocate_port_idx] && (!pin_line_store[allocate_port_idx] || own_vector_ok)
+                                              && own_free_at_least[1] && (ALLOCATE_MAX > 0);
+            for (own_lower_cnt = 1; own_lower_cnt < PORTS; own_lower_cnt = own_lower_cnt + 1)
+                if (own_lower_cnt <= allocate_port_idx) begin
+                    lower_at_least = 1'b0;
+                    for (own_pattern = 0; own_pattern < (1 << PORTS); own_pattern = own_pattern + 1)
+                        if ((own_pattern >> allocate_port_idx) == 0 && count_pattern_ones(own_pattern) == own_lower_cnt)
+                            lower_at_least = lower_at_least | ((lower_same_eligible & own_pattern[PORTS-1:0]) == own_pattern[PORTS-1:0]);
+                    port_allocated[allocate_port_idx] = port_allocated[allocate_port_idx]
+                                                      & (!lower_at_least | (own_free_at_least[own_lower_cnt + 1] & (own_lower_cnt < ALLOCATE_MAX)));
+                end
+            port_allocated[allocate_port_idx] = port_allocated[allocate_port_idx] & own_ring_empty;
+            port_drained[allocate_port_idx] = 1'b0;
+            for (allocate_bank_idx = 0; allocate_bank_idx < BANKS; allocate_bank_idx = allocate_bank_idx + 1)
+                port_drained[allocate_port_idx] = port_drained[allocate_port_idx] | drain_allocate_port[allocate_bank_idx*PORTS + allocate_port_idx];
         end
     end
     assign skid_push = port_valid & ~port_allocated;

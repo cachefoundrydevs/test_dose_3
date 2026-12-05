@@ -23,11 +23,12 @@ jobs:
         run: |
           set -u
           mkdir -p ../../out build
+          tcdir=tb/testcases; grep -q set2 ../../request/batch_request.txt && tcdir=tb/testcases_set2
           def=""; [ "${{ matrix.batch }}" = 19 ] && def="-DTBP_VPU"; [ "${{ matrix.batch }}" = 20 ] && def="-DTINY"
           FILES=$(grep -v '^-i' files_sim.f | sed '/^\s*$/d')
           iverilog -g2012 $def -s tb_v7_batch -o build/b.vvp -I ../rtl/include -I tb/common -I tb/tests $FILES tb/tests/tb_v7_batch.v > ../../out/compile.log 2>&1 || { cat ../../out/compile.log | head -40; exit 1; }
           start=$(date +%s)
-          stdbuf -oL timeout 18000 vvp -n build/b.vvp +BATCH=${{ matrix.batch }} > ../../out/run.log 2>&1 || true
+          stdbuf -oL timeout 18000 vvp -n build/b.vvp +BATCH=${{ matrix.batch }} +TCDIR=$tcdir > ../../out/run.log 2>&1 || true
           echo "batch ${{ matrix.batch }}: $(grep -c 'CASE B.* PASS' ../../out/run.log) PASS, $(grep -c 'CASE B.* FAIL' ../../out/run.log) FAIL, $(( $(date +%s) - start )) s" | tee ../../out/result.txt
           grep -o 'CASE B[0-9.]* FAIL' ../../out/run.log | tr '\n' ' ' >> ../../out/result.txt || true
           echo >> ../../out/result.txt
@@ -52,5 +53,5 @@ jobs:
           for d in $(ls -d artifacts/batch-* | sort -t- -k2 -n); do n=${d#artifacts/batch-}; head -2 "$d/result.txt" | tr '\n' ' ' >> /tmp/res/summary.txt; echo >> /tmp/res/summary.txt; cp "$d/run_short.log" "/tmp/res/batch_$(printf %02d $n).log" 2>/dev/null || true; done
           cat /tmp/res/summary.txt
           git config user.name cachefoundrydevs; git config user.email cachefoundrydevs@users.noreply.github.com
-          git checkout --orphan results-batches; git rm -rq --cached . ; git clean -fdq
-          cp -r /tmp/res/* .; git add -A; git commit -qm "batch results"; git push -f origin results-batches
+          RB=results-batches; grep -q set2 request/batch_request.txt && RB=results-batches-set2; git checkout --orphan $RB; git rm -rq --cached . ; git clean -fdq
+          cp -r /tmp/res/* .; git add -A; git commit -qm "batch results"; git push -f origin $RB

@@ -249,8 +249,12 @@ module l1d_bank_s2 #(
     assign s2_is_sc   = s2_is_atomic && !s2_read_modify_write &&  s2_store;
     assign s2_is_amo    = s2_is_atomic && s2_read_modify_write;
     assign s2_addr    = s2_req[REQ_ADDR_LSB +: ADDR_WIDTH];
-    wire [TRAIN_TRIPLE_WIDTH-1:0] s2_triple_offset = {2'b00, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0]}
-                                                   + {1'b0, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0], 1'b0};
+    wire [TRAIN_TRIPLE_WIDTH-1:0] s2_triple_offset;
+    l1d_pf3_ks_add #(.WIDTH(TRAIN_TRIPLE_WIDTH), .SUBTRACT(0)) u_triple_offset_add (
+        .operand_a ({2'b00, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0]}),
+        .operand_b ({1'b0, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0], 1'b0}),
+        .sum       (s2_triple_offset)
+    );
     assign s2_byte_offset     = s2_addr[OFFSET_WIDTH-1:0];
     assign s2_access_size    = s2_req[REQ_SIZE_LSB +: ACCESS_SIZE_WIDTH];
     assign s2_master_id   = s2_req[REQ_MASTER_ID_LSB +: MASTER_ID_WIDTH];

@@ -579,21 +579,31 @@ module l1d_req_tracker #(
     reg  [TRACKER_FREE_CNT_WIDTH-1:0] count_plus;
     reg  [TRACKER_FREE_CNT_WIDTH-1:0] count_minus;
     reg  [TRACKER_FREE_CNT_WIDTH-1:0] pick_allocate_cnt_value;
-    reg  [TRACKER_FREE_CNT_WIDTH:0]   free_count_plus_one;
     reg  [ENTRIES:0]          free_room_next;
     reg  [ENTRIES:0]          room_now;
     reg  [ENTRIES:0]          room_plus;
     reg  [ENTRIES:0]          room_minus;
+    reg  [TRACKER_FREE_CNT_WIDTH-1:0] free_count_if_freed;
+    reg  [TRACKER_FREE_CNT_WIDTH-1:0] free_count_if_kept;
+    reg  [ENTRIES:0]          free_room_if_freed;
+    reg  [ENTRIES:0]          free_room_if_kept;
+    integer count_value_idx;
     always @* begin
         s2_frees        = s2_cpu_valid && s2_free_entry && ({1'b0, s2_seat} < ENTRIES);
-        free_count_pick = {TRACKER_FREE_CNT_WIDTH{1'b0}};
-        free_room_next  = {(ENTRIES+1){1'b0}};
+        free_count_if_freed = {TRACKER_FREE_CNT_WIDTH{1'b0}};
+        free_count_if_kept  = {TRACKER_FREE_CNT_WIDTH{1'b0}};
+        free_room_if_freed  = {(ENTRIES+1){1'b0}};
+        free_room_if_kept   = {(ENTRIES+1){1'b0}};
         room_now        = ~({(ENTRIES+1){1'b1}} << free_count_q);
-        free_count_plus_one = {1'b0, free_count_q} + {{TRACKER_FREE_CNT_WIDTH{1'b0}}, 1'b1};
         for (pick_allocate_cnt_idx = 0; pick_allocate_cnt_idx <= ALLOCATE_MAX; pick_allocate_cnt_idx = pick_allocate_cnt_idx + 1) begin
             pick_allocate_cnt_value = pick_allocate_cnt_idx[TRACKER_FREE_CNT_WIDTH-1:0];
-            count_plus  = free_count_plus_one[TRACKER_FREE_CNT_WIDTH-1:0] - pick_allocate_cnt_value;
-            count_minus = free_count_q - pick_allocate_cnt_value;
+            count_plus  = {TRACKER_FREE_CNT_WIDTH{1'b0}};
+            count_minus = {TRACKER_FREE_CNT_WIDTH{1'b0}};
+            for (count_value_idx = 0; count_value_idx < (1 << TRACKER_FREE_CNT_WIDTH); count_value_idx = count_value_idx + 1)
+                if (free_count_q == count_value_idx[TRACKER_FREE_CNT_WIDTH-1:0]) begin
+                    count_plus  = count_plus  | ((count_value_idx[TRACKER_FREE_CNT_WIDTH-1:0] + {{(TRACKER_FREE_CNT_WIDTH-1){1'b0}}, 1'b1}) - pick_allocate_cnt_value);
+                    count_minus = count_minus | (count_value_idx[TRACKER_FREE_CNT_WIDTH-1:0] - pick_allocate_cnt_value);
+                end
             if ((pick_allocate_cnt_idx > 0) && !room_now[(pick_allocate_cnt_idx > 0) ? pick_allocate_cnt_idx - 1 : 0])
                 room_minus = {(ENTRIES+1){1'b1}};
             else
@@ -607,10 +617,14 @@ module l1d_req_tracker #(
                 room_plus = room_now >> ((pick_allocate_cnt_idx > 0) ? pick_allocate_cnt_idx - 1 : 0);
             if (((pick_allocate_cnt_idx == 0)  || rank_allocate[(pick_allocate_cnt_idx > 0) ? pick_allocate_cnt_idx - 1 : 0]) &&
                 ((pick_allocate_cnt_idx == ALLOCATE_MAX) || !rank_allocate[(pick_allocate_cnt_idx < ALLOCATE_MAX) ? pick_allocate_cnt_idx : 0])) begin
-                free_count_pick = free_count_pick | (s2_frees ? count_plus : count_minus);
-                free_room_next  = free_room_next | (s2_frees ? room_plus : room_minus);
+                free_count_if_freed = free_count_if_freed | count_plus;
+                free_count_if_kept  = free_count_if_kept  | count_minus;
+                free_room_if_freed  = free_room_if_freed  | room_plus;
+                free_room_if_kept   = free_room_if_kept   | room_minus;
             end
         end
+        free_count_pick = s2_frees ? free_count_if_freed : free_count_if_kept;
+        free_room_next  = s2_frees ? free_room_if_freed  : free_room_if_kept;
     end
     always @(posedge clk) begin : free_room_proc
         if (rst) begin
@@ -749,6 +763,46 @@ module l1d_req_tracker #(
         if (rst) deps_zero_q <= {ENTRIES{1'b1}};
         else     deps_zero_q <= s2_free_entry ? deps_zero_next_if_freed : deps_zero_next_if_kept;
     end
+    reg  [TRACKER_STATE_WIDTH-1:0] s2_new_state;
+    reg                            s2_keep_state;
+    reg  [TRACKER_STATE_WIDTH-1:0] state_next [0:ENTRIES-1];
+    reg  [TRACKER_STATE_WIDTH-1:0] state_early;
+    reg  [TRACKER_STATE_WIDTH-1:0] booked_state;
+    reg  [TRACKER_STATE_WIDTH-1:0] ready_state;
+    reg  [TRACKER_STATE_WIDTH-1:0] in_flight_state;
+    reg  [TRACKER_STATE_WIDTH-1:0] wait_state;
+    reg                            s2_change_sel;
+    reg                            booked_sel;
+    integer state_entry_idx;
+    always @* begin : state_next_proc
+        booked_state    = {TRACKER_STATE_WIDTH{1'b0}}; booked_state[TRACKER_BOOKED_BIT]       = 1'b1;
+        ready_state     = {TRACKER_STATE_WIDTH{1'b0}}; ready_state[TRACKER_READY_BIT]         = 1'b1;
+        in_flight_state = {TRACKER_STATE_WIDTH{1'b0}}; in_flight_state[TRACKER_IN_FLIGHT_BIT] = 1'b1;
+        wait_state      = {TRACKER_STATE_WIDTH{1'b0}}; wait_state[TRACKER_WAIT_BIT]           = 1'b1;
+        s2_keep_state = !s2_free_entry && !s2_to_ready && !s2_to_wait;
+        s2_new_state  = s2_free_entry ? {TRACKER_STATE_WIDTH{1'b0}} :
+                        s2_to_ready   ? ready_state :
+                        wake_up_now   ? ready_state : wait_state;
+        for (state_entry_idx = 0; state_entry_idx < ENTRIES; state_entry_idx = state_entry_idx + 1) begin
+            state_early = state_q[state_entry_idx];
+            if (allocate_en[state_entry_idx]) begin
+                if (fresh_issue && fresh_entry_onehot[state_entry_idx]) state_early = in_flight_state;
+                else if (book_entry_onehot[state_entry_idx])            state_early = booked_state;
+                else                                                    state_early = ready_state;
+            end else if (valid_q[state_entry_idx] && !s2_entry_onehot[state_entry_idx]) begin
+                if (state_q[state_entry_idx][TRACKER_WAIT_BIT] &&
+                    ((|(wait_mshr_q[state_entry_idx] & mshr_freed)) || (|(wait_vc_q[state_entry_idx] & vc_freed)) || (wait_nc_q[state_entry_idx] && nc_freed)))
+                    state_early = ready_state;
+                if (issue_entry_onehot[state_entry_idx]) state_early = in_flight_state;
+            end
+            booked_sel    = !allocate_en[state_entry_idx] && valid_q[state_entry_idx] && !s2_entry_onehot[state_entry_idx] &&
+                            !issue_entry_onehot[state_entry_idx] && state_q[state_entry_idx][TRACKER_READY_BIT] &&
+                            book_ready_onehot[state_entry_idx];
+            s2_change_sel = !allocate_en[state_entry_idx] && valid_q[state_entry_idx] && s2_entry_onehot[state_entry_idx] && !s2_keep_state;
+            state_next[state_entry_idx] = s2_change_sel ? s2_new_state :
+                                          booked_sel    ? booked_state : state_early;
+        end
+    end
     integer update_entry_idx;
     always @(posedge clk) begin : tracker_proc
         if (rst) begin
@@ -766,6 +820,8 @@ module l1d_req_tracker #(
             end
         end else begin
             free_count_q <= free_count_next;
+            for (update_entry_idx = 0; update_entry_idx < ENTRIES; update_entry_idx = update_entry_idx + 1)
+                state_q[update_entry_idx] <= state_next[update_entry_idx];
             valid_copy_q  <= valid_q;
             for (update_entry_idx = 0; update_entry_idx < ENTRIES; update_entry_idx = update_entry_idx + 1) begin
                 if (!valid_q[update_entry_idx]) begin
@@ -781,13 +837,6 @@ module l1d_req_tracker #(
                     wait_nc_q[update_entry_idx]   <= 1'b0;
                     wait_mshr_q[update_entry_idx] <= {MSHR_ENTRIES{1'b0}};
                     wait_vc_q[update_entry_idx]   <= {VC_SLOTS{1'b0}};
-                    state_q[update_entry_idx]     <= {TRACKER_STATE_WIDTH{1'b0}};
-                    if (fresh_issue && fresh_entry_onehot[update_entry_idx])
-                        state_q[update_entry_idx][TRACKER_IN_FLIGHT_BIT]   <= 1'b1;
-                    else if (book_entry_onehot[update_entry_idx])
-                        state_q[update_entry_idx][TRACKER_BOOKED_BIT] <= 1'b1;
-                    else
-                        state_q[update_entry_idx][TRACKER_READY_BIT]  <= 1'b1;
                     dependency_q[update_entry_idx] <= load_dependency[update_entry_idx];
                 end else if (valid_q[update_entry_idx]) begin
                     dependency_q[update_entry_idx] <= dependency_q[update_entry_idx] & ~freed_now;
@@ -795,33 +844,12 @@ module l1d_req_tracker #(
                         if (s2_free_entry) begin
                             valid_q[update_entry_idx] <= 1'b0;
                             valid_copy_q[update_entry_idx] <= 1'b0;
-                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
-                        end else if (s2_to_ready) begin
-                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
-                            state_q[update_entry_idx][TRACKER_READY_BIT] <= 1'b1;
-                        end else if (s2_to_wait) begin
-                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
-                            if (wake_up_now) state_q[update_entry_idx][TRACKER_READY_BIT] <= 1'b1;
-                            else                state_q[update_entry_idx][TRACKER_WAIT_BIT]  <= 1'b1;
+                        end else if (!s2_to_ready && s2_to_wait) begin
                             wait_mshr_q[update_entry_idx] <= wait_mshr_mask;
                             wait_vc_q[update_entry_idx]   <= wait_vc_mask;
                             wait_nc_q[update_entry_idx]   <= wait_nc_bit;
                         end
                         if (s2_train_sent) trained_q[update_entry_idx] <= 1'b1;
-                    end else begin
-                        if (state_q[update_entry_idx][TRACKER_WAIT_BIT] &&
-                            ((|(wait_mshr_q[update_entry_idx] & mshr_freed)) || (|(wait_vc_q[update_entry_idx] & vc_freed)) || (wait_nc_q[update_entry_idx] && nc_freed))) begin
-                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
-                            state_q[update_entry_idx][TRACKER_READY_BIT] <= 1'b1;
-                        end
-                        if (book_ready_onehot[update_entry_idx] && state_q[update_entry_idx][TRACKER_READY_BIT]) begin
-                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
-                            state_q[update_entry_idx][TRACKER_BOOKED_BIT] <= 1'b1;
-                        end
-                        if (issue_entry_onehot[update_entry_idx]) begin
-                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
-                            state_q[update_entry_idx][TRACKER_IN_FLIGHT_BIT] <= 1'b1;
-                        end
                     end
                 end
             end

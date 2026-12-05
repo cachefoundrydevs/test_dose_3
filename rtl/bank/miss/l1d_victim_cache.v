@@ -316,11 +316,10 @@ module l1d_victim_cache #(`L1D_PARAMS) (
             assign slot_load_flat[load_slot_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH] = slot_load;
         end
     endgenerate
-    reg [SLOTS-1:0] load_copy_match_q [0:LOAD_COPIES-1];
     genvar load_copy_idx;
     generate
         for (load_copy_idx = 0; load_copy_idx < LOAD_COPIES; load_copy_idx = load_copy_idx + 1) begin : g_load_copy
-            wire [SLOTS-1:0]           copy_match = load_copy_match_q[load_copy_idx];
+            wire [SLOTS-1:0]           copy_match = lookup_copy_match_q[load_copy_idx];
             wire [LOAD_PART_WIDTH-1:0] tree_value [0:2*SLOTS-2];
             wire                       tree_any_match [0:2*SLOTS-2];
             genvar leaf_idx, level_idx, node_idx;
@@ -338,14 +337,6 @@ module l1d_victim_cache #(`L1D_PARAMS) (
                 end
             end
             assign lookup_load_data[load_copy_idx*LOAD_PART_WIDTH +: LOAD_PART_WIDTH] = tree_value[2*SLOTS-2];
-            always @(posedge clk) begin
-                if (rst) begin
-                    load_copy_match_q[load_copy_idx] <= {SLOTS{1'b0}};
-                end else begin
-                    load_copy_match_q[load_copy_idx] <= lookup_match_next |
-                        ({SLOTS{lookup_none_next}} & ({{(SLOTS-1){1'b0}}, 1'b1} << ((LOOKUP_COPIES + load_copy_idx) % SLOTS)));
-                end
-            end
         end
     endgenerate
     integer flop_slot_idx;

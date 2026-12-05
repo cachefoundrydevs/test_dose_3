@@ -53,5 +53,5 @@ jobs:
           for d in $(ls -d artifacts/batch-* | sort -t- -k2 -n); do n=${d#artifacts/batch-}; head -2 "$d/result.txt" | tr '\n' ' ' >> /tmp/res/summary.txt; echo >> /tmp/res/summary.txt; cp "$d/run_short.log" "/tmp/res/batch_$(printf %02d $n).log" 2>/dev/null || true; done
           cat /tmp/res/summary.txt
           git config user.name cachefoundrydevs; git config user.email cachefoundrydevs@users.noreply.github.com
-          RB=results-batches-tm; git checkout --orphan $RB; git rm -rq --cached . ; git clean -fdq
+          RB=results-batches-tm; grep -q set2 request/batch_request.txt && RB=results-batches-tm2; git checkout --orphan $RB; git rm -rq --cached . ; git clean -fdq
           cp -r /tmp/res/* .; git add -A; git commit -qm "batch results"; git push -f origin $RB

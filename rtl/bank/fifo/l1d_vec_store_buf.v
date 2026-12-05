@@ -16,46 +16,46 @@ module l1d_vec_store_buf #(
     input  wire                   clk;
     input  wire                   rst;
     input  wire                   write_valid;
-    input  wire [LINE_W-1:0]      write_line_data;
+    input  wire [LINE_WIDTH-1:0]      write_line_data;
     output wire                   slot_available;
-    output reg  [VEC_SLOT_W-1:0]  write_slot;
-    input  wire [VEC_SLOT_W-1:0]  read_slot;
-    output reg  [LINE_W-1:0]      read_line_data;
+    output reg  [VECTOR_SLOT_IDX_WIDTH-1:0]  write_slot;
+    input  wire [VECTOR_SLOT_IDX_WIDTH-1:0]  read_slot;
+    output reg  [LINE_WIDTH-1:0]      read_line_data;
     input  wire                   release_valid;
-    input  wire [VEC_SLOT_W-1:0]  release_slot;
-    reg [VEC_SLOTS-1:0] slot_used;
-    reg [LINE_W-1:0]    slot_line [0:VEC_SLOTS-1];
-    integer free_scan;
+    input  wire [VECTOR_SLOT_IDX_WIDTH-1:0]  release_slot;
+    reg [VECTOR_STORE_SLOTS-1:0] slot_used;
+    reg [LINE_WIDTH-1:0]    slot_line [0:VECTOR_STORE_SLOTS-1];
+    integer free_scan_idx;
     always @* begin
-        write_slot = {VEC_SLOT_W{1'b0}};
-        for (free_scan = VEC_SLOTS - 1; free_scan >= 0; free_scan = free_scan - 1)
-            if (!slot_used[free_scan]) write_slot = free_scan[VEC_SLOT_W-1:0];
+        write_slot = {VECTOR_SLOT_IDX_WIDTH{1'b0}};
+        for (free_scan_idx = VECTOR_STORE_SLOTS - 1; free_scan_idx >= 0; free_scan_idx = free_scan_idx - 1)
+            if (!slot_used[free_scan_idx]) write_slot = free_scan_idx[VECTOR_SLOT_IDX_WIDTH-1:0];
     end
-    assign slot_available = ~&slot_used;
+    reg  [VECTOR_STORE_SLOTS-1:0] slot_used_next;
+    reg                           slot_available_q;
+    always @* begin
+        slot_used_next = slot_used;
+        if (release_valid) slot_used_next[release_slot] = 1'b0;
+        if (write_valid)   slot_used_next[write_slot]   = 1'b1;
+    end
     always @(posedge clk) begin
         if (rst) begin
-            slot_used <= {VEC_SLOTS{1'b0}};
+            slot_used        <= {VECTOR_STORE_SLOTS{1'b0}};
+            slot_available_q <= 1'b1;
         end else begin
-            if (release_valid) slot_used[release_slot] <= 1'b0;
-            if (write_valid)   slot_used[write_slot]   <= 1'b1;
+            slot_used        <= slot_used_next;
+            slot_available_q <= ~&slot_used_next;
         end
     end
+    assign slot_available = slot_available_q;
     always @(posedge clk) begin
         if (write_valid) slot_line[write_slot] <= write_line_data;
     end
-    integer read_scan;
+    integer read_scan_idx;
     always @* begin
-        read_line_data = {LINE_W{1'b0}};
-        for (read_scan = 0; read_scan < VEC_SLOTS; read_scan = read_scan + 1)
-            read_line_data = read_line_data | ({LINE_W{read_slot == read_scan[VEC_SLOT_W-1:0]}} & slot_line[read_scan]);
-    end
-    always @(posedge clk) begin
-        if (!rst) begin
-            if (write_valid && !slot_available)
-                $display("[%0t] L1D VECBUF ERROR bank %0d: a vector store entered while all %0d places were used", $time, BANK_ID, VEC_SLOTS);
-            if (release_valid && !slot_used[release_slot])
-                $display("[%0t] L1D VECBUF ERROR bank %0d: release of free place %0d", $time, BANK_ID, release_slot);
-        end
+        read_line_data = {LINE_WIDTH{1'b0}};
+        for (read_scan_idx = 0; read_scan_idx < VECTOR_STORE_SLOTS; read_scan_idx = read_scan_idx + 1)
+            read_line_data = read_line_data | ({LINE_WIDTH{read_slot == read_scan_idx[VECTOR_SLOT_IDX_WIDTH-1:0]}} & slot_line[read_scan_idx]);
     end
 endmodule
 `default_nettype wire

@@ -2,25 +2,25 @@
 `define L1D_ECC_SYN_V
 `default_nettype none
 module l1d_ecc_syn #(
-    parameter DATA_W = 64,
-    parameter HAM_W  = 7
+    parameter DATA_WIDTH = 64,
+    parameter HAMMING_WIDTH  = 7
 ) (
-    input  wire [DATA_W-1:0] data,
-    input  wire [HAM_W:0]    check,
-    output wire [HAM_W-1:0]  syndrome,
+    input  wire [DATA_WIDTH-1:0] data,
+    input  wire [HAMMING_WIDTH:0]    check_bits,
+    output wire [HAMMING_WIDTH-1:0]  syndrome,
     output wire              parity_odd,
     output wire              correctable,
     output wire              uncorrectable
 );
-    wire [HAM_W:0] recomputed;
-    l1d_ecc_enc #(.DATA_W(DATA_W), .HAM_W(HAM_W)) u_enc (
+    wire [HAMMING_WIDTH:0] recomputed_check_bits;
+    l1d_ecc_enc #(.DATA_WIDTH(DATA_WIDTH), .HAMMING_WIDTH(HAMMING_WIDTH)) u_ecc_encoder (
         .data  (data),
-        .check (recomputed)
+        .check_bits (recomputed_check_bits)
     );
     wire syndrome_nonzero;
-    assign syndrome         = recomputed[HAM_W-1:0] ^ check[HAM_W-1:0];
+    assign syndrome         = recomputed_check_bits[HAMMING_WIDTH-1:0] ^ check_bits[HAMMING_WIDTH-1:0];
     assign syndrome_nonzero = |syndrome;
-    assign parity_odd    = (^data) ^ (^check);
+    assign parity_odd    = (^data) ^ (^check_bits);
     assign correctable   = parity_odd;
     assign uncorrectable = syndrome_nonzero & ~parity_odd;
 endmodule

@@ -4,592 +4,472 @@
 `include "l1d_defines.vh"
 module l1d_l2_port #(
     `L1D_PARAMS,
-    parameter L2_ADDR_W    = 56,
-    parameter L2_MID_W     = 2,
-    parameter L2_TID_W     = 6,
-    parameter L2_MASTER_ID = 0
+    parameter L2_ADDR_WIDTH        = 56,
+    parameter L2_PACKET_ADDR_WIDTH = 64,
+    parameter L2_MASTER_ID_WIDTH   = 2,
+    parameter L2_ID_WIDTH          = 6,
+    parameter L2_MASTER_ID         = 1,
+    parameter BANK_ID              = 0
 ) (
     clk, rst,
     bank_read_req_valid, bank_read_req_ready, bank_read_req_addr, bank_read_req_burst_len, bank_read_req_size,
     bank_read_req_sub_id, bank_read_req_non_cacheable, bank_read_req_unique,
     bank_read_data_valid, bank_read_data_sub_id, bank_read_data_non_cacheable, bank_read_data, bank_read_data_last,
-    bank_read_data_error, bank_read_data_shared,
+    bank_read_data_error, bank_read_data_shared, bank_read_data_dirty,
     bank_write_req_valid, bank_write_req_ready, bank_write_req_addr, bank_write_req_burst_len, bank_write_req_size,
     bank_write_req_sub_id, bank_write_req_non_cacheable, bank_write_req_data, bank_write_req_strobe,
-    bank_write_resp_valid, bank_write_resp_sub_id, bank_write_resp_non_cacheable, bank_write_resp_error,
-    bank_refill_replay_busy,
+    bank_write_rsp_valid, bank_write_rsp_sub_id, bank_write_rsp_non_cacheable, bank_write_rsp_error,
+    bank_refill_handover_busy,
     l2_error_pulse,
-    l2_req_valid, l2_req_ready, l2_req_pkt,
-    l2_resp_valid, l2_resp_ready, l2_resp_pkt, l2_resp_err
+    l1_dcache_req_valid, s0_dcache_req_ready, l1_dcache_req, l1_dcache_req_nc, l1_dcache_req_mask,
+    l1d_rsp_valid, l1d_rsp_ready, l1d_rsp_data, l1d_rsp_err
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
-    localparam NB        = NUM_BANKS;
-    localparam MASK_W    = LINE_BYTES;
-    localparam L2_PKT_W  = 1 + L2_ADDR_W + 1 + L2_MID_W + L2_TID_W + 1 + MASK_W + LINE_W;
-    localparam MASK_LO   = LINE_W;
-    localparam NC_LO     = MASK_LO + MASK_W;
-    localparam TID_LO    = NC_LO + 1;
-    localparam MID_LO    = TID_LO + L2_TID_W;
-    localparam RW_LO     = MID_LO + L2_MID_W;
-    localparam ADDR_LO   = RW_LO + 1;
-    localparam US_BIT    = ADDR_LO + L2_ADDR_W;
-    localparam NTID      = 1 << L2_TID_W;
-    localparam APAD_W    = AXI_ADDR_W - L2_ADDR_W;
-    localparam [BEAT_W-1:0]   LAST_BEAT = AXI_BEATS - 1;
-    localparam [7:0]          LINE_LEN  = AXI_BEATS - 1;
-    localparam [L2_MID_W-1:0] MASTER_ID_C = L2_MASTER_ID;
-    localparam ROUTE_W   = 2 + BANK_W + AXI_SUBID_W + BEAT_W;
-    localparam NC_SIZE_W       = 3;
-    localparam NC_SIZE_CODES   = 1 << NC_SIZE_W;
-    localparam CANDIDATES      = 2 * NB;
-    localparam CAND_ADDR_LO    = 0;
-    localparam CAND_SUB_LO     = CAND_ADDR_LO + AXI_ADDR_W;
-    localparam CAND_NC_BIT     = CAND_SUB_LO + AXI_SUBID_W;
-    localparam CAND_UNIQUE_BIT = CAND_NC_BIT + 1;
-    localparam CAND_MASK_LO    = CAND_UNIQUE_BIT + 1;
-    localparam CAND_DATA_LO    = CAND_MASK_LO + MASK_W;
-    localparam CAND_W          = CAND_DATA_LO + LINE_W;
-    localparam TID_DIGIT_W     = L2_TID_W / 3;
-    localparam TID_QUAD_SIZE   = 1 << TID_DIGIT_W;
-    localparam TID_QUADS       = NTID / TID_QUAD_SIZE;
-    localparam TID_BLOCK_SIZE  = TID_QUAD_SIZE * TID_QUAD_SIZE;
-    localparam TID_BLOCKS      = NTID / TID_BLOCK_SIZE;
-    localparam TID_QUAD_DIGIT_LO  = TID_DIGIT_W;
-    localparam TID_BLOCK_DIGIT_LO = 2 * TID_DIGIT_W;
-    input  wire                        clk;
-    input  wire                        rst;
-    input  wire [NB-1:0]               bank_read_req_valid;
-    output wire [NB-1:0]               bank_read_req_ready;
-    input  wire [NB*AXI_ADDR_W-1:0]    bank_read_req_addr;
-    input  wire [NB*8-1:0]             bank_read_req_burst_len;
-    input  wire [NB*3-1:0]             bank_read_req_size;
-    input  wire [NB*AXI_SUBID_W-1:0]   bank_read_req_sub_id;
-    input  wire [NB-1:0]               bank_read_req_non_cacheable;
-    input  wire [NB-1:0]               bank_read_req_unique;
-    output wire [NB-1:0]               bank_read_data_valid;
-    output wire [AXI_SUBID_W-1:0]      bank_read_data_sub_id;
-    output wire                        bank_read_data_non_cacheable;
-    output wire [AXI_DATA_W-1:0]       bank_read_data;
-    output wire                        bank_read_data_last;
-    output wire                        bank_read_data_error;
-    output wire                        bank_read_data_shared;
-    input  wire [NB-1:0]               bank_write_req_valid;
-    output wire [NB-1:0]               bank_write_req_ready;
-    input  wire [NB*AXI_ADDR_W-1:0]    bank_write_req_addr;
-    input  wire [NB*8-1:0]             bank_write_req_burst_len;
-    input  wire [NB*3-1:0]             bank_write_req_size;
-    input  wire [NB*AXI_SUBID_W-1:0]   bank_write_req_sub_id;
-    input  wire [NB-1:0]               bank_write_req_non_cacheable;
-    input  wire [NB*LINE_W-1:0]        bank_write_req_data;
-    input  wire [NB*AXI_STRB_W-1:0]    bank_write_req_strobe;
-    output wire [NB-1:0]               bank_write_resp_valid;
-    output wire [AXI_SUBID_W-1:0]      bank_write_resp_sub_id;
-    output wire                        bank_write_resp_non_cacheable;
-    output wire                        bank_write_resp_error;
-    output wire [NB-1:0]               bank_refill_replay_busy;
-    output wire                        l2_error_pulse;
-    output wire                        l2_req_valid;
-    input  wire                        l2_req_ready;
-    output wire [L2_PKT_W-1:0]         l2_req_pkt;
-    input  wire                        l2_resp_valid;
-    output wire                        l2_resp_ready;
-    input  wire [L2_PKT_W-1:0]         l2_resp_pkt;
-    input  wire                        l2_resp_err;
-    wire [NB-1:0]           read_grant_onehot;
-    wire [BANK_W-1:0]       read_grant_bank;
-    wire                    read_any;
-    wire [NB-1:0]           write_grant_onehot;
-    wire [BANK_W-1:0]       write_grant_bank;
-    wire                    write_any;
-    wire                    pick_write;
-    wire                    req_take;
-    wire                    read_take;
-    wire                    write_take;
-    reg                     last_was_write;
-    reg  [NTID-1:0]         tid_busy;
-    wire [NTID-1:0]         tid_free;
-    wire [L2_TID_W-1:0]     tid_new;
-    wire                    tid_any_free;
-    wire [BANK_W-1:0]       sel_bank;
-    wire [AXI_ADDR_W-1:0]   sel_addr;
-    wire                    sel_nc;
-    wire                    sel_unique;
-    wire [AXI_SUBID_W-1:0]  sel_sub;
-    wire [2:0]              sel_read_size;
-    wire [LINE_W-1:0]       sel_write_line;
-    wire [AXI_STRB_W-1:0]   sel_write_strobe;
-    wire [OFFSET_W-1:0]     sel_offset;
-    wire [BEAT_W-1:0]       sel_beat;
-    wire [LINE_W-1:0]       nc_write_line;
-    wire [MASK_W-1:0]       nc_write_mask;
-    reg  [MASK_W-1:0]       nc_read_mask;
-    wire [MASK_W-1:0]       sel_mask;
-    wire [LINE_W-1:0]       sel_data;
-    wire [L2_PKT_W-1:0]     sel_pkt;
-    wire [ROUTE_W-1:0]      sel_route;
-    integer                 nc_read_bytes;
-    integer                 mask_bit;
-    reg                     req_reg_valid;
-    reg  [L2_PKT_W-1:0]     req_reg_pkt;
-    reg  [ROUTE_W-1:0]      route_table [0:NTID-1];
-    wire [L2_TID_W-1:0]     resp_tid;
-    wire [ROUTE_W-1:0]      resp_route;
-    wire                    resp_take;
-    reg                     ans_valid;
-    reg                     ans_is_write;
-    reg                     ans_nc;
-    reg                     ans_shared;
-    reg  [BANK_W-1:0]       ans_bank;
-    reg  [AXI_SUBID_W-1:0]  ans_sub;
-    reg                     ans_err;
-    reg  [LINE_W-1:0]       ans_line;
-    reg  [BEAT_W-1:0]       ans_beat;
-    reg  [BEAT_W-1:0]       ans_end_beat;
-    wire                    ans_last;
-    wire                    resp_ready_int;
-    reg                     err_pulse_q;
-    genvar                  bank_idx;
-    wire [NB-1:0]                read_pick_onehot;
-    wire [NB-1:0]                write_pick_onehot;
-    wire [CANDIDATES-1:0]        cand_pick;
-    wire [NB*MASK_W-1:0]         read_nc_mask_all;
-    wire [NB*MASK_W-1:0]         write_nc_mask_all;
-    wire [NB*LINE_W-1:0]         write_nc_line_all;
-    wire [CANDIDATES*CAND_W-1:0] cand_fields;
-    wire [CAND_W*CANDIDATES-1:0] cand_columns;
-    wire [CAND_W-1:0]            sel_cand;
-    wire [NTID-1:0]              tid_free_below;
-    wire [NTID-1:0]              tid_new_onehot;
-    wire [L2_TID_W*NTID-1:0]     tid_index_terms;
-    wire [L2_TID_W-1:0]          tid_new_encoded;
-    integer                      tid_slot;
-    genvar                       mask_idx;
-    genvar                       size_idx;
-    genvar                       beat_idx;
-    genvar                       cand_idx;
-    genvar                       field_bit;
-    genvar                       tid_idx;
-    genvar                       tid_bit;
-    wire                           take_if_requested;
-    wire                           take_if_tid_free;
-    wire                           read_turn;
-    wire                           write_turn;
-    wire [NTID-1:0]                resp_tid_onehot;
-    wire [ROUTE_W*NTID-1:0]        route_columns;
-    wire [BEAT_W*NTID-1:0]         route_start_columns;
-    wire [BEAT_W*NTID-1:0]         route_end_columns;
-    wire [NTID-1:0]                route_line_read_column;
-    wire [BEAT_W-1:0]              resp_start_beat;
-    wire [BEAT_W-1:0]              resp_end_beat;
-    wire                           resp_line_read;
-    genvar                         place_idx;
-    genvar                         route_bit;
-    genvar                         beat_bit;
-    (* keep *) wire [TID_QUADS-1:0]  tid_quads_below_free;
-    (* keep *) wire [TID_BLOCKS-1:0] tid_block_free;
-    (* keep *) wire [TID_BLOCKS-1:0] tid_blocks_below_free;
-    (* keep *) wire [NTID-1:0]       tid_bits_below_free;
-    wire [NTID-1:0]                tid_take_onehot;
-    reg  [TID_QUADS-1:0]           tid_quad_free_q;
-    (* keep *) wire [TID_QUADS-1:0]  tid_quad_take;
-    wire [TID_QUADS-1:0]           tid_quad_two_free;
-    wire [TID_QUADS-1:0]           tid_quad_clear;
-    wire [TID_QUADS-1:0]           tid_quad_free_next;
-    wire                           no_request;
-    wire [CAND_W-1:0]              read_grant_value;
-    wire [CAND_W-1:0]              write_grant_value;
-    genvar                         quad_idx;
-    genvar                         block_idx;
-    wire [NTID-1:0]                tid_in_quad_first;
-    wire [TID_QUADS*TID_DIGIT_W-1:0]  tid_quad_place;
-    wire [TID_QUADS-1:0]           tid_quad_first_in_block;
-    wire [TID_BLOCKS*TID_DIGIT_W-1:0] tid_block_place;
-    wire [TID_BLOCKS*TID_DIGIT_W-1:0] tid_block_quad;
-    wire [TID_BLOCKS-1:0]          tid_block_first;
-    genvar                         digit_bit;
-    l1d_arb_rr_flat #(.N(NB), .IDX_W(BANK_W)) u_read_rr (
-        .clk          (clk),
-        .rst          (rst),
-        .request_bits (bank_read_req_valid),
-        .grant_taken  (read_take),
-        .grant_onehot (read_grant_onehot),
-        .grant_index  (read_grant_bank),
-        .any_request  (read_any)
-    );
-    l1d_arb_rr_flat #(.N(NB), .IDX_W(BANK_W)) u_write_rr (
-        .clk          (clk),
-        .rst          (rst),
-        .request_bits (bank_write_req_valid),
-        .grant_taken  (write_take),
-        .grant_onehot (write_grant_onehot),
-        .grant_index  (write_grant_bank),
-        .any_request  (write_any)
-    );
-    assign tid_free = ~tid_busy;
-    l1d_pri_enc #(.N(NTID), .IDX_W(L2_TID_W)) u_free_tid (
-        .request_bits     (tid_free),
-        .lowest_set_index (tid_new),
-        .any_set          (tid_any_free)
-    );
+    localparam MASK_WIDTH      = LINE_BYTES;
+    localparam BURST_LEN_WIDTH = 8;
+    localparam NC_SIZE_WIDTH   = 3;
+    localparam NC_SIZE_CODES   = 1 << NC_SIZE_WIDTH;
+    localparam L1_REQ_PKT_RU_BIT    = 0;
+    localparam L1_REQ_PKT_PD_BIT    = L1_REQ_PKT_RU_BIT + 1;
+    localparam L1_REQ_PKT_IS_BIT    = L1_REQ_PKT_PD_BIT + 1;
+    localparam L1_REQ_PKT_DATA_LSB  = L1_REQ_PKT_IS_BIT + 1;
+    localparam L1_REQ_PKT_TRID_LSB  = L1_REQ_PKT_DATA_LSB + LINE_WIDTH;
+    localparam L1_REQ_PKT_MID_LSB   = L1_REQ_PKT_TRID_LSB + L2_ID_WIDTH;
+    localparam L1_REQ_PKT_RW_BIT    = L1_REQ_PKT_MID_LSB + L2_MASTER_ID_WIDTH;
+    localparam L1_REQ_PKT_ADDR_LSB  = L1_REQ_PKT_RW_BIT + 1;
+    localparam L1_REQ_PKT_WIDTH     = L1_REQ_PKT_ADDR_LSB + L2_PACKET_ADDR_WIDTH;
+    localparam REQ_ADDR_PAD_WIDTH   = L2_PACKET_ADDR_WIDTH - L2_ADDR_WIDTH;
+    localparam L1_RSP_PKT_PD_BIT    = 0;
+    localparam L1_RSP_PKT_IS_BIT    = L1_RSP_PKT_PD_BIT + 1;
+    localparam L1_RSP_PKT_DATA_LSB  = L1_RSP_PKT_IS_BIT + 1;
+    localparam L1_RSP_PKT_TRID_LSB  = L1_RSP_PKT_DATA_LSB + LINE_WIDTH;
+    localparam L1_RSP_PKT_MID_LSB   = L1_RSP_PKT_TRID_LSB + L2_ID_WIDTH;
+    localparam L1_RSP_PKT_WIDTH     = L1_RSP_PKT_MID_LSB + L2_MASTER_ID_WIDTH;
+    localparam NUM_L2_IDS           = 1 << L2_ID_WIDTH;
+    localparam [BEAT_IDX_WIDTH-1:0] LAST_BEAT = {BEAT_IDX_WIDTH{1'b1}};
+    localparam [L2_MASTER_ID_WIDTH-1:0] MASTER_ID_VALUE = L2_MASTER_ID;
+    localparam ROUTE_WIDTH          = 2 + AXI_SUB_ID_WIDTH + BEAT_IDX_WIDTH;
+    localparam ROUTE_WRITE_BIT      = ROUTE_WIDTH - 1;
+    localparam ROUTE_NC_BIT         = ROUTE_WIDTH - 2;
+    localparam CANDIDATE_ADDR_LSB   = 0;
+    localparam CANDIDATE_SUB_ID_LSB = CANDIDATE_ADDR_LSB + AXI_ADDR_WIDTH;
+    localparam CANDIDATE_NC_BIT     = CANDIDATE_SUB_ID_LSB + AXI_SUB_ID_WIDTH;
+    localparam CANDIDATE_UNIQUE_BIT = CANDIDATE_NC_BIT + 1;
+    localparam CANDIDATE_DIRTY_BIT  = CANDIDATE_UNIQUE_BIT + 1;
+    localparam CANDIDATE_MASK_LSB   = CANDIDATE_DIRTY_BIT + 1;
+    localparam CANDIDATE_DATA_LSB   = CANDIDATE_MASK_LSB + MASK_WIDTH;
+    localparam CANDIDATE_WIDTH      = CANDIDATE_DATA_LSB + LINE_WIDTH;
+    localparam L2_ID_DIGIT_WIDTH    = L2_ID_WIDTH / 3;
+    localparam L2_ID_QUAD_SIZE      = 1 << L2_ID_DIGIT_WIDTH;
+    localparam L2_ID_QUADS          = NUM_L2_IDS / L2_ID_QUAD_SIZE;
+    localparam L2_ID_BLOCK_SIZE     = L2_ID_QUAD_SIZE * L2_ID_QUAD_SIZE;
+    localparam L2_ID_BLOCKS         = NUM_L2_IDS / L2_ID_BLOCK_SIZE;
+    localparam L2_ID_QUAD_DIGIT_LSB  = L2_ID_DIGIT_WIDTH;
+    localparam L2_ID_BLOCK_DIGIT_LSB = 2 * L2_ID_DIGIT_WIDTH;
+    input  wire                          clk;
+    input  wire                          rst;
+    input  wire                          bank_read_req_valid;
+    output wire                          bank_read_req_ready;
+    input  wire [AXI_ADDR_WIDTH-1:0]     bank_read_req_addr;
+    input  wire [BURST_LEN_WIDTH-1:0]    bank_read_req_burst_len;
+    input  wire [NC_SIZE_WIDTH-1:0]      bank_read_req_size;
+    input  wire [AXI_SUB_ID_WIDTH-1:0]   bank_read_req_sub_id;
+    input  wire                          bank_read_req_non_cacheable;
+    input  wire                          bank_read_req_unique;
+    output wire                          bank_read_data_valid;
+    output wire [AXI_SUB_ID_WIDTH-1:0]   bank_read_data_sub_id;
+    output wire                          bank_read_data_non_cacheable;
+    output wire [AXI_DATA_WIDTH-1:0]     bank_read_data;
+    output wire                          bank_read_data_last;
+    output wire                          bank_read_data_error;
+    output wire                          bank_read_data_shared;
+    output wire                          bank_read_data_dirty;
+    input  wire                          bank_write_req_valid;
+    output wire                          bank_write_req_ready;
+    input  wire [AXI_ADDR_WIDTH-1:0]     bank_write_req_addr;
+    input  wire [BURST_LEN_WIDTH-1:0]    bank_write_req_burst_len;
+    input  wire [NC_SIZE_WIDTH-1:0]      bank_write_req_size;
+    input  wire [AXI_SUB_ID_WIDTH-1:0]   bank_write_req_sub_id;
+    input  wire                          bank_write_req_non_cacheable;
+    input  wire [LINE_WIDTH-1:0]         bank_write_req_data;
+    input  wire [AXI_STROBE_WIDTH-1:0]   bank_write_req_strobe;
+    output wire                          bank_write_rsp_valid;
+    output wire [AXI_SUB_ID_WIDTH-1:0]   bank_write_rsp_sub_id;
+    output wire                          bank_write_rsp_non_cacheable;
+    output wire                          bank_write_rsp_error;
+    output wire                          bank_refill_handover_busy;
+    output wire                          l2_error_pulse;
+    output wire                          l1_dcache_req_valid;
+    input  wire                          s0_dcache_req_ready;
+    output wire [L1_REQ_PKT_WIDTH-1:0]   l1_dcache_req;
+    output wire                          l1_dcache_req_nc;
+    output wire [MASK_WIDTH-1:0]         l1_dcache_req_mask;
+    input  wire                          l1d_rsp_valid;
+    output wire                          l1d_rsp_ready;
+    input  wire [L1_RSP_PKT_WIDTH-1:0]   l1d_rsp_data;
+    input  wire                          l1d_rsp_err;
+    wire                          any_req;
+    wire                          pick_write;
+    wire                          req_take;
+    reg                           last_was_write_q;
+    wire                          take_if_requested;
+    wire                          take_if_l2_id_free;
+    wire                          read_turn;
+    wire                          write_turn;
+    reg  [NUM_L2_IDS-1:0]         l2_id_busy_q;
+    wire [NUM_L2_IDS-1:0]         l2_id_free;
+    wire [MASK_WIDTH-1:0]         read_nc_mask;
+    wire [MASK_WIDTH-1:0]         write_nc_mask;
+    wire [LINE_WIDTH-1:0]         write_nc_line;
+    wire [OFFSET_WIDTH-1:0]       read_offset;
+    wire [BEAT_IDX_WIDTH-1:0]     write_beat;
+    wire [CANDIDATE_WIDTH-1:0]    read_candidate;
+    wire [CANDIDATE_WIDTH-1:0]    write_candidate;
+    wire [CANDIDATE_WIDTH-1:0]    sel_candidate;
+    wire [AXI_ADDR_WIDTH-1:0]     sel_addr;
+    wire                          sel_nc;
+    wire                          sel_unique;
+    wire                          sel_dirty;
+    wire [AXI_SUB_ID_WIDTH-1:0]   sel_sub_id;
+    wire [BEAT_IDX_WIDTH-1:0]     sel_beat;
+    wire [MASK_WIDTH-1:0]         sel_mask;
+    wire [LINE_WIDTH-1:0]         sel_data;
+    wire [L1_REQ_PKT_WIDTH-1:0]   sel_packet;
+    wire [L2_PACKET_ADDR_WIDTH-1:0] sel_packet_addr;
+    wire [ROUTE_WIDTH-1:0]        sel_route;
+    reg                           req_valid_q;
+    reg  [L1_REQ_PKT_WIDTH-1:0]   req_packet_q;
+    reg                           req_nc_q;
+    reg  [MASK_WIDTH-1:0]         req_mask_q;
+    reg  [ROUTE_WIDTH-1:0]        route_table [0:NUM_L2_IDS-1];
+    wire [L2_ID_WIDTH-1:0]        rsp_l2_id;
+    wire [ROUTE_WIDTH-1:0]        rsp_route;
+    wire                          rsp_take;
+    reg                           answer_valid_q;
+    reg                           answer_is_write_q;
+    reg                           answer_nc_q;
+    reg                           answer_shared_q;
+    reg                           answer_dirty_q;
+    wire                          rsp_granted_dirty;
+    reg  [AXI_SUB_ID_WIDTH-1:0]   answer_sub_id_q;
+    reg                           answer_err_q;
+    reg  [LINE_WIDTH-1:0]         answer_line_q;
+    reg  [BEAT_IDX_WIDTH-1:0]     answer_beat_q;
+    reg  [BEAT_IDX_WIDTH-1:0]     answer_end_beat_q;
+    wire                          answer_last;
+    wire                          rsp_ready;
+    reg                           error_pulse_q;
+    wire [NUM_L2_IDS-1:0]         rsp_l2_id_onehot;
+    wire [ROUTE_WIDTH*NUM_L2_IDS-1:0] route_columns;
+    wire [BEAT_IDX_WIDTH*NUM_L2_IDS-1:0] route_start_columns;
+    wire [BEAT_IDX_WIDTH*NUM_L2_IDS-1:0] route_end_columns;
+    wire [NUM_L2_IDS-1:0]         route_line_read_column;
+    wire [BEAT_IDX_WIDTH-1:0]     rsp_start_beat;
+    wire [BEAT_IDX_WIDTH-1:0]     rsp_end_beat;
+    wire                          rsp_line_read;
+    wire [L2_ID_QUADS-1:0]        l2_id_quads_below_free;
+    wire [L2_ID_BLOCKS-1:0]       l2_id_block_free;
+    wire [L2_ID_BLOCKS-1:0]       l2_id_blocks_below_free;
+    wire [NUM_L2_IDS-1:0]         l2_id_bits_below_free;
+    wire [NUM_L2_IDS-1:0]         l2_id_take_onehot;
+    reg  [L2_ID_QUADS-1:0]        l2_id_quad_free_q;
+    wire [L2_ID_QUADS-1:0]        l2_id_quad_take;
+    wire [L2_ID_QUADS-1:0]        l2_id_quad_two_free;
+    wire [L2_ID_QUADS-1:0]        l2_id_quad_clear;
+    wire [L2_ID_QUADS-1:0]        l2_id_quad_free_next;
+    wire [NUM_L2_IDS-1:0]         l2_id_in_quad_first;
+    wire [L2_ID_QUADS*L2_ID_DIGIT_WIDTH-1:0]  l2_id_quad_place;
+    wire [L2_ID_QUADS-1:0]        l2_id_quad_first_in_block;
+    wire [L2_ID_BLOCKS*L2_ID_DIGIT_WIDTH-1:0] l2_id_block_place;
+    wire [L2_ID_BLOCKS*L2_ID_DIGIT_WIDTH-1:0] l2_id_block_quad;
+    wire [L2_ID_BLOCKS-1:0]       l2_id_block_first;
+    wire [L2_ID_WIDTH-1:0]        l2_id_new;
+    integer                       route_entry_idx;
+    genvar                        mask_idx;
+    genvar                        size_idx;
+    genvar                        beat_idx;
+    genvar                        l2_id_idx;
+    genvar                        place_idx;
+    genvar                        route_bit_idx;
+    genvar                        beat_bit_idx;
+    genvar                        quad_idx;
+    genvar                        block_idx;
+    genvar                        digit_bit_idx;
+    assign l2_id_free = ~l2_id_busy_q;
     generate
-        for (quad_idx = 0; quad_idx < TID_QUADS; quad_idx = quad_idx + 1) begin : g_tid_quad
-            if ((quad_idx % TID_QUAD_SIZE) == 0) begin : g_block_first
-                assign tid_quads_below_free[quad_idx] = 1'b0;
+        for (quad_idx = 0; quad_idx < L2_ID_QUADS; quad_idx = quad_idx + 1) begin : g_l2_id_quad
+            if ((quad_idx % L2_ID_QUAD_SIZE) == 0) begin : g_block_first
+                assign l2_id_quads_below_free[quad_idx] = 1'b0;
             end else begin : g_block_rest
-                assign tid_quads_below_free[quad_idx] =
-                    |tid_quad_free_q[quad_idx - (quad_idx % TID_QUAD_SIZE) +: (quad_idx % TID_QUAD_SIZE)];
+                assign l2_id_quads_below_free[quad_idx] =
+                    |l2_id_quad_free_q[quad_idx - (quad_idx % L2_ID_QUAD_SIZE) +: (quad_idx % L2_ID_QUAD_SIZE)];
             end
-            assign tid_quad_first_in_block[quad_idx] = tid_quad_free_q[quad_idx] & ~tid_quads_below_free[quad_idx];
-            assign tid_quad_take[quad_idx] = take_if_tid_free & tid_quad_first_in_block[quad_idx]
-                                           & ~tid_blocks_below_free[quad_idx / TID_QUAD_SIZE];
-            assign tid_quad_two_free[quad_idx] = |(tid_free[quad_idx*TID_QUAD_SIZE +: TID_QUAD_SIZE]
-                                                 & tid_bits_below_free[quad_idx*TID_QUAD_SIZE +: TID_QUAD_SIZE]);
-            assign tid_quad_clear[quad_idx] = resp_take & (resp_tid[L2_TID_W-1:TID_DIGIT_W] == quad_idx);
-            assign tid_quad_free_next[quad_idx] = tid_quad_clear[quad_idx]
-                                                | tid_quad_two_free[quad_idx]
-                                                | (tid_quad_free_q[quad_idx] & ~tid_quad_take[quad_idx]);
+            assign l2_id_quad_first_in_block[quad_idx] = l2_id_quad_free_q[quad_idx] & ~l2_id_quads_below_free[quad_idx];
+            assign l2_id_quad_take[quad_idx] = take_if_l2_id_free & l2_id_quad_first_in_block[quad_idx]
+                                             & ~l2_id_blocks_below_free[quad_idx / L2_ID_QUAD_SIZE];
+            assign l2_id_quad_two_free[quad_idx] = |(l2_id_free[quad_idx*L2_ID_QUAD_SIZE +: L2_ID_QUAD_SIZE]
+                                                 & l2_id_bits_below_free[quad_idx*L2_ID_QUAD_SIZE +: L2_ID_QUAD_SIZE]);
+            assign l2_id_quad_clear[quad_idx] = rsp_take & (rsp_l2_id[L2_ID_WIDTH-1:L2_ID_DIGIT_WIDTH] == quad_idx);
+            assign l2_id_quad_free_next[quad_idx] = l2_id_quad_clear[quad_idx]
+                                                  | l2_id_quad_two_free[quad_idx]
+                                                  | (l2_id_quad_free_q[quad_idx] & ~l2_id_quad_take[quad_idx]);
         end
-        for (block_idx = 0; block_idx < TID_BLOCKS; block_idx = block_idx + 1) begin : g_tid_block
-            assign tid_block_free[block_idx] = |tid_quad_free_q[block_idx*TID_QUAD_SIZE +: TID_QUAD_SIZE];
+        for (block_idx = 0; block_idx < L2_ID_BLOCKS; block_idx = block_idx + 1) begin : g_l2_id_block
+            assign l2_id_block_free[block_idx] = |l2_id_quad_free_q[block_idx*L2_ID_QUAD_SIZE +: L2_ID_QUAD_SIZE];
             if (block_idx == 0) begin : g_lowest_block
-                assign tid_blocks_below_free[block_idx] = 1'b0;
+                assign l2_id_blocks_below_free[block_idx] = 1'b0;
             end else begin : g_upper_block
-                assign tid_blocks_below_free[block_idx] = |tid_block_free[block_idx-1:0];
+                assign l2_id_blocks_below_free[block_idx] = |l2_id_block_free[block_idx-1:0];
             end
-            assign tid_block_first[block_idx] = tid_block_free[block_idx] & ~tid_blocks_below_free[block_idx];
+            assign l2_id_block_first[block_idx] = l2_id_block_free[block_idx] & ~l2_id_blocks_below_free[block_idx];
         end
-        for (tid_idx = 0; tid_idx < NTID; tid_idx = tid_idx + 1) begin : g_tid_onehot
-            if ((tid_idx % TID_QUAD_SIZE) == 0) begin : g_quad_first
-                assign tid_bits_below_free[tid_idx] = 1'b0;
+        for (l2_id_idx = 0; l2_id_idx < NUM_L2_IDS; l2_id_idx = l2_id_idx + 1) begin : g_l2_id_onehot
+            if ((l2_id_idx % L2_ID_QUAD_SIZE) == 0) begin : g_quad_first
+                assign l2_id_bits_below_free[l2_id_idx] = 1'b0;
             end else begin : g_quad_rest
-                assign tid_bits_below_free[tid_idx] =
-                    |tid_free[tid_idx - (tid_idx % TID_QUAD_SIZE) +: (tid_idx % TID_QUAD_SIZE)];
+                assign l2_id_bits_below_free[l2_id_idx] =
+                    |l2_id_free[l2_id_idx - (l2_id_idx % L2_ID_QUAD_SIZE) +: (l2_id_idx % L2_ID_QUAD_SIZE)];
             end
-            assign tid_in_quad_first[tid_idx] = tid_free[tid_idx] & ~tid_bits_below_free[tid_idx];
-            assign tid_free_below[tid_idx]  = tid_bits_below_free[tid_idx]
-                                            | tid_quads_below_free[tid_idx / TID_QUAD_SIZE]
-                                            | tid_blocks_below_free[tid_idx / TID_BLOCK_SIZE];
-            assign tid_new_onehot[tid_idx]  = tid_free[tid_idx] & ~tid_free_below[tid_idx];
-            assign tid_take_onehot[tid_idx] = tid_quad_take[tid_idx / TID_QUAD_SIZE] & tid_in_quad_first[tid_idx];
-            for (tid_bit = 0; tid_bit < L2_TID_W; tid_bit = tid_bit + 1) begin : g_tid_term
-                if ((tid_idx >> tid_bit) & 1) begin : g_set
-                    assign tid_index_terms[tid_bit*NTID + tid_idx] = tid_new_onehot[tid_idx];
-                end else begin : g_clear
-                    assign tid_index_terms[tid_bit*NTID + tid_idx] = 1'b0;
-                end
-            end
+            assign l2_id_in_quad_first[l2_id_idx] = l2_id_free[l2_id_idx] & ~l2_id_bits_below_free[l2_id_idx];
+            assign l2_id_take_onehot[l2_id_idx] = l2_id_quad_take[l2_id_idx / L2_ID_QUAD_SIZE] & l2_id_in_quad_first[l2_id_idx];
         end
-        for (quad_idx = 0; quad_idx < TID_QUADS; quad_idx = quad_idx + 1) begin : g_quad_place
-            for (digit_bit = 0; digit_bit < TID_DIGIT_W; digit_bit = digit_bit + 1) begin : g_quad_place_bit
-                wire [TID_QUAD_SIZE-1:0] place_terms;
-                for (place_idx = 0; place_idx < TID_QUAD_SIZE; place_idx = place_idx + 1) begin : g_quad_place_term
-                    if ((place_idx >> digit_bit) & 1) begin : g_place_set
-                        assign place_terms[place_idx] = tid_in_quad_first[quad_idx*TID_QUAD_SIZE + place_idx];
+        for (quad_idx = 0; quad_idx < L2_ID_QUADS; quad_idx = quad_idx + 1) begin : g_quad_place
+            for (digit_bit_idx = 0; digit_bit_idx < L2_ID_DIGIT_WIDTH; digit_bit_idx = digit_bit_idx + 1) begin : g_quad_place_bit
+                wire [L2_ID_QUAD_SIZE-1:0] place_terms;
+                for (place_idx = 0; place_idx < L2_ID_QUAD_SIZE; place_idx = place_idx + 1) begin : g_quad_place_term
+                    if (((place_idx >> digit_bit_idx) & 1) != 0) begin : g_place_set
+                        assign place_terms[place_idx] = l2_id_in_quad_first[quad_idx*L2_ID_QUAD_SIZE + place_idx];
                     end else begin : g_place_clear
                         assign place_terms[place_idx] = 1'b0;
                     end
                 end
-                assign tid_quad_place[quad_idx*TID_DIGIT_W + digit_bit] = |place_terms;
+                assign l2_id_quad_place[quad_idx*L2_ID_DIGIT_WIDTH + digit_bit_idx] = |place_terms;
             end
         end
-        for (block_idx = 0; block_idx < TID_BLOCKS; block_idx = block_idx + 1) begin : g_block_digits
-            for (digit_bit = 0; digit_bit < TID_DIGIT_W; digit_bit = digit_bit + 1) begin : g_block_digit_bit
-                wire [TID_QUAD_SIZE-1:0] place_terms;
-                wire [TID_QUAD_SIZE-1:0] quad_terms;
-                for (place_idx = 0; place_idx < TID_QUAD_SIZE; place_idx = place_idx + 1) begin : g_block_digit_term
-                    assign place_terms[place_idx] = tid_quad_first_in_block[block_idx*TID_QUAD_SIZE + place_idx]
-                                                  & tid_quad_place[(block_idx*TID_QUAD_SIZE + place_idx)*TID_DIGIT_W + digit_bit];
-                    if ((place_idx >> digit_bit) & 1) begin : g_quad_set
-                        assign quad_terms[place_idx] = tid_quad_first_in_block[block_idx*TID_QUAD_SIZE + place_idx];
+        for (block_idx = 0; block_idx < L2_ID_BLOCKS; block_idx = block_idx + 1) begin : g_block_digits
+            for (digit_bit_idx = 0; digit_bit_idx < L2_ID_DIGIT_WIDTH; digit_bit_idx = digit_bit_idx + 1) begin : g_block_digit_bit
+                wire [L2_ID_QUAD_SIZE-1:0] place_terms;
+                wire [L2_ID_QUAD_SIZE-1:0] quad_terms;
+                for (place_idx = 0; place_idx < L2_ID_QUAD_SIZE; place_idx = place_idx + 1) begin : g_block_digit_term
+                    assign place_terms[place_idx] = l2_id_quad_first_in_block[block_idx*L2_ID_QUAD_SIZE + place_idx]
+                                                  & l2_id_quad_place[(block_idx*L2_ID_QUAD_SIZE + place_idx)*L2_ID_DIGIT_WIDTH + digit_bit_idx];
+                    if (((place_idx >> digit_bit_idx) & 1) != 0) begin : g_quad_set
+                        assign quad_terms[place_idx] = l2_id_quad_first_in_block[block_idx*L2_ID_QUAD_SIZE + place_idx];
                     end else begin : g_quad_clear
                         assign quad_terms[place_idx] = 1'b0;
                     end
                 end
-                assign tid_block_place[block_idx*TID_DIGIT_W + digit_bit] = |place_terms;
-                assign tid_block_quad[block_idx*TID_DIGIT_W + digit_bit]  = |quad_terms;
+                assign l2_id_block_place[block_idx*L2_ID_DIGIT_WIDTH + digit_bit_idx] = |place_terms;
+                assign l2_id_block_quad[block_idx*L2_ID_DIGIT_WIDTH + digit_bit_idx]  = |quad_terms;
             end
         end
-        for (digit_bit = 0; digit_bit < TID_DIGIT_W; digit_bit = digit_bit + 1) begin : g_tid_digit
-            wire [TID_BLOCKS-1:0] place_terms;
-            wire [TID_BLOCKS-1:0] quad_terms;
-            wire [TID_BLOCKS-1:0] block_terms;
-            for (block_idx = 0; block_idx < TID_BLOCKS; block_idx = block_idx + 1) begin : g_tid_digit_term
-                assign place_terms[block_idx] = tid_block_first[block_idx] & tid_block_place[block_idx*TID_DIGIT_W + digit_bit];
-                assign quad_terms[block_idx]  = tid_block_first[block_idx] & tid_block_quad[block_idx*TID_DIGIT_W + digit_bit];
-                if ((block_idx >> digit_bit) & 1) begin : g_block_set
-                    assign block_terms[block_idx] = tid_block_first[block_idx];
+        for (digit_bit_idx = 0; digit_bit_idx < L2_ID_DIGIT_WIDTH; digit_bit_idx = digit_bit_idx + 1) begin : g_l2_id_digit
+            wire [L2_ID_BLOCKS-1:0] place_terms;
+            wire [L2_ID_BLOCKS-1:0] quad_terms;
+            wire [L2_ID_BLOCKS-1:0] block_terms;
+            for (block_idx = 0; block_idx < L2_ID_BLOCKS; block_idx = block_idx + 1) begin : g_l2_id_digit_term
+                assign place_terms[block_idx] = l2_id_block_first[block_idx] & l2_id_block_place[block_idx*L2_ID_DIGIT_WIDTH + digit_bit_idx];
+                assign quad_terms[block_idx]  = l2_id_block_first[block_idx] & l2_id_block_quad[block_idx*L2_ID_DIGIT_WIDTH + digit_bit_idx];
+                if (((block_idx >> digit_bit_idx) & 1) != 0) begin : g_block_set
+                    assign block_terms[block_idx] = l2_id_block_first[block_idx];
                 end else begin : g_block_clear
                     assign block_terms[block_idx] = 1'b0;
                 end
             end
-            assign tid_new_encoded[digit_bit]                      = |place_terms;
-            assign tid_new_encoded[TID_QUAD_DIGIT_LO + digit_bit]  = |quad_terms;
-            assign tid_new_encoded[TID_BLOCK_DIGIT_LO + digit_bit] = |block_terms;
+            assign l2_id_new[digit_bit_idx]                         = |place_terms;
+            assign l2_id_new[L2_ID_QUAD_DIGIT_LSB + digit_bit_idx]  = |quad_terms;
+            assign l2_id_new[L2_ID_BLOCK_DIGIT_LSB + digit_bit_idx] = |block_terms;
         end
     endgenerate
-    assign pick_write = write_any & (~read_any | ~last_was_write);
-    assign req_take   = take_if_requested & (read_any | write_any);
-    assign read_take  = req_take & ~pick_write;
-    assign write_take = req_take &  pick_write;
-    assign take_if_requested = ~req_reg_valid & (|tid_block_free);
-    assign take_if_tid_free  = ~req_reg_valid & (read_any | write_any);
-    assign read_turn         = ~write_any | last_was_write;
-    assign write_turn        = ~read_any | ~last_was_write;
-    assign bank_read_req_ready  = read_grant_onehot  & {NB{take_if_requested & read_turn}};
-    assign bank_write_req_ready = write_grant_onehot & {NB{take_if_requested & write_turn}};
-    always @(posedge clk) begin : turn_proc
-        if (rst)
-            last_was_write <= 1'b0;
-        else if (req_take)
-            last_was_write <= pick_write;
+    assign any_req    = bank_read_req_valid | bank_write_req_valid;
+    assign pick_write = bank_write_req_valid & (~bank_read_req_valid | ~last_was_write_q);
+    assign req_take   = take_if_requested & any_req;
+    assign take_if_requested  = ~req_valid_q & (|l2_id_block_free);
+    assign take_if_l2_id_free = ~req_valid_q & any_req;
+    assign read_turn          = ~bank_write_req_valid | last_was_write_q;
+    assign write_turn         = ~bank_read_req_valid | ~last_was_write_q;
+    assign bank_read_req_ready  = bank_read_req_valid  & take_if_requested & read_turn;
+    assign bank_write_req_ready = bank_write_req_valid & take_if_requested & write_turn;
+    always @(posedge clk) begin : read_write_turn_proc
+        if (rst) begin
+            last_was_write_q <= 1'b0;
+        end else if (req_take) begin
+            last_was_write_q <= pick_write;
+        end
     end
+    assign read_offset = bank_read_req_addr[OFFSET_WIDTH-1:0];
+    assign write_beat  = (AXI_BEATS > 1) ? bank_write_req_addr[AXI_BYTE_OFFSET_WIDTH +: BEAT_IDX_WIDTH]
+                                         : {BEAT_IDX_WIDTH{1'b0}};
     generate
-        for (bank_idx = 0; bank_idx < NB; bank_idx = bank_idx + 1) begin : g_cand
-            wire [OFFSET_W-1:0]  read_offset;
-            wire [NC_SIZE_W-1:0] read_size;
-            wire [BEAT_W-1:0]    write_beat;
-            assign read_offset = bank_read_req_addr[bank_idx*AXI_ADDR_W +: OFFSET_W];
-            assign read_size   = bank_read_req_size[bank_idx*NC_SIZE_W +: NC_SIZE_W];
-            assign write_beat  = (AXI_BEATS > 1) ? bank_write_req_addr[bank_idx*AXI_ADDR_W + AXI_OFF_W +: BEAT_W]
-                                                 : {BEAT_W{1'b0}};
-            for (mask_idx = 0; mask_idx < MASK_W; mask_idx = mask_idx + 1) begin : g_read_mask
-                wire [NC_SIZE_CODES-1:0] ends_after;
-                for (size_idx = 0; size_idx < NC_SIZE_CODES; size_idx = size_idx + 1) begin : g_size
-                    if (mask_idx + 1 <= (1 << size_idx)) begin : g_always
-                        assign ends_after[size_idx] = 1'b1;
-                    end else begin : g_compare
-                        assign ends_after[size_idx] = (read_offset >= mask_idx + 1 - (1 << size_idx));
-                    end
+        for (mask_idx = 0; mask_idx < MASK_WIDTH; mask_idx = mask_idx + 1) begin : g_read_nc_mask
+            wire [NC_SIZE_CODES-1:0] ends_after;
+            for (size_idx = 0; size_idx < NC_SIZE_CODES; size_idx = size_idx + 1) begin : g_size_code
+                if (mask_idx + 1 <= (1 << size_idx)) begin : g_always_inside
+                    assign ends_after[size_idx] = 1'b1;
+                end else begin : g_compare
+                    assign ends_after[size_idx] = (read_offset >= mask_idx + 1 - (1 << size_idx));
                 end
-                assign read_nc_mask_all[bank_idx*MASK_W + mask_idx] =
-                    (read_offset <= mask_idx) & ends_after[read_size];
             end
-            for (beat_idx = 0; beat_idx < AXI_BEATS; beat_idx = beat_idx + 1) begin : g_write_beat
-                assign write_nc_line_all[bank_idx*LINE_W + beat_idx*AXI_DATA_W +: AXI_DATA_W] =
-                    (write_beat == beat_idx) ? bank_write_req_data[bank_idx*LINE_W +: AXI_DATA_W] : {AXI_DATA_W{1'b0}};
-                assign write_nc_mask_all[bank_idx*MASK_W + beat_idx*AXI_STRB_W +: AXI_STRB_W] =
-                    (write_beat == beat_idx) ? bank_write_req_strobe[bank_idx*AXI_STRB_W +: AXI_STRB_W] : {AXI_STRB_W{1'b0}};
-            end
-            assign cand_fields[bank_idx*CAND_W + CAND_ADDR_LO +: AXI_ADDR_W] =
-                bank_read_req_addr[bank_idx*AXI_ADDR_W +: AXI_ADDR_W];
-            assign cand_fields[bank_idx*CAND_W + CAND_SUB_LO +: AXI_SUBID_W] =
-                bank_read_req_sub_id[bank_idx*AXI_SUBID_W +: AXI_SUBID_W];
-            assign cand_fields[bank_idx*CAND_W + CAND_NC_BIT] = bank_read_req_non_cacheable[bank_idx];
-            assign cand_fields[bank_idx*CAND_W + CAND_UNIQUE_BIT] =
-                ~bank_read_req_non_cacheable[bank_idx] & bank_read_req_unique[bank_idx];
-            assign cand_fields[bank_idx*CAND_W + CAND_MASK_LO +: MASK_W] =
-                bank_read_req_non_cacheable[bank_idx] ? read_nc_mask_all[bank_idx*MASK_W +: MASK_W] : {MASK_W{1'b1}};
-            assign cand_fields[bank_idx*CAND_W + CAND_DATA_LO +: LINE_W] = {LINE_W{1'b0}};
-            assign cand_fields[(NB+bank_idx)*CAND_W + CAND_ADDR_LO +: AXI_ADDR_W] =
-                bank_write_req_addr[bank_idx*AXI_ADDR_W +: AXI_ADDR_W];
-            assign cand_fields[(NB+bank_idx)*CAND_W + CAND_SUB_LO +: AXI_SUBID_W] =
-                bank_write_req_sub_id[bank_idx*AXI_SUBID_W +: AXI_SUBID_W];
-            assign cand_fields[(NB+bank_idx)*CAND_W + CAND_NC_BIT] = bank_write_req_non_cacheable[bank_idx];
-            assign cand_fields[(NB+bank_idx)*CAND_W + CAND_UNIQUE_BIT] = 1'b0;
-            assign cand_fields[(NB+bank_idx)*CAND_W + CAND_MASK_LO +: MASK_W] =
-                bank_write_req_non_cacheable[bank_idx] ? write_nc_mask_all[bank_idx*MASK_W +: MASK_W] : {MASK_W{1'b1}};
-            assign cand_fields[(NB+bank_idx)*CAND_W + CAND_DATA_LO +: LINE_W] =
-                bank_write_req_non_cacheable[bank_idx] ? write_nc_line_all[bank_idx*LINE_W +: LINE_W]
-                                                       : bank_write_req_data[bank_idx*LINE_W +: LINE_W];
-            if (bank_idx == 0) begin : g_pick_first
-                assign read_pick_onehot[bank_idx]  = (read_grant_onehot[bank_idx] & read_turn) | (~read_any & ~write_any);
-                assign write_pick_onehot[bank_idx] =  write_grant_onehot[bank_idx] & write_turn;
-            end else begin : g_pick_rest
-                assign read_pick_onehot[bank_idx]  = read_grant_onehot[bank_idx]  & read_turn;
-                assign write_pick_onehot[bank_idx] = write_grant_onehot[bank_idx] & write_turn;
-            end
+            assign read_nc_mask[mask_idx] = (read_offset <= mask_idx) & ends_after[bank_read_req_size];
+        end
+        for (beat_idx = 0; beat_idx < AXI_BEATS; beat_idx = beat_idx + 1) begin : g_write_beat
+            assign write_nc_line[beat_idx*AXI_DATA_WIDTH +: AXI_DATA_WIDTH] =
+                (write_beat == beat_idx) ? bank_write_req_data[AXI_DATA_WIDTH-1:0] : {AXI_DATA_WIDTH{1'b0}};
+            assign write_nc_mask[beat_idx*AXI_STROBE_WIDTH +: AXI_STROBE_WIDTH] =
+                (write_beat == beat_idx) ? bank_write_req_strobe : {AXI_STROBE_WIDTH{1'b0}};
         end
     endgenerate
-    assign cand_pick = {write_pick_onehot, read_pick_onehot};
-    assign no_request = ~read_any & ~write_any;
-    generate
-        for (field_bit = 0; field_bit < CAND_W; field_bit = field_bit + 1) begin : g_pick_bit
-            for (cand_idx = 0; cand_idx < CANDIDATES; cand_idx = cand_idx + 1) begin : g_column
-                assign cand_columns[field_bit*CANDIDATES + cand_idx] = cand_fields[cand_idx*CAND_W + field_bit];
-            end
-            assign read_grant_value[field_bit]  = |(read_grant_onehot  & cand_columns[field_bit*CANDIDATES      +: NB]);
-            assign write_grant_value[field_bit] = |(write_grant_onehot & cand_columns[field_bit*CANDIDATES + NB +: NB]);
-            assign sel_cand[field_bit] = (read_turn  & read_grant_value[field_bit])
-                                       | (write_turn & write_grant_value[field_bit])
-                                       | (no_request & cand_columns[field_bit*CANDIDATES]);
+    assign read_candidate[CANDIDATE_ADDR_LSB +: AXI_ADDR_WIDTH]     = bank_read_req_addr;
+    assign read_candidate[CANDIDATE_SUB_ID_LSB +: AXI_SUB_ID_WIDTH] = bank_read_req_sub_id;
+    assign read_candidate[CANDIDATE_NC_BIT]                         = bank_read_req_non_cacheable;
+    assign read_candidate[CANDIDATE_UNIQUE_BIT]                     = ~bank_read_req_non_cacheable & bank_read_req_unique;
+    assign read_candidate[CANDIDATE_DIRTY_BIT]                      = 1'b0;
+    assign read_candidate[CANDIDATE_MASK_LSB +: MASK_WIDTH]         =
+        bank_read_req_non_cacheable ? read_nc_mask : {MASK_WIDTH{1'b1}};
+    assign read_candidate[CANDIDATE_DATA_LSB +: LINE_WIDTH]         = {LINE_WIDTH{1'b0}};
+    assign write_candidate[CANDIDATE_ADDR_LSB +: AXI_ADDR_WIDTH]     = bank_write_req_addr;
+    assign write_candidate[CANDIDATE_SUB_ID_LSB +: AXI_SUB_ID_WIDTH] = bank_write_req_sub_id;
+    assign write_candidate[CANDIDATE_NC_BIT]                         = bank_write_req_non_cacheable;
+    assign write_candidate[CANDIDATE_UNIQUE_BIT]                     = 1'b0;
+    assign write_candidate[CANDIDATE_DIRTY_BIT]                      = ~bank_write_req_non_cacheable;
+    assign write_candidate[CANDIDATE_MASK_LSB +: MASK_WIDTH]         =
+        bank_write_req_non_cacheable ? write_nc_mask : {MASK_WIDTH{1'b1}};
+    assign write_candidate[CANDIDATE_DATA_LSB +: LINE_WIDTH]         =
+        bank_write_req_non_cacheable ? write_nc_line : bank_write_req_data;
+    assign sel_candidate = pick_write ? write_candidate : read_candidate;
+    assign sel_addr   = sel_candidate[CANDIDATE_ADDR_LSB +: AXI_ADDR_WIDTH];
+    assign sel_nc     = sel_candidate[CANDIDATE_NC_BIT];
+    assign sel_unique = sel_candidate[CANDIDATE_UNIQUE_BIT];
+    assign sel_dirty  = sel_candidate[CANDIDATE_DIRTY_BIT];
+    assign sel_sub_id = sel_candidate[CANDIDATE_SUB_ID_LSB +: AXI_SUB_ID_WIDTH];
+    assign sel_beat   = (AXI_BEATS > 1) ? sel_addr[AXI_BYTE_OFFSET_WIDTH +: BEAT_IDX_WIDTH] : {BEAT_IDX_WIDTH{1'b0}};
+    assign sel_mask   = sel_candidate[CANDIDATE_MASK_LSB +: MASK_WIDTH];
+    assign sel_data   = sel_candidate[CANDIDATE_DATA_LSB +: LINE_WIDTH];
+    assign sel_packet_addr = {{REQ_ADDR_PAD_WIDTH{1'b0}}, sel_addr[L2_ADDR_WIDTH-1:0]};
+    assign sel_packet = {sel_packet_addr,
+                         pick_write,
+                         MASTER_ID_VALUE,
+                         l2_id_new,
+                         sel_data,
+                         1'b0,
+                         sel_dirty,
+                         sel_unique};
+    assign sel_route = {pick_write, sel_nc, sel_sub_id, sel_beat};
+    always @(posedge clk) begin : req_valid_proc
+        if (rst) begin
+            req_valid_q <= 1'b0;
+        end else if (req_take) begin
+            req_valid_q <= 1'b1;
+        end else if (req_valid_q && s0_dcache_req_ready) begin
+            req_valid_q <= 1'b0;
         end
-    endgenerate
-    assign sel_bank         = pick_write ? write_grant_bank : read_grant_bank;
-    assign sel_addr         = sel_cand[CAND_ADDR_LO +: AXI_ADDR_W];
-    assign sel_nc           = sel_cand[CAND_NC_BIT];
-    assign sel_unique       = sel_cand[CAND_UNIQUE_BIT];
-    assign sel_sub          = sel_cand[CAND_SUB_LO +: AXI_SUBID_W];
-    assign sel_beat         = (AXI_BEATS > 1) ? sel_addr[AXI_OFF_W +: BEAT_W] : {BEAT_W{1'b0}};
-    assign sel_read_size    = bank_read_req_size[read_grant_bank*NC_SIZE_W +: NC_SIZE_W];
-    assign sel_write_line   = bank_write_req_data[write_grant_bank*LINE_W +: LINE_W];
-    assign sel_write_strobe = bank_write_req_strobe[write_grant_bank*AXI_STRB_W +: AXI_STRB_W];
-    assign sel_offset       = sel_addr[OFFSET_W-1:0];
-    assign nc_write_line = {{(LINE_W - AXI_DATA_W){1'b0}}, sel_write_line[AXI_DATA_W-1:0]} << (sel_beat * AXI_DATA_W);
-    assign nc_write_mask = {{(MASK_W - AXI_STRB_W){1'b0}}, sel_write_strobe} << (sel_beat * AXI_STRB_W);
-    always @* begin : nc_read_mask_proc
-        nc_read_bytes = 1 << sel_read_size;
-        for (mask_bit = 0; mask_bit < MASK_W; mask_bit = mask_bit + 1)
-            nc_read_mask[mask_bit] = (mask_bit >= sel_offset) && (mask_bit < sel_offset + nc_read_bytes);
     end
-    assign sel_mask  = sel_cand[CAND_MASK_LO +: MASK_W];
-    assign sel_data  = sel_cand[CAND_DATA_LO +: LINE_W];
-    assign sel_pkt   = {sel_unique, sel_addr[L2_ADDR_W-1:0], pick_write, MASTER_ID_C, tid_new_encoded, sel_nc, sel_mask, sel_data};
-    assign sel_route = {pick_write, sel_nc, sel_bank, sel_sub, sel_beat};
-    always @(posedge clk) begin : req_reg_valid_proc
-        if (rst)
-            req_reg_valid <= 1'b0;
-        else if (req_take)
-            req_reg_valid <= 1'b1;
-        else if (req_reg_valid && l2_req_ready)
-            req_reg_valid <= 1'b0;
-    end
-    always @(posedge clk) begin : req_reg_data_proc
-        if (req_take)
-            req_reg_pkt <= sel_pkt;
+    always @(posedge clk) begin : req_packet_proc
+        if (req_take) begin
+            req_packet_q <= sel_packet;
+            req_nc_q     <= sel_nc;
+            req_mask_q   <= sel_mask;
+        end
     end
     always @(posedge clk) begin : route_write_proc
-        for (tid_slot = 0; tid_slot < NTID; tid_slot = tid_slot + 1)
-            if (tid_take_onehot[tid_slot])
-                route_table[tid_slot] <= sel_route;
+        for (route_entry_idx = 0; route_entry_idx < NUM_L2_IDS; route_entry_idx = route_entry_idx + 1) begin
+            if (l2_id_take_onehot[route_entry_idx]) begin
+                route_table[route_entry_idx] <= sel_route;
+            end
+        end
     end
-    always @(posedge clk) begin : tid_busy_proc
-        if (rst)
-            tid_busy <= {NTID{1'b0}};
-        else
-            tid_busy <= (tid_busy | tid_take_onehot)
-                      & ~({NTID{resp_take}} & resp_tid_onehot);
+    always @(posedge clk) begin : l2_id_busy_proc
+        if (rst) begin
+            l2_id_busy_q <= {NUM_L2_IDS{1'b0}};
+        end else begin
+            l2_id_busy_q <= (l2_id_busy_q | l2_id_take_onehot)
+                          & ~({NUM_L2_IDS{rsp_take}} & rsp_l2_id_onehot);
+        end
     end
-    always @(posedge clk) begin : tid_quad_free_proc
-        if (rst)
-            tid_quad_free_q <= {TID_QUADS{1'b1}};
-        else
-            tid_quad_free_q <= tid_quad_free_next;
+    always @(posedge clk) begin : l2_id_quad_free_proc
+        if (rst) begin
+            l2_id_quad_free_q <= {L2_ID_QUADS{1'b1}};
+        end else begin
+            l2_id_quad_free_q <= l2_id_quad_free_next;
+        end
     end
-    assign l2_req_valid = req_reg_valid;
-    assign l2_req_pkt   = req_reg_pkt;
-    assign resp_tid       = l2_resp_pkt[TID_LO +: L2_TID_W];
+    assign l1_dcache_req_valid = req_valid_q;
+    assign l1_dcache_req       = req_packet_q;
+    assign l1_dcache_req_nc    = req_nc_q;
+    assign l1_dcache_req_mask  = req_mask_q;
+    assign rsp_l2_id = l1d_rsp_data[L1_RSP_PKT_TRID_LSB +: L2_ID_WIDTH];
+    assign rsp_granted_dirty = l1d_rsp_data[L1_RSP_PKT_PD_BIT] & ~l1d_rsp_data[L1_RSP_PKT_IS_BIT];
     generate
-        for (tid_idx = 0; tid_idx < NTID; tid_idx = tid_idx + 1) begin : g_route_entry
-            assign resp_tid_onehot[tid_idx] = (resp_tid == tid_idx);
-            for (route_bit = 0; route_bit < ROUTE_W; route_bit = route_bit + 1) begin : g_route_column
-                assign route_columns[route_bit*NTID + tid_idx] = route_table[tid_idx][route_bit];
+        for (l2_id_idx = 0; l2_id_idx < NUM_L2_IDS; l2_id_idx = l2_id_idx + 1) begin : g_route_entry
+            assign rsp_l2_id_onehot[l2_id_idx] = (rsp_l2_id == l2_id_idx);
+            for (route_bit_idx = 0; route_bit_idx < ROUTE_WIDTH; route_bit_idx = route_bit_idx + 1) begin : g_route_column
+                assign route_columns[route_bit_idx*NUM_L2_IDS + l2_id_idx] = route_table[l2_id_idx][route_bit_idx];
             end
-            for (beat_bit = 0; beat_bit < BEAT_W; beat_bit = beat_bit + 1) begin : g_beat_column
-                assign route_start_columns[beat_bit*NTID + tid_idx] =
-                    route_table[tid_idx][ROUTE_W-2] & route_table[tid_idx][beat_bit];
-                assign route_end_columns[beat_bit*NTID + tid_idx] =
-                    route_table[tid_idx][ROUTE_W-2] ? route_table[tid_idx][beat_bit] : LAST_BEAT[beat_bit];
+            for (beat_bit_idx = 0; beat_bit_idx < BEAT_IDX_WIDTH; beat_bit_idx = beat_bit_idx + 1) begin : g_beat_column
+                assign route_start_columns[beat_bit_idx*NUM_L2_IDS + l2_id_idx] =
+                    route_table[l2_id_idx][ROUTE_NC_BIT] & route_table[l2_id_idx][beat_bit_idx];
+                assign route_end_columns[beat_bit_idx*NUM_L2_IDS + l2_id_idx] =
+                    route_table[l2_id_idx][ROUTE_NC_BIT] ? route_table[l2_id_idx][beat_bit_idx] : LAST_BEAT[beat_bit_idx];
             end
-            assign route_line_read_column[tid_idx] =
-                ~route_table[tid_idx][ROUTE_W-1] & ~route_table[tid_idx][ROUTE_W-2];
+            assign route_line_read_column[l2_id_idx] =
+                ~route_table[l2_id_idx][ROUTE_WRITE_BIT] & ~route_table[l2_id_idx][ROUTE_NC_BIT];
         end
-        for (route_bit = 0; route_bit < ROUTE_W; route_bit = route_bit + 1) begin : g_route_read
-            assign resp_route[route_bit] = |(resp_tid_onehot & route_columns[route_bit*NTID +: NTID]);
+        for (route_bit_idx = 0; route_bit_idx < ROUTE_WIDTH; route_bit_idx = route_bit_idx + 1) begin : g_route_read
+            assign rsp_route[route_bit_idx] = |(rsp_l2_id_onehot & route_columns[route_bit_idx*NUM_L2_IDS +: NUM_L2_IDS]);
         end
-        for (beat_bit = 0; beat_bit < BEAT_W; beat_bit = beat_bit + 1) begin : g_beat_read
-            assign resp_start_beat[beat_bit] = |(resp_tid_onehot & route_start_columns[beat_bit*NTID +: NTID]);
-            assign resp_end_beat[beat_bit]   = |(resp_tid_onehot & route_end_columns[beat_bit*NTID +: NTID]);
+        for (beat_bit_idx = 0; beat_bit_idx < BEAT_IDX_WIDTH; beat_bit_idx = beat_bit_idx + 1) begin : g_beat_read
+            assign rsp_start_beat[beat_bit_idx] = |(rsp_l2_id_onehot & route_start_columns[beat_bit_idx*NUM_L2_IDS +: NUM_L2_IDS]);
+            assign rsp_end_beat[beat_bit_idx]   = |(rsp_l2_id_onehot & route_end_columns[beat_bit_idx*NUM_L2_IDS +: NUM_L2_IDS]);
         end
     endgenerate
-    assign resp_line_read = |(resp_tid_onehot & route_line_read_column);
-    assign ans_last      = ans_valid & (ans_is_write | (ans_beat == ans_end_beat));
-    assign resp_ready_int = ~ans_valid | ans_last;
-    assign resp_take      = l2_resp_valid & resp_ready_int;
-    always @(posedge clk) begin : ans_ctrl_proc
+    assign rsp_line_read = |(rsp_l2_id_onehot & route_line_read_column);
+    assign answer_last = answer_valid_q & (answer_is_write_q | (answer_beat_q == answer_end_beat_q));
+    assign rsp_ready   = ~answer_valid_q | answer_last;
+    assign rsp_take    = l1d_rsp_valid & rsp_ready;
+    always @(posedge clk) begin : answer_control_proc
         if (rst) begin
-            ans_valid   <= 1'b0;
-            err_pulse_q <= 1'b0;
+            answer_valid_q <= 1'b0;
+            error_pulse_q  <= 1'b0;
         end else begin
-            err_pulse_q <= resp_take & l2_resp_err;
-            if (resp_take)
-                ans_valid <= 1'b1;
-            else if (ans_last)
-                ans_valid <= 1'b0;
-        end
-    end
-    always @(posedge clk) begin : ans_data_proc
-        if (resp_take) begin
-            ans_is_write <= resp_route[ROUTE_W-1];
-            ans_nc       <= resp_route[ROUTE_W-2];
-            ans_shared   <= resp_line_read & l2_resp_pkt[US_BIT];
-            ans_bank     <= resp_route[AXI_SUBID_W + BEAT_W +: BANK_W];
-            ans_sub      <= resp_route[BEAT_W +: AXI_SUBID_W];
-            ans_err      <= l2_resp_err;
-            ans_line     <= l2_resp_pkt[LINE_W-1:0];
-            ans_beat     <= resp_start_beat;
-            ans_end_beat <= resp_end_beat;
-        end else if (ans_valid && !ans_last) begin
-            ans_beat <= ans_beat + 1'b1;
-        end
-    end
-    generate
-        for (bank_idx = 0; bank_idx < NB; bank_idx = bank_idx + 1) begin : g_steer
-            assign bank_read_data_valid[bank_idx]    = ans_valid & ~ans_is_write & (ans_bank == bank_idx);
-            assign bank_write_resp_valid[bank_idx]   = ans_valid &  ans_is_write & (ans_bank == bank_idx);
-            assign bank_refill_replay_busy[bank_idx] = ans_valid & ~ans_is_write & ~ans_nc & (ans_bank == bank_idx);
-        end
-    endgenerate
-    assign bank_read_data_sub_id         = ans_sub;
-    assign bank_read_data_non_cacheable  = ans_nc;
-    assign bank_read_data                = ans_line[ans_beat*AXI_DATA_W +: AXI_DATA_W];
-    assign bank_read_data_last           = (ans_beat == ans_end_beat);
-    assign bank_read_data_error          = ans_err;
-    assign bank_read_data_shared         = ans_shared;
-    assign bank_write_resp_sub_id        = ans_sub;
-    assign bank_write_resp_non_cacheable = ans_nc;
-    assign bank_write_resp_error         = ans_err;
-    assign l2_resp_ready                 = resp_ready_int;
-    assign l2_error_pulse                = err_pulse_q;
-`ifdef L1D_DEBUG
-    integer dbg_req_wait, dbg_ans_wait, dbg_k, dbg_busy_count;
-    initial begin
-        dbg_req_wait = 0;
-        dbg_ans_wait = 0;
-    end
-    always @(posedge clk) begin : dbg_proc
-        if (rst) begin
-            dbg_req_wait = 0;
-            dbg_ans_wait = 0;
-        end else begin
-            if (req_take) begin
-                $display("[%0t] L1D L2P  REQ %s %s bank %0d sub %0d tid %0d us %b addr %h", $time, pick_write ? "WR" : "RD",
-                         sel_nc ? "NC  " : "line", sel_bank, sel_sub, tid_new, sel_unique, sel_addr);
-                if ((APAD_W > 0) && (sel_addr[AXI_ADDR_W-1:L2_ADDR_W] != {APAD_W{1'b0}}))
-                    $display("[%0t] L1D L2P  ERROR address %h has bits above the %0d-bit packet address", $time, sel_addr, L2_ADDR_W);
-                if (!pick_write && (bank_read_req_burst_len[read_grant_bank*8 +: 8] != (sel_nc ? 8'd0 : LINE_LEN)))
-                    $display("[%0t] L1D L2P  ERROR bank %0d read len %0d", $time, read_grant_bank, bank_read_req_burst_len[read_grant_bank*8 +: 8]);
-                if (pick_write && (bank_write_req_burst_len[write_grant_bank*8 +: 8] != (sel_nc ? 8'd0 : LINE_LEN)))
-                    $display("[%0t] L1D L2P  ERROR bank %0d write len %0d", $time, write_grant_bank, bank_write_req_burst_len[write_grant_bank*8 +: 8]);
+            error_pulse_q <= rsp_take & l1d_rsp_err;
+            if (rsp_take) begin
+                answer_valid_q <= 1'b1;
+            end else if (answer_last) begin
+                answer_valid_q <= 1'b0;
             end
-            if (resp_take) begin
-                $display("[%0t] L1D L2P  RESP tid %0d %s bank %0d sub %0d us %b err %b", $time, resp_tid,
-                         resp_route[ROUTE_W-1] ? "WR" : "RD", resp_route[AXI_SUBID_W + BEAT_W +: BANK_W],
-                         resp_route[BEAT_W +: AXI_SUBID_W], l2_resp_pkt[US_BIT], l2_resp_err);
-                if (!tid_busy[resp_tid])
-                    $display("[%0t] L1D L2P  ERROR answer with tid %0d, which is not in use", $time, resp_tid);
-                if (l2_resp_pkt[MID_LO +: L2_MID_W] != MASTER_ID_C)
-                    $display("[%0t] L1D L2P  ERROR answer with master id %0d, expected %0d", $time, l2_resp_pkt[MID_LO +: L2_MID_W], MASTER_ID_C);
-                if (l2_resp_pkt[RW_LO] != resp_route[ROUTE_W-1])
-                    $display("[%0t] L1D L2P  ERROR answer rw %b for tid %0d does not match the request", $time, l2_resp_pkt[RW_LO], resp_tid);
-            end
-            if (req_reg_valid && !l2_req_ready) begin
-                dbg_req_wait = dbg_req_wait + 1;
-                if (dbg_req_wait % `L1D_DBG_WD == 0)
-                    $display("[%0t] L1D L2P  STUCK request not taken by the L2 for %0d cycles", $time, dbg_req_wait);
-            end else
-                dbg_req_wait = 0;
-            dbg_busy_count = 0;
-            for (dbg_k = 0; dbg_k < NTID; dbg_k = dbg_k + 1) dbg_busy_count = dbg_busy_count + tid_busy[dbg_k];
-            if ((dbg_busy_count > 0) && !l2_resp_valid) begin
-                dbg_ans_wait = dbg_ans_wait + 1;
-                if (dbg_ans_wait % `L1D_DBG_WD == 0)
-                    $display("[%0t] L1D L2P  STUCK %0d tid(s) in use, no answer for %0d cycles", $time, dbg_busy_count, dbg_ans_wait);
-            end else
-                dbg_ans_wait = 0;
         end
     end
-`endif
+    always @(posedge clk) begin : answer_data_proc
+        if (rsp_take) begin
+            answer_is_write_q <= rsp_route[ROUTE_WRITE_BIT];
+            answer_nc_q       <= rsp_route[ROUTE_NC_BIT];
+            answer_shared_q   <= rsp_line_read & l1d_rsp_data[L1_RSP_PKT_IS_BIT];
+            answer_dirty_q    <= rsp_line_read & rsp_granted_dirty;
+            answer_sub_id_q   <= rsp_route[BEAT_IDX_WIDTH +: AXI_SUB_ID_WIDTH];
+            answer_err_q      <= l1d_rsp_err;
+            answer_line_q     <= l1d_rsp_data[L1_RSP_PKT_DATA_LSB +: LINE_WIDTH];
+            answer_beat_q     <= rsp_start_beat;
+            answer_end_beat_q <= rsp_end_beat;
+        end else if (answer_valid_q && !answer_last) begin
+            answer_beat_q <= answer_beat_q + 1'b1;
+        end
+    end
+    assign bank_read_data_valid         = answer_valid_q & ~answer_is_write_q;
+    assign bank_write_rsp_valid         = answer_valid_q &  answer_is_write_q;
+    assign bank_refill_handover_busy    = answer_valid_q & ~answer_is_write_q & ~answer_nc_q;
+    assign bank_read_data_sub_id        = answer_sub_id_q;
+    assign bank_read_data_non_cacheable = answer_nc_q;
+    assign bank_read_data               = answer_line_q[answer_beat_q*AXI_DATA_WIDTH +: AXI_DATA_WIDTH];
+    assign bank_read_data_last          = (answer_beat_q == answer_end_beat_q);
+    assign bank_read_data_error         = answer_err_q;
+    assign bank_read_data_shared        = answer_shared_q;
+    assign bank_read_data_dirty         = answer_dirty_q;
+    assign bank_write_rsp_sub_id        = answer_sub_id_q;
+    assign bank_write_rsp_non_cacheable = answer_nc_q;
+    assign bank_write_rsp_error         = answer_err_q;
+    assign l1d_rsp_ready                = rsp_ready;
+    assign l2_error_pulse               = error_pulse_q;
 endmodule
 `default_nettype wire
 `endif

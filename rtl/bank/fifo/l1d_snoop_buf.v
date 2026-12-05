@@ -7,218 +7,208 @@ module l1d_snoop_buf #(`L1D_PARAMS) (
     offer_valid, offer_entry_id, offer_line_addr, offer_invalidate, offer_granted,
     s2_action_valid, s2_action_entry_id, s2_action_code, s2_action_wait_id,
     mshr_entry_freed, victim_slot_freed,
+    writeback_pending_mask, writeback_pending_lines,
     buffer_empty
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
-    localparam N = (SNP_BUF_DEPTH < 2) ? 2 : SNP_BUF_DEPTH;
+    localparam ENTRIES = (SNP_BUF_DEPTH < 2) ? 2 : SNP_BUF_DEPTH;
+    localparam AGE_GROUPS = 4;
     input  wire                    clk;
     input  wire                    rst;
     input  wire                    new_snoop_valid;
-    input  wire [LINE_ADDR_W-1:0]  new_snoop_line_addr;
+    input  wire [LINE_ADDR_WIDTH-1:0]  new_snoop_line_addr;
     input  wire                    new_snoop_invalidate;
     output wire                    new_snoop_ready;
     input  wire                    amo_lock_snoop_hold;
-    input  wire [LINE_ADDR_W-1:0]  amo_lock_line;
+    input  wire [LINE_ADDR_WIDTH-1:0]  amo_lock_line;
     input  wire                    amo_read_in_pipeline;
     input  wire                    amo_lock_set_valid;
-    input  wire [LINE_ADDR_W-1:0]  amo_lock_set_line;
+    input  wire [LINE_ADDR_WIDTH-1:0]  amo_lock_set_line;
     output wire                    offer_valid;
-    output wire [SNP_ID_W-1:0]     offer_entry_id;
-    output wire [LINE_ADDR_W-1:0]  offer_line_addr;
+    output wire [SNP_BUF_IDX_WIDTH-1:0]     offer_entry_id;
+    output wire [LINE_ADDR_WIDTH-1:0]  offer_line_addr;
     output wire                    offer_invalidate;
     input  wire                    offer_granted;
     input  wire                    s2_action_valid;
-    input  wire [SNP_ID_W-1:0]     s2_action_entry_id;
+    input  wire [SNP_BUF_IDX_WIDTH-1:0]     s2_action_entry_id;
     input  wire [1:0]              s2_action_code;
-    input  wire [WID_W-1:0]        s2_action_wait_id;
+    input  wire [WAIT_ID_WIDTH-1:0]        s2_action_wait_id;
     input  wire [MSHR_ENTRIES-1:0] mshr_entry_freed;
     input  wire [VC_SLOTS-1:0]     victim_slot_freed;
+    input  wire [VC_SLOTS-1:0]     writeback_pending_mask;
+    input  wire [VC_SLOTS*LINE_ADDR_WIDTH-1:0] writeback_pending_lines;
     output wire                    buffer_empty;
-    reg                   ev  [0:N-1];
-    reg [1:0]             hs  [0:N-1];
-    reg [LINE_ADDR_W-1:0] el  [0:N-1];
-    reg                   ei  [0:N-1];
-    reg [WID_W-1:0]       wid [0:N-1];
-    reg [N-1:0]           sm  [0:N-1];
-    reg [N-1:0]           lm_q;
-    wire [N-1:0]        used;
-    wire [N-1:0]        free_g;
-    reg  [N-1:0]        free_g_r;
+    reg                   entry_valid_q  [0:ENTRIES-1];
+    reg [1:0]             entry_state_q  [0:ENTRIES-1];
+    reg [LINE_ADDR_WIDTH-1:0] entry_line_addr_q  [0:ENTRIES-1];
+    reg                   entry_invalidate_q  [0:ENTRIES-1];
+    reg [WAIT_ID_WIDTH-1:0]       entry_wait_id_q [0:ENTRIES-1];
+    reg [ENTRIES-1:0]           same_line_q  [0:ENTRIES-1];
+    reg [ENTRIES-1:0]           entry_wb_hold_q;
+    wire [ENTRIES-1:0]        entry_used;
+    wire [ENTRIES-1:0]        free_entry_onehot;
+    reg  [ENTRIES-1:0]        free_entry_scan;
     reg                 free_seen;
-    integer             fi;
+    integer             free_scan_idx;
     always @* begin
         free_seen = 1'b0;
-        for (fi = 0; fi < N; fi = fi + 1) begin
-            free_g_r[fi] = ~used[fi] & ~free_seen;
-            free_seen    = free_seen | ~used[fi];
+        for (free_scan_idx = 0; free_scan_idx < ENTRIES; free_scan_idx = free_scan_idx + 1) begin
+            free_entry_scan[free_scan_idx] = ~entry_used[free_scan_idx] & ~free_seen;
+            free_seen    = free_seen | ~entry_used[free_scan_idx];
         end
     end
-    assign free_g = free_g_r;
-    wire                any_free = ~&used;
-    reg  [SNP_ID_W-1:0] free_id;
-    integer             fj;
+    assign free_entry_onehot = free_entry_scan;
+    wire                any_free = ~&entry_used;
+    reg  [SNP_BUF_IDX_WIDTH-1:0] free_entry_idx;
+    integer             free_encode_idx;
     always @* begin
-        free_id = {SNP_ID_W{1'b0}};
-        for (fj = 0; fj < N; fj = fj + 1)
-            if (free_g[fj]) free_id = free_id | fj[SNP_ID_W-1:0];
+        free_entry_idx = {SNP_BUF_IDX_WIDTH{1'b0}};
+        for (free_encode_idx = 0; free_encode_idx < ENTRIES; free_encode_idx = free_encode_idx + 1)
+            if (free_entry_onehot[free_encode_idx]) free_entry_idx = free_entry_idx | free_encode_idx[SNP_BUF_IDX_WIDTH-1:0];
     end
     assign new_snoop_ready = any_free;
-    wire do_alloc   = new_snoop_valid && any_free;
-    wire [N*N-1:0] older_flat;
-    wire [N-1:0]   infl;
-    reg  [N-1:0]   cand;
-    integer c;
-    integer o;
-    genvar g;
+    wire allocate_now   = new_snoop_valid && any_free;
+    wire [ENTRIES*ENTRIES-1:0] older_than_flat;
+    wire [ENTRIES-1:0]   entry_in_flight;
+    reg  [ENTRIES-1:0]   candidate_mask;
+    integer candidate_idx;
+    integer other_idx;
+    genvar entry_idx;
     generate
-        for (g = 0; g < N; g = g + 1) begin : g_ent
-            assign used[g] = ev[g];
-            assign infl[g] = ev[g] && (hs[g] == SH_INFL);
+        for (entry_idx = 0; entry_idx < ENTRIES; entry_idx = entry_idx + 1) begin : g_entry
+            assign entry_used[entry_idx] = entry_valid_q[entry_idx];
+            assign entry_in_flight[entry_idx] = entry_valid_q[entry_idx] && (entry_state_q[entry_idx] == SNP_HEAD_IN_FLIGHT);
         end
     endgenerate
     always @* begin
-        for (c = 0; c < N; c = c + 1) begin
-            cand[c] = ev[c] && (hs[c] == SH_READY) && !(amo_lock_snoop_hold && lm_q[c]) && !amo_read_in_pipeline;
-            for (o = 0; o < N; o = o + 1)
-                if (o != c && ev[o] && older_flat[o*N + c] && sm[o][c])
-                    cand[c] = 1'b0;
+        for (candidate_idx = 0; candidate_idx < ENTRIES; candidate_idx = candidate_idx + 1) begin
+            candidate_mask[candidate_idx] = entry_valid_q[candidate_idx] && (entry_state_q[candidate_idx] == SNP_HEAD_READY) && !amo_read_in_pipeline &&
+                                            !entry_wb_hold_q[candidate_idx];
+            for (other_idx = 0; other_idx < ENTRIES; other_idx = other_idx + 1)
+                if (other_idx != candidate_idx && entry_valid_q[other_idx] && older_than_flat[other_idx*ENTRIES + candidate_idx] && same_line_q[other_idx][candidate_idx])
+                    candidate_mask[candidate_idx] = 1'b0;
         end
     end
-    wire any_cand;
-    wire [N-1:0] oldest_oh;
-    l1d_age_matrix #(.N(N), .IDX_W(SNP_ID_W), .ONEHOT_ALLOC(1), .ONEHOT_ENC(1)) u_age (
+    wire any_candidate;
+    wire [ENTRIES-1:0] oldest_candidate_onehot;
+    l1d_age_matrix #(.ENTRIES(ENTRIES), .IDX_WIDTH(SNP_BUF_IDX_WIDTH), .ONEHOT_ALLOCATE(1), .ONEHOT_ENCODE(1), .MULTI_GROUPS(AGE_GROUPS)) u_snoop_age_matrix (
         .clk             (clk),
         .rst             (rst),
-        .allocate_valid  (do_alloc),
-        .allocate_index  ({SNP_ID_W{1'b0}}),
-        .allocate_onehot (free_g),
-        .candidate_mask  (cand),
-        .older_than_flat (older_flat),
-        .oldest_onehot   (oldest_oh),
+        .allocate_valid  (allocate_now),
+        .allocate_index  ({SNP_BUF_IDX_WIDTH{1'b0}}),
+        .allocate_onehot (free_entry_onehot),
+        .allocate_group_onehot ({(AGE_GROUPS*ENTRIES){1'b0}}),
+        .candidate_mask  (candidate_mask),
+        .older_than_flat (older_than_flat),
+        .oldest_onehot   (oldest_candidate_onehot),
         .oldest_index    (offer_entry_id),
-        .any_candidate   (any_cand)
+        .any_candidate   (any_candidate)
     );
-    assign offer_valid = any_cand && !(|infl);
-    wire [N-1:0] pick = {oldest_oh[N-1:1], ~|oldest_oh[N-1:1]};
-    reg  [LINE_ADDR_W-1:0] offer_line_r;
-    reg                    offer_inv_r;
-    integer                pk;
+    assign offer_valid = any_candidate && !(|entry_in_flight);
+    wire [ENTRIES-1:0] offer_onehot = {oldest_candidate_onehot[ENTRIES-1:1], ~|oldest_candidate_onehot[ENTRIES-1:1]};
+    reg  [LINE_ADDR_WIDTH-1:0] offer_line_sel;
+    reg                    offer_invalidate_sel;
+    integer                offer_idx;
     always @* begin
-        offer_line_r = {LINE_ADDR_W{1'b0}};
-        offer_inv_r  = 1'b0;
-        for (pk = 0; pk < N; pk = pk + 1) begin
-            offer_line_r = offer_line_r | ({LINE_ADDR_W{pick[pk]}} & el[pk]);
-            offer_inv_r  = offer_inv_r  | (pick[pk] & ei[pk]);
+        offer_line_sel = {LINE_ADDR_WIDTH{1'b0}};
+        offer_invalidate_sel  = 1'b0;
+        for (offer_idx = 0; offer_idx < ENTRIES; offer_idx = offer_idx + 1) begin
+            offer_line_sel = offer_line_sel | ({LINE_ADDR_WIDTH{offer_onehot[offer_idx]}} & entry_line_addr_q[offer_idx]);
+            offer_invalidate_sel  = offer_invalidate_sel  | (offer_onehot[offer_idx] & entry_invalidate_q[offer_idx]);
         end
     end
-    assign offer_line_addr  = offer_line_r;
-    assign offer_invalidate = offer_inv_r;
-    assign buffer_empty     = ~|used;
-    function [1:0] wait_state;
-        input [1:0]       code;
-        input [WID_W-1:0] id;
+    assign offer_line_addr  = offer_line_sel;
+    assign offer_invalidate = offer_invalidate_sel;
+    assign buffer_empty     = ~|entry_used;
+    function [1:0] pick_wait_state;
+        input [1:0]       wait_code;
+        input [WAIT_ID_WIDTH-1:0] wait_id;
         begin
-            case (code)
-                SACT_WMSHR: wait_state = mshr_entry_freed[id[MSHR_ID_W-1:0]] ? SH_READY : SH_WMSHR;
-                SACT_WVC:   wait_state = victim_slot_freed[id[VC_ID_W-1:0]]     ? SH_READY : SH_WVC;
-                default:    wait_state = SH_READY;
+            case (wait_code)
+                SNP_ACTION_WAIT_MSHR: pick_wait_state = mshr_entry_freed[wait_id[MSHR_ID_WIDTH-1:0]] ? SNP_HEAD_READY : SNP_HEAD_WAIT_MSHR;
+                SNP_ACTION_WAIT_VC:   pick_wait_state = victim_slot_freed[wait_id[VC_ID_WIDTH-1:0]]     ? SNP_HEAD_READY : SNP_HEAD_WAIT_VC;
+                default:    pick_wait_state = SNP_HEAD_READY;
             endcase
         end
     endfunction
-    wire [N-1:0] eq_new_el;
-    wire [N-1:0] eq_el_set;
-    wire         eq_new_set  = (new_snoop_line_addr == amo_lock_set_line);
-    wire         eq_new_lock = (new_snoop_line_addr == amo_lock_line);
+    wire [ENTRIES-1:0] new_line_matches_entry;
     generate
-        for (g = 0; g < N; g = g + 1) begin : g_cmp
-            assign eq_new_el[g] = (new_snoop_line_addr == el[g]);
-            assign eq_el_set[g] = (el[g] == amo_lock_set_line);
+        for (entry_idx = 0; entry_idx < ENTRIES; entry_idx = entry_idx + 1) begin : g_line_compare
+            assign new_line_matches_entry[entry_idx] = (new_snoop_line_addr == entry_line_addr_q[entry_idx]);
         end
     endgenerate
-    integer s;
-    integer j2;
+    reg                 new_line_wb_pending;
+    reg  [ENTRIES-1:0]  entry_line_wb_pending;
+    integer             wb_slot_idx;
+    integer             wb_entry_idx;
+    always @* begin : wb_pending_match_proc
+        new_line_wb_pending   = 1'b0;
+        entry_line_wb_pending = {ENTRIES{1'b0}};
+        for (wb_slot_idx = 0; wb_slot_idx < VC_SLOTS; wb_slot_idx = wb_slot_idx + 1) begin
+            new_line_wb_pending = new_line_wb_pending ||
+                (writeback_pending_mask[wb_slot_idx] &&
+                 (writeback_pending_lines[wb_slot_idx*LINE_ADDR_WIDTH +: LINE_ADDR_WIDTH] == new_snoop_line_addr));
+            for (wb_entry_idx = 0; wb_entry_idx < ENTRIES; wb_entry_idx = wb_entry_idx + 1)
+                entry_line_wb_pending[wb_entry_idx] = entry_line_wb_pending[wb_entry_idx] ||
+                    (writeback_pending_mask[wb_slot_idx] &&
+                     (writeback_pending_lines[wb_slot_idx*LINE_ADDR_WIDTH +: LINE_ADDR_WIDTH] == entry_line_addr_q[wb_entry_idx]));
+        end
+    end
+    integer hold_entry_idx;
+    always @(posedge clk) begin : wb_hold_proc
+        if (rst) begin
+            entry_wb_hold_q <= {ENTRIES{1'b0}};
+        end else begin
+            for (hold_entry_idx = 0; hold_entry_idx < ENTRIES; hold_entry_idx = hold_entry_idx + 1)
+                entry_wb_hold_q[hold_entry_idx] <= (allocate_now && free_entry_onehot[hold_entry_idx]) ? new_line_wb_pending
+                                                                                                       : entry_line_wb_pending[hold_entry_idx];
+        end
+    end
+    integer state_entry_idx;
+    integer pair_entry_idx;
     always @(posedge clk) begin
         if (rst) begin
-            for (s = 0; s < N; s = s + 1) begin
-                ev[s]  <= 1'b0;
-                hs[s]  <= SH_READY;
-                el[s]  <= {LINE_ADDR_W{1'b0}};
-                ei[s]  <= 1'b0;
-                wid[s] <= {WID_W{1'b0}};
-                sm[s]  <= {N{1'b1}};
+            for (state_entry_idx = 0; state_entry_idx < ENTRIES; state_entry_idx = state_entry_idx + 1) begin
+                entry_valid_q[state_entry_idx]  <= 1'b0;
+                entry_state_q[state_entry_idx]  <= SNP_HEAD_READY;
+                entry_line_addr_q[state_entry_idx]  <= {LINE_ADDR_WIDTH{1'b0}};
+                entry_invalidate_q[state_entry_idx]  <= 1'b0;
+                entry_wait_id_q[state_entry_idx] <= {WAIT_ID_WIDTH{1'b0}};
+                same_line_q[state_entry_idx]  <= {ENTRIES{1'b1}};
             end
-            lm_q <= {N{1'b1}};
         end else begin
-            for (s = 0; s < N; s = s + 1) begin
-                case (hs[s])
-                    SH_WMSHR: if (mshr_entry_freed[wid[s][MSHR_ID_W-1:0]]) hs[s] <= SH_READY;
-                    SH_WVC:   if (victim_slot_freed[wid[s][VC_ID_W-1:0]])     hs[s] <= SH_READY;
+            for (state_entry_idx = 0; state_entry_idx < ENTRIES; state_entry_idx = state_entry_idx + 1) begin
+                case (entry_state_q[state_entry_idx])
+                    SNP_HEAD_WAIT_MSHR: if (mshr_entry_freed[entry_wait_id_q[state_entry_idx][MSHR_ID_WIDTH-1:0]]) entry_state_q[state_entry_idx] <= SNP_HEAD_READY;
+                    SNP_HEAD_WAIT_VC:   if (victim_slot_freed[entry_wait_id_q[state_entry_idx][VC_ID_WIDTH-1:0]])     entry_state_q[state_entry_idx] <= SNP_HEAD_READY;
                     default: ;
                 endcase
-                if (do_alloc && free_g[s]) begin
-                    ev[s] <= 1'b1;
-                    hs[s] <= SH_READY;
-                    el[s] <= new_snoop_line_addr;
-                    ei[s] <= new_snoop_invalidate;
+                if (allocate_now && free_entry_onehot[state_entry_idx]) begin
+                    entry_valid_q[state_entry_idx] <= 1'b1;
+                    entry_state_q[state_entry_idx] <= SNP_HEAD_READY;
+                    entry_line_addr_q[state_entry_idx] <= new_snoop_line_addr;
+                    entry_invalidate_q[state_entry_idx] <= new_snoop_invalidate;
                 end
-                for (j2 = 0; j2 < N; j2 = j2 + 1) begin
-                    if (j2 != s) begin
-                        if (do_alloc && free_g[s])       sm[s][j2] <= eq_new_el[j2];
-                        else if (do_alloc && free_g[j2]) sm[s][j2] <= eq_new_el[s];
+                for (pair_entry_idx = 0; pair_entry_idx < ENTRIES; pair_entry_idx = pair_entry_idx + 1) begin
+                    if (pair_entry_idx != state_entry_idx) begin
+                        if (allocate_now && free_entry_onehot[state_entry_idx])       same_line_q[state_entry_idx][pair_entry_idx] <= new_line_matches_entry[pair_entry_idx];
+                        else if (allocate_now && free_entry_onehot[pair_entry_idx]) same_line_q[state_entry_idx][pair_entry_idx] <= new_line_matches_entry[state_entry_idx];
                     end
                 end
-                if (amo_lock_set_valid)
-                    lm_q[s] <= (do_alloc && free_g[s]) ? eq_new_set : eq_el_set[s];
-                else if (do_alloc && free_g[s])
-                    lm_q[s] <= eq_new_lock;
-                if (offer_granted && oldest_oh[s])
-                    hs[s] <= SH_INFL;
-                if (s2_action_valid && (s2_action_entry_id == s)) begin
-                    if (s2_action_code == SACT_DONE) begin
-                        ev[s] <= 1'b0;
-                        hs[s] <= SH_READY;
+                if (offer_granted && oldest_candidate_onehot[state_entry_idx])
+                    entry_state_q[state_entry_idx] <= SNP_HEAD_IN_FLIGHT;
+                if (s2_action_valid && (s2_action_entry_id == state_entry_idx[SNP_BUF_IDX_WIDTH-1:0])) begin
+                    if (s2_action_code == SNP_ACTION_DONE) begin
+                        entry_valid_q[state_entry_idx] <= 1'b0;
+                        entry_state_q[state_entry_idx] <= SNP_HEAD_READY;
                     end else begin
-                        hs[s]  <= wait_state(s2_action_code, s2_action_wait_id);
-                        wid[s] <= s2_action_wait_id;
+                        entry_state_q[state_entry_idx]  <= pick_wait_state(s2_action_code, s2_action_wait_id);
+                        entry_wait_id_q[state_entry_idx] <= s2_action_wait_id;
                     end
                 end
             end
         end
     end
-`ifdef L1D_DEBUG
-    reg [1:0] dbg_ps  [0:N-1];
-    reg       dbg_pv  [0:N-1];
-    integer   dbg_age [0:N-1];
-    integer   dbg_k;
-    initial for (dbg_k = 0; dbg_k < N; dbg_k = dbg_k + 1) begin
-        dbg_ps[dbg_k] = SH_READY; dbg_pv[dbg_k] = 1'b0; dbg_age[dbg_k] = 0;
-    end
-    always @(posedge clk) begin
-        if (!rst) begin
-            if (do_alloc)
-                $display("[%0t] L1D SNPB %m snoop in: entry %0d %s line=%h", $time, free_id,
-                         new_snoop_invalidate ? "INV " : "READ", {new_snoop_line_addr, {OFFSET_W{1'b0}}});
-            if (new_snoop_valid && !any_free)
-                $display("[%0t] L1D SNPB %m ERROR snoop pushed while the buffer is full", $time);
-            for (dbg_k = 0; dbg_k < N; dbg_k = dbg_k + 1) begin
-                if (ev[dbg_k] != dbg_pv[dbg_k] || (ev[dbg_k] && hs[dbg_k] != dbg_ps[dbg_k])) begin
-                    if (ev[dbg_k])
-                        $display("[%0t] L1D SNPB %m entry %0d state %0d line=%h wait_id=%0d",
-                                 $time, dbg_k, hs[dbg_k], {el[dbg_k], {OFFSET_W{1'b0}}}, wid[dbg_k]);
-                    dbg_pv[dbg_k]  = ev[dbg_k];
-                    dbg_ps[dbg_k]  = hs[dbg_k];
-                    dbg_age[dbg_k] = 0;
-                end else if (ev[dbg_k]) begin
-                    dbg_age[dbg_k] = dbg_age[dbg_k] + 1;
-                    if (dbg_age[dbg_k] % `L1D_DBG_WD == 0)
-                        $display("[%0t] L1D SNPB %m STUCK entry %0d in state %0d for %0d cycles line=%h locked=%b (0 READY; 2 WMSHR; 3 WVC)",
-                                 $time, dbg_k, hs[dbg_k], dbg_age[dbg_k], {el[dbg_k], {OFFSET_W{1'b0}}},
-                                 amo_lock_snoop_hold && el[dbg_k] == amo_lock_line);
-                end
-            end
-        end
-    end
-`endif
 endmodule
 `default_nettype wire

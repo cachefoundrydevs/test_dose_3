@@ -3,44 +3,40 @@
 module l1d_tag_array #(
     parameter SETS    = 64,
     parameter WAYS    = 4,
-    parameter WORD_W  = 57,
-    parameter INDEX_W = $clog2(SETS)
+    parameter CODED_TAG_WIDTH  = 57,
+    parameter INDEX_WIDTH = $clog2(SETS)
 ) (
     input  wire                   clk,
     input  wire                   read_enable,
-    input  wire [INDEX_W-1:0]     read_set_index,
+    input  wire [INDEX_WIDTH-1:0]     read_set_index,
     input  wire [WAYS-1:0]        way_write_enable,
-    input  wire [INDEX_W-1:0]     write_set_index,
-    input  wire [WORD_W-1:0]      write_word,
-    output wire [WAYS*WORD_W-1:0] read_words_flat
+    input  wire [INDEX_WIDTH-1:0]     write_set_index,
+    input  wire [CODED_TAG_WIDTH-1:0]      write_word,
+    output wire [WAYS*CODED_TAG_WIDTH-1:0] read_words_flat
 );
-    genvar w;
+    genvar way_idx;
     generate
-        for (w = 0; w < WAYS; w = w + 1) begin : g_way
+        for (way_idx = 0; way_idx < WAYS; way_idx = way_idx + 1) begin : g_way
             l1d_sram_tdp #(
                 .DEPTH  (SETS),
-                .COL_W  (WORD_W),
-                .NB_COL (1),
-                .ADDR_W (INDEX_W)
-            ) u_ram (
+                .COLUMN_WIDTH  (CODED_TAG_WIDTH),
+                .NUM_COLUMNS (1),
+                .ROW_ADDR_WIDTH (INDEX_WIDTH),
+                .PORT_A_WRITES (0)
+            ) u_way_tag_sram (
                 .clk     (clk),
-                .a_en    (read_enable),
-                .a_we    (1'b0),
-                .a_addr  (read_set_index),
-                .a_wdata ({WORD_W{1'b0}}),
-                .a_rdata (read_words_flat[w*WORD_W +: WORD_W]),
-                .b_en    (way_write_enable[w]),
-                .b_we    (way_write_enable[w]),
-                .b_addr  (write_set_index),
-                .b_wdata (write_word),
-                .b_rdata ()
+                .port_a_en    (read_enable),
+                .port_a_wr_en    (1'b0),
+                .port_a_addr  (read_set_index),
+                .port_a_wr_data ({CODED_TAG_WIDTH{1'b0}}),
+                .port_a_rd_data (read_words_flat[way_idx*CODED_TAG_WIDTH +: CODED_TAG_WIDTH]),
+                .port_b_en    (way_write_enable[way_idx]),
+                .port_b_wr_en    (way_write_enable[way_idx]),
+                .port_b_addr  (write_set_index),
+                .port_b_wr_data (write_word),
+                .port_b_rd_data ()
             );
         end
     endgenerate
-`ifdef L1D_DEBUG
-    always @(posedge clk)
-        if (|way_write_enable)
-            $display("[%0t] L1D TAG  %m write set=%0d ways=%b word=%h", $time, write_set_index, way_write_enable, write_word);
-`endif
 endmodule
 `default_nettype wire

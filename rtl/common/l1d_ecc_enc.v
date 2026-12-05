@@ -2,64 +2,63 @@
 `define L1D_ECC_ENC_V
 `default_nettype none
 module l1d_ecc_enc #(
-    parameter DATA_W = 64,
-    parameter HAM_W  = 7
+    parameter DATA_WIDTH = 64,
+    parameter HAMMING_WIDTH  = 7
 ) (
-    input  wire [DATA_W-1:0] data,
-    output wire [HAM_W:0]    check
+    input  wire [DATA_WIDTH-1:0] data,
+    output wire [HAMMING_WIDTH:0]    check_bits
 );
-    function integer data_pos;
-        input integer bit_num;
-        integer pos;
-        integer seen;
-        integer is_pow2;
-        integer k;
+    function integer find_code_position;
+        input integer wanted_data_bit;
+        integer code_position;
+        integer data_positions_seen;
+        integer is_power_of_two;
+        integer check_bit_idx;
         begin
-            data_pos = 0;
-            seen     = 0;
-            for (pos = 1; pos <= DATA_W + HAM_W; pos = pos + 1) begin
-                is_pow2 = 0;
-                for (k = 0; k <= HAM_W; k = k + 1)
-                    if (pos == (1 << k)) is_pow2 = 1;
-                if (!is_pow2) begin
-                    if (seen == bit_num) data_pos = pos;
-                    seen = seen + 1;
+            find_code_position = 0;
+            data_positions_seen     = 0;
+            for (code_position = 1; code_position <= DATA_WIDTH + HAMMING_WIDTH; code_position = code_position + 1) begin
+                is_power_of_two = 0;
+                for (check_bit_idx = 0; check_bit_idx <= HAMMING_WIDTH; check_bit_idx = check_bit_idx + 1)
+                    if (code_position == (1 << check_bit_idx)) is_power_of_two = 1;
+                if (is_power_of_two == 0) begin
+                    if (data_positions_seen == wanted_data_bit) find_code_position = code_position;
+                    data_positions_seen = data_positions_seen + 1;
                 end
             end
         end
     endfunction
-    function [DATA_W-1:0] ham_mask;
-        input integer ham_bit;
-        integer d;
+    function [DATA_WIDTH-1:0] build_hamming_mask;
+        input integer hamming_bit;
+        integer data_bit_idx;
         begin
-            for (d = 0; d < DATA_W; d = d + 1)
-                ham_mask[d] = ((data_pos(d) >> ham_bit) & 1) ? 1'b1 : 1'b0;
+            for (data_bit_idx = 0; data_bit_idx < DATA_WIDTH; data_bit_idx = data_bit_idx + 1)
+                build_hamming_mask[data_bit_idx] = (((find_code_position(data_bit_idx) >> hamming_bit) & 1) != 0) ? 1'b1 : 1'b0;
         end
     endfunction
-    wire [HAM_W-1:0] ham;
-    genvar hb;
+    wire [HAMMING_WIDTH-1:0] hamming_bits;
+    genvar hamming_bit_idx;
     generate
-        for (hb = 0; hb < HAM_W; hb = hb + 1) begin : g_ham
-            localparam [DATA_W-1:0] MASK = ham_mask(hb);
-            assign ham[hb] = ^(data & MASK);
+        for (hamming_bit_idx = 0; hamming_bit_idx < HAMMING_WIDTH; hamming_bit_idx = hamming_bit_idx + 1) begin : g_hamming_bit
+            assign hamming_bits[hamming_bit_idx] = ^(data & build_hamming_mask(hamming_bit_idx));
         end
     endgenerate
-    function [DATA_W-1:0] parity_mask;
-        input integer dummy;
-        integer d;
-        integer k;
-        reg     odd;
+    function [DATA_WIDTH-1:0] build_parity_mask;
+        input integer unused_input;
+        integer data_bit_idx;
+        integer check_bit_idx;
+        reg     odd_count;
         begin
-            for (d = 0; d < DATA_W; d = d + 1) begin
-                odd = 1'b1;
-                for (k = 0; k < HAM_W; k = k + 1)
-                    odd = odd ^ (((data_pos(d) >> k) & 1) ? 1'b1 : 1'b0);
-                parity_mask[d] = odd;
+            for (data_bit_idx = 0; data_bit_idx < DATA_WIDTH; data_bit_idx = data_bit_idx + 1) begin
+                odd_count = 1'b1;
+                for (check_bit_idx = 0; check_bit_idx < HAMMING_WIDTH; check_bit_idx = check_bit_idx + 1)
+                    odd_count = odd_count ^ ((((find_code_position(data_bit_idx) >> check_bit_idx) & 1) != 0) ? 1'b1 : 1'b0);
+                build_parity_mask[data_bit_idx] = odd_count;
             end
         end
     endfunction
-    localparam [DATA_W-1:0] PARITY_MASK = parity_mask(0);
-    assign check = {^(data & PARITY_MASK), ham};
+    localparam [DATA_WIDTH-1:0] PARITY_MASK = build_parity_mask(0);
+    assign check_bits = {^(data & PARITY_MASK), hamming_bits};
 endmodule
 `default_nettype wire
 `endif

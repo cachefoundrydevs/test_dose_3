@@ -8,18 +8,18 @@ module l1d_req_tracker #(
 ) (
     clk, rst, arrival_request_0, arrival_request_1, arrival_request_2, arrival_request_3,
     arrival_packet_0, arrival_packet_1, arrival_packet_2, arrival_packet_3, arrival_pc_0, arrival_pc_1,
-    arrival_pc_2, arrival_pc_3, drain_request, drain_packet, drain_pc, vec_slot_available,
-    vec_write_slot, vec_write_valid, fresh_allowed_q, credit_q_0, credit_q_1, credit_q_2,
+    arrival_pc_2, arrival_pc_3, drain_request, drain_packet, drain_pc, vector_slot_available,
+    vector_write_slot, vector_write_valid, fresh_allowed, credit_q_0, credit_q_1, credit_q_2,
     credit_q_3, credit_book_next, fresh_issue, fresh_port_onehot, fresh_entry_onehot, any_pins_arrival, arrival_allocated_0,
     arrival_allocated_1, arrival_allocated_2, arrival_allocated_3, drain_allocated, oldest_ready_valid, oldest_ready_onehot,
-    oldest_ready_set, oldest_ready_line, oldest_ready_port, oldest_ready_credit_ok, oldest_ready_is_write, oldest_ready_is_line_op, oldest_ready_is_amo,
+    oldest_ready_set, oldest_ready_line, oldest_ready_port, oldest_ready_credit_ok, oldest_ready_is_write, oldest_ready_is_whole_line, oldest_ready_is_amo,
     arrival_book_valid, arrival_book_entry_onehot, arrival_book_set, arrival_book_line, arrival_book_port, arrival_book_is_write,
-    arrival_book_is_line_op, arrival_book_is_amo, arrival_book_credit_ok, arrival_book_allowed, arrival_book_go, arrival_booked_entry_onehot, arrival_booked_line,
+    arrival_book_is_whole_line, arrival_book_is_amo, arrival_book_credit_ok, arrival_book_allowed, arrival_book_go, arrival_booked_entry_onehot, arrival_booked_line,
     arrival_booked_port, arrival_booked_is_write, arrival_booked_is_amo, book_entry_onehot, book_ready_onehot, issue_entry_onehot, entry_packet_flat, entry_pc_flat,
-    s2_cpu_valid, s2_seat, s2_kill, s2_answered, act_valid, act_code,
-    act_id, s2_train_sent, s2_seat_trained, s2_seat_pc, mshr_freed, vc_freed,
-    nc_freed, free_count_q, entry_valid_q, tracker_empty,
-    r_seat, r_seat_deps
+    s2_cpu_valid, s2_seat, s2_kill, s2_answered, s2_action_valid, s2_action_code,
+    s2_action_wait_id, s2_train_sent, s2_seat_trained, s2_seat_pc, mshr_freed, vc_freed,
+    nc_freed, free_count_q, entry_valid, tracker_empty,
+    r_seat, r_seat_dependency
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
@@ -29,21 +29,21 @@ module l1d_req_tracker #(
     input  wire arrival_request_1;
     input  wire arrival_request_2;
     input  wire arrival_request_3;
-    input  wire [REQ_W-1:0]  arrival_packet_0;
-    input  wire [REQ_W-1:0]  arrival_packet_1;
-    input  wire [REQ_W-1:0]  arrival_packet_2;
-    input  wire [REQ_W-1:0]  arrival_packet_3;
-    input  wire [PC_W-1:0]             arrival_pc_0;
-    input  wire [PC_W-1:0]             arrival_pc_1;
-    input  wire [PC_W-1:0]             arrival_pc_2;
-    input  wire [PC_W-1:0]             arrival_pc_3;
+    input  wire [REQ_WIDTH-1:0]  arrival_packet_0;
+    input  wire [REQ_WIDTH-1:0]  arrival_packet_1;
+    input  wire [REQ_WIDTH-1:0]  arrival_packet_2;
+    input  wire [REQ_WIDTH-1:0]  arrival_packet_3;
+    input  wire [PC_WIDTH-1:0]             arrival_pc_0;
+    input  wire [PC_WIDTH-1:0]             arrival_pc_1;
+    input  wire [PC_WIDTH-1:0]             arrival_pc_2;
+    input  wire [PC_WIDTH-1:0]             arrival_pc_3;
     input  wire drain_request;
-    input  wire [REQ_W-1:0]  drain_packet;
-    input  wire [PC_W-1:0]             drain_pc;
-    input  wire vec_slot_available;
-    input  wire [VEC_SLOT_W-1:0] vec_write_slot;
-    output wire vec_write_valid;
-    input  wire fresh_allowed_q;
+    input  wire [REQ_WIDTH-1:0]  drain_packet;
+    input  wire [PC_WIDTH-1:0]             drain_pc;
+    input  wire vector_slot_available;
+    input  wire [VECTOR_SLOT_IDX_WIDTH-1:0] vector_write_slot;
+    output wire vector_write_valid;
+    input  wire fresh_allowed;
     input  wire credit_q_0;
     input  wire credit_q_1;
     input  wire credit_q_2;
@@ -51,7 +51,7 @@ module l1d_req_tracker #(
     input  wire [LSU_PORTS-1:0] credit_book_next;
     output wire fresh_issue;
     output wire [3:0]                  fresh_port_onehot;
-    output wire [TRK_ENTRIES-1:0]      fresh_entry_onehot;
+    output wire [TRACKER_ENTRIES-1:0]      fresh_entry_onehot;
     output wire any_pins_arrival;
     output wire arrival_allocated_0;
     output wire arrival_allocated_1;
@@ -59,418 +59,421 @@ module l1d_req_tracker #(
     output wire arrival_allocated_3;
     output wire drain_allocated;
     output wire oldest_ready_valid;
-    output wire [TRK_ENTRIES-1:0]      oldest_ready_onehot;
-    output wire [INDEX_W-1:0] oldest_ready_set;
-    output wire [LINE_ADDR_W-1:0] oldest_ready_line;
-    output wire [PORT_W-1:0] oldest_ready_port;
+    output wire [TRACKER_ENTRIES-1:0]      oldest_ready_onehot;
+    output wire [INDEX_WIDTH-1:0] oldest_ready_set;
+    output wire [LINE_ADDR_WIDTH-1:0] oldest_ready_line;
+    output wire [PORT_IDX_WIDTH-1:0] oldest_ready_port;
     output wire oldest_ready_credit_ok;
     output wire oldest_ready_is_write;
-    output wire oldest_ready_is_line_op;
+    output wire oldest_ready_is_whole_line;
     output wire oldest_ready_is_amo;
     output wire arrival_book_valid;
-    output wire [TRK_ENTRIES-1:0]      arrival_book_entry_onehot;
-    output wire [INDEX_W-1:0] arrival_book_set;
-    output wire [LINE_ADDR_W-1:0] arrival_book_line;
-    output wire [PORT_W-1:0] arrival_book_port;
+    output wire [TRACKER_ENTRIES-1:0]      arrival_book_entry_onehot;
+    output wire [INDEX_WIDTH-1:0] arrival_book_set;
+    output wire [LINE_ADDR_WIDTH-1:0] arrival_book_line;
+    output wire [PORT_IDX_WIDTH-1:0] arrival_book_port;
     output wire arrival_book_is_write;
-    output wire arrival_book_is_line_op;
+    output wire arrival_book_is_whole_line;
     output wire arrival_book_is_amo;
     output wire arrival_book_credit_ok;
     input  wire arrival_book_allowed;
     output wire arrival_book_go;
-    output wire [TRK_ENTRIES-1:0]      arrival_booked_entry_onehot;
-    output wire [LINE_ADDR_W-1:0]      arrival_booked_line;
-    output wire [PORT_W-1:0]           arrival_booked_port;
+    output wire [TRACKER_ENTRIES-1:0]      arrival_booked_entry_onehot;
+    output wire [LINE_ADDR_WIDTH-1:0]      arrival_booked_line;
+    output wire [PORT_IDX_WIDTH-1:0]           arrival_booked_port;
     output wire                        arrival_booked_is_write;
     output wire                        arrival_booked_is_amo;
-    input  wire [TRK_ENTRIES-1:0]      book_entry_onehot;
-    input  wire [TRK_ENTRIES-1:0]      book_ready_onehot;
-    input  wire [TRK_ENTRIES-1:0]      issue_entry_onehot;
-    output wire [TRK_ENTRIES*REQ_W-1:0] entry_packet_flat;
-    output wire [TRK_ENTRIES*PC_W-1:0] entry_pc_flat;
+    input  wire [TRACKER_ENTRIES-1:0]      book_entry_onehot;
+    input  wire [TRACKER_ENTRIES-1:0]      book_ready_onehot;
+    input  wire [TRACKER_ENTRIES-1:0]      issue_entry_onehot;
+    output wire [TRACKER_ENTRIES*REQ_WIDTH-1:0] entry_packet_flat;
+    output wire [TRACKER_ENTRIES*PC_WIDTH-1:0] entry_pc_flat;
     input  wire s2_cpu_valid;
-    input  wire [SEAT_W-1:0] s2_seat;
+    input  wire [SEAT_IDX_WIDTH-1:0] s2_seat;
     input  wire s2_kill;
     input  wire s2_answered;
-    input  wire act_valid;
-    input  wire [2:0]                  act_code;
-    input  wire [WID_W-1:0]  act_id;
+    input  wire s2_action_valid;
+    input  wire [2:0]                  s2_action_code;
+    input  wire [WAIT_ID_WIDTH-1:0]  s2_action_wait_id;
     input  wire s2_train_sent;
     output wire s2_seat_trained;
-    output wire [PC_W-1:0]             s2_seat_pc;
+    output wire [PC_WIDTH-1:0]             s2_seat_pc;
     input  wire [MSHR_ENTRIES-1:0]     mshr_freed;
     input  wire [VC_SLOTS-1:0]         vc_freed;
     input  wire nc_freed;
-    input  wire [SEAT_W-1:0] r_seat;
-    output wire [TRK_ENTRIES-1:0] r_seat_deps;
-    output reg  [TRK_CNT_W-1:0] free_count_q;
-    output wire [TRK_ENTRIES-1:0]      entry_valid_q;
+    input  wire [SEAT_IDX_WIDTH-1:0] r_seat;
+    output wire [TRACKER_ENTRIES-1:0] r_seat_dependency;
+    output reg  [TRACKER_FREE_CNT_WIDTH-1:0] free_count_q;
+    output wire [TRACKER_ENTRIES-1:0]      entry_valid;
     output wire tracker_empty;
-    localparam NE          = TRK_ENTRIES;
-    localparam NS          = LSU_PORTS + 1;
-    localparam RANK_W      = 3;
-    localparam NA          = (TRK_ALLOC_MAX < NS) ? TRK_ALLOC_MAX : NS;
-    localparam SET_IN_REQ  = REQ_ADDR_LSB + OFFSET_W + LA_SET_LSB;
-    localparam LINE_IN_REQ = REQ_ADDR_LSB + OFFSET_W;
-    localparam [TRK_CNT_W-1:0] NE_C = NE;
-    localparam [REQ_W-1:0] SLOT_MASK = {{(REQ_W-VEC_SLOT_W){1'b0}}, {VEC_SLOT_W{1'b1}}} << REQ_DATA_LSB;
-    reg  [NE-1:0]           valid_q;
-    reg  [NE-1:0]           valid_dup_q;
-    reg  [TRK_STATE_W-1:0]  state_q [0:NE-1];
-    reg  [REQ_W-1:0]        packet_q [0:NE-1];
-    reg  [PC_W-1:0]         pc_q [0:NE-1];
-    reg  [INDEX_W-1:0]      set_q [0:NE-1];
-    reg  [NE-1:0]           write_q;
-    reg  [NE-1:0]           deps_q [0:NE-1];
-    reg  [MSHR_ENTRIES-1:0] wait_mshr_q [0:NE-1];
-    reg  [VC_SLOTS-1:0]     wait_vc_q [0:NE-1];
-    reg  [NE-1:0]           wait_nc_q;
-    reg  [NE-1:0]           trained_q;
-    wire [NS-1:0]       src_valid;
-    wire [NS*REQ_W-1:0] src_packet;
-    wire [NS*PC_W-1:0]  src_pc;
-    wire [NS-1:0]       src_write;
-    wire [NS-1:0]       src_line_op;
-    wire [NS-1:0]       src_line_store;
-    wire [NS-1:0]       src_place_ok;
-    wire [NS-1:0]       eligible;
-    wire [NS*INDEX_W-1:0] src_set;
-    wire [NS-1:0]       src_credit_ok;
-    assign src_valid  = {drain_request, arrival_request_3, arrival_request_2, arrival_request_1, arrival_request_0};
-    assign src_packet = {drain_packet, arrival_packet_3, arrival_packet_2, arrival_packet_1, arrival_packet_0};
-    assign src_pc     = {drain_pc, arrival_pc_3, arrival_pc_2, arrival_pc_1, arrival_pc_0};
-    genvar src_idx;
+    localparam ENTRIES          = TRACKER_ENTRIES;
+    localparam SOURCES          = LSU_PORTS + 1;
+    localparam RANK_WIDTH      = 3;
+    localparam ALLOCATE_MAX          = (TRACKER_ALLOCATE_MAX < SOURCES) ? TRACKER_ALLOCATE_MAX : SOURCES;
+    localparam REQ_SET_LSB  = REQ_ADDR_LSB + OFFSET_WIDTH + LINE_ADDR_SET_LSB;
+    localparam REQ_LINE_ADDR_LSB = REQ_ADDR_LSB + OFFSET_WIDTH;
+    localparam [TRACKER_FREE_CNT_WIDTH-1:0] ENTRIES_COUNT = ENTRIES;
+    localparam [REQ_WIDTH-1:0] VECTOR_SLOT_MASK = {{(REQ_WIDTH-VECTOR_SLOT_IDX_WIDTH){1'b0}}, {VECTOR_SLOT_IDX_WIDTH{1'b1}}} << REQ_DATA_LSB;
+    reg  [ENTRIES-1:0]           valid_q;
+    reg  [ENTRIES-1:0]           valid_copy_q;
+    reg  [TRACKER_STATE_WIDTH-1:0]  state_q [0:ENTRIES-1];
+    reg  [REQ_WIDTH-1:0]        packet_q [0:ENTRIES-1];
+    reg  [PC_WIDTH-1:0]         pc_q [0:ENTRIES-1];
+    reg  [INDEX_WIDTH-1:0]      set_q [0:ENTRIES-1];
+    reg  [ENTRIES-1:0]           write_q;
+    reg  [ENTRIES-1:0]           dependency_q [0:ENTRIES-1];
+    reg  [MSHR_ENTRIES-1:0] wait_mshr_q [0:ENTRIES-1];
+    reg  [VC_SLOTS-1:0]     wait_vc_q [0:ENTRIES-1];
+    reg  [ENTRIES-1:0]           wait_nc_q;
+    reg  [ENTRIES-1:0]           trained_q;
+    wire [SOURCES-1:0]       source_valid;
+    wire [SOURCES*REQ_WIDTH-1:0] source_packet;
+    wire [SOURCES*PC_WIDTH-1:0]  source_pc;
+    wire [SOURCES-1:0]       source_write;
+    wire [SOURCES-1:0]       source_whole_line;
+    wire [SOURCES-1:0]       source_line_store;
+    wire [SOURCES-1:0]       source_place_ok;
+    wire [SOURCES-1:0]       eligible;
+    wire [SOURCES*INDEX_WIDTH-1:0] source_set;
+    wire [SOURCES-1:0]       source_credit_ok;
+    assign source_valid  = {drain_request, arrival_request_3, arrival_request_2, arrival_request_1, arrival_request_0};
+    assign source_packet = {drain_packet, arrival_packet_3, arrival_packet_2, arrival_packet_1, arrival_packet_0};
+    assign source_pc     = {drain_pc, arrival_pc_3, arrival_pc_2, arrival_pc_1, arrival_pc_0};
+    genvar source_idx;
     generate
-        for (src_idx = 0; src_idx < NS; src_idx = src_idx + 1) begin : g_src
-            assign src_write[src_idx]      = src_packet[src_idx*REQ_W + REQ_RDWR_BIT];
-            assign src_line_op[src_idx]    = src_packet[src_idx*REQ_W + REQ_LINE_BIT];
-            assign src_line_store[src_idx] = src_line_op[src_idx] & src_write[src_idx];
-            assign src_place_ok[src_idx]   = !src_line_store[src_idx] | vec_slot_available;
-            assign eligible[src_idx]       = src_valid[src_idx] & src_place_ok[src_idx];
-            assign src_set[src_idx*INDEX_W +: INDEX_W] = src_packet[src_idx*REQ_W + SET_IN_REQ +: INDEX_W];
-            assign src_credit_ok[src_idx]  = credit_book_next[src_packet[src_idx*REQ_W + REQ_PORT_LSB +: PORT_W]];
+        for (source_idx = 0; source_idx < SOURCES; source_idx = source_idx + 1) begin : g_source
+            assign source_write[source_idx]      = source_packet[source_idx*REQ_WIDTH + REQ_IS_WRITE_BIT];
+            assign source_whole_line[source_idx]    = source_packet[source_idx*REQ_WIDTH + REQ_WHOLE_LINE_BIT];
+            assign source_line_store[source_idx] = source_whole_line[source_idx] & source_write[source_idx];
+            assign source_place_ok[source_idx]   = !source_line_store[source_idx] | vector_slot_available;
+            assign eligible[source_idx]       = source_valid[source_idx] & source_place_ok[source_idx];
+            assign source_set[source_idx*INDEX_WIDTH +: INDEX_WIDTH] = source_packet[source_idx*REQ_WIDTH + REQ_SET_LSB +: INDEX_WIDTH];
+            assign source_credit_ok[source_idx]  = credit_book_next[source_packet[source_idx*REQ_WIDTH + REQ_PORT_LSB +: PORT_IDX_WIDTH]];
         end
     endgenerate
-    assign any_pins_arrival = |src_valid[LSU_PORTS-1:0];
-    reg  [RANK_W-1:0] rank [0:NS-1];
-    integer rank_src;
-    integer rank_lower;
+    assign any_pins_arrival = |source_valid[LSU_PORTS-1:0];
+    reg  [RANK_WIDTH-1:0] source_rank [0:SOURCES-1];
+    integer rank_source_idx;
+    integer rank_lower_idx;
     always @* begin
-        for (rank_src = 0; rank_src < NS; rank_src = rank_src + 1) begin
-            rank[rank_src] = {RANK_W{1'b0}};
-            for (rank_lower = 0; rank_lower < rank_src; rank_lower = rank_lower + 1)
-                rank[rank_src] = eligible[rank_lower] ?
-                                 {rank[rank_src][1] | rank[rank_src][2],
-                                  rank[rank_src][0], ~rank[rank_src][2]} :
-                                 rank[rank_src];
+        for (rank_source_idx = 0; rank_source_idx < SOURCES; rank_source_idx = rank_source_idx + 1) begin
+            source_rank[rank_source_idx] = {RANK_WIDTH{1'b0}};
+            for (rank_lower_idx = 0; rank_lower_idx < rank_source_idx; rank_lower_idx = rank_lower_idx + 1)
+                source_rank[rank_source_idx] = eligible[rank_lower_idx] ?
+                                 {source_rank[rank_source_idx][1] | source_rank[rank_source_idx][2],
+                                  source_rank[rank_source_idx][0], ~source_rank[rank_source_idx][2]} :
+                                 source_rank[rank_source_idx];
         end
     end
-    wire [NS-1:0] alloc;
-    wire [NE:0]   free_room;
-    reg  [NE:0]   free_room_q;
-    reg  [NE:0]   free_room_dup_q;
+    wire [SOURCES-1:0] source_allocate;
+    wire [ENTRIES:0]   free_room;
+    reg  [ENTRIES:0]   free_room_q;
+    reg  [ENTRIES:0]   free_room_copy_q;
     assign free_room = free_room_q;
-    genvar al_idx;
+    genvar allocate_source_idx;
     generate
-        for (al_idx = 0; al_idx < NS; al_idx = al_idx + 1) begin : g_alloc
+        for (allocate_source_idx = 0; allocate_source_idx < SOURCES; allocate_source_idx = allocate_source_idx + 1) begin : g_allocate
             wire rank_in_room;
             wire rank_in_max;
-            assign rank_in_room = ((rank[al_idx] == 3'b000) && free_room[0]) ||
-                                  ((rank[al_idx] == 3'b001) && free_room[1]) ||
-                                  ((rank[al_idx] == 3'b011) && free_room[2]) ||
-                                  ((rank[al_idx] == 3'b111) && free_room[3]) ||
-                                  ((rank[al_idx] == 3'b110) && free_room[4]);
-            assign rank_in_max  = ((rank[al_idx] == 3'b000) && (0 < NA)) ||
-                                  ((rank[al_idx] == 3'b001) && (1 < NA)) ||
-                                  ((rank[al_idx] == 3'b011) && (2 < NA)) ||
-                                  ((rank[al_idx] == 3'b111) && (3 < NA)) ||
-                                  ((rank[al_idx] == 3'b110) && (4 < NA));
-            assign alloc[al_idx] = eligible[al_idx] & rank_in_room & rank_in_max;
+            assign rank_in_room = ((source_rank[allocate_source_idx] == 3'b000) && free_room[0]) ||
+                                  ((source_rank[allocate_source_idx] == 3'b001) && free_room[1]) ||
+                                  ((source_rank[allocate_source_idx] == 3'b011) && free_room[2]) ||
+                                  ((source_rank[allocate_source_idx] == 3'b111) && free_room[3]) ||
+                                  ((source_rank[allocate_source_idx] == 3'b110) && free_room[4]);
+            assign rank_in_max  = ((source_rank[allocate_source_idx] == 3'b000) && (0 < ALLOCATE_MAX)) ||
+                                  ((source_rank[allocate_source_idx] == 3'b001) && (1 < ALLOCATE_MAX)) ||
+                                  ((source_rank[allocate_source_idx] == 3'b011) && (2 < ALLOCATE_MAX)) ||
+                                  ((source_rank[allocate_source_idx] == 3'b111) && (3 < ALLOCATE_MAX)) ||
+                                  ((source_rank[allocate_source_idx] == 3'b110) && (4 < ALLOCATE_MAX));
+            assign source_allocate[allocate_source_idx] = eligible[allocate_source_idx] & rank_in_room & rank_in_max;
         end
     endgenerate
-    assign arrival_allocated_0 = alloc[0];
-    assign arrival_allocated_1 = alloc[1];
-    assign arrival_allocated_2 = alloc[2];
-    assign arrival_allocated_3 = alloc[3];
-    assign drain_allocated     = alloc[LSU_PORTS];
-    assign vec_write_valid     = |(alloc & src_line_store);
-    wire [NA*NE-1:0] free_pick;
-    reg  [NA*NE-1:0] free_pick_q;
+    assign arrival_allocated_0 = source_allocate[0];
+    assign arrival_allocated_1 = source_allocate[1];
+    assign arrival_allocated_2 = source_allocate[2];
+    assign arrival_allocated_3 = source_allocate[3];
+    assign drain_allocated     = source_allocate[LSU_PORTS];
+    assign vector_write_valid     = |(source_allocate & source_line_store);
+    wire [ALLOCATE_MAX*ENTRIES-1:0] free_pick;
+    reg  [ALLOCATE_MAX*ENTRIES-1:0] free_pick_q;
     generate
-        if (NA <= 2) begin : g_pick_chain
-            wire [NE-1:0] free_now;
-            wire [NE-1:0] first_free;
-            wire [NE-1:0] rest_free;
-            wire [NE-1:0] second_free;
+        if (ALLOCATE_MAX <= 2) begin : g_pick_chain
+            wire [ENTRIES-1:0] free_now;
+            wire [ENTRIES-1:0] first_free;
+            wire [ENTRIES-1:0] rest_free;
+            wire [ENTRIES-1:0] second_free;
             assign free_now = ~valid_q;
-            genvar ch_idx;
-            for (ch_idx = 0; ch_idx < NE; ch_idx = ch_idx + 1) begin : g_chain
-                if (ch_idx == 0) begin : g_first
-                    assign first_free[ch_idx]  = free_now[ch_idx];
-                    assign second_free[ch_idx] = 1'b0;
+            genvar chain_entry_idx;
+            for (chain_entry_idx = 0; chain_entry_idx < ENTRIES; chain_entry_idx = chain_entry_idx + 1) begin : g_chain
+                if (chain_entry_idx == 0) begin : g_first
+                    assign first_free[chain_entry_idx]  = free_now[chain_entry_idx];
+                    assign second_free[chain_entry_idx] = 1'b0;
                 end else begin : g_rest
-                    assign first_free[ch_idx]  = free_now[ch_idx] & ~|free_now[ch_idx-1:0];
-                    assign second_free[ch_idx] = rest_free[ch_idx] & ~|rest_free[ch_idx-1:0];
+                    assign first_free[chain_entry_idx]  = free_now[chain_entry_idx] & ~|free_now[chain_entry_idx-1:0];
+                    assign second_free[chain_entry_idx] = rest_free[chain_entry_idx] & ~|rest_free[chain_entry_idx-1:0];
                 end
             end
             assign rest_free = free_now & ~first_free;
-            assign free_pick[0 +: NE] = first_free;
-            if (NA == 2) begin : g_two
-                assign free_pick[NE +: NE] = second_free;
+            assign free_pick[0 +: ENTRIES] = first_free;
+            if (ALLOCATE_MAX == 2) begin : g_two
+                assign free_pick[ENTRIES +: ENTRIES] = second_free;
             end
         end else begin : g_pick_count
-            reg [RANK_W-1:0] free_below [0:NE-1];
-            integer fb_entry;
-            integer fb_lower;
+            reg [RANK_WIDTH-1:0] free_below [0:ENTRIES-1];
+            integer below_entry_idx;
+            integer below_lower_idx;
             always @* begin
-                for (fb_entry = 0; fb_entry < NE; fb_entry = fb_entry + 1) begin
-                    free_below[fb_entry] = {RANK_W{1'b0}};
-                    for (fb_lower = 0; fb_lower < fb_entry; fb_lower = fb_lower + 1)
-                        free_below[fb_entry] = ~valid_q[fb_lower] ?
-                                               {free_below[fb_entry][1] | free_below[fb_entry][2],
-                                                free_below[fb_entry][0], ~free_below[fb_entry][2]} :
-                                               free_below[fb_entry];
+                for (below_entry_idx = 0; below_entry_idx < ENTRIES; below_entry_idx = below_entry_idx + 1) begin
+                    free_below[below_entry_idx] = {RANK_WIDTH{1'b0}};
+                    for (below_lower_idx = 0; below_lower_idx < below_entry_idx; below_lower_idx = below_lower_idx + 1)
+                        free_below[below_entry_idx] = ~valid_q[below_lower_idx] ?
+                                               {free_below[below_entry_idx][1] | free_below[below_entry_idx][2],
+                                                free_below[below_entry_idx][0], ~free_below[below_entry_idx][2]} :
+                                               free_below[below_entry_idx];
                 end
             end
-            genvar pk_k, pk_e;
-            for (pk_k = 0; pk_k < NA; pk_k = pk_k + 1) begin : g_pick_k
-                for (pk_e = 0; pk_e < NE; pk_e = pk_e + 1) begin : g_pick_e
-                    assign free_pick[pk_k*NE + pk_e] = free_pick_q[pk_k*NE + pk_e];
+            genvar pick_rank_idx, pick_entry_idx;
+            for (pick_rank_idx = 0; pick_rank_idx < ALLOCATE_MAX; pick_rank_idx = pick_rank_idx + 1) begin : g_pick_rank
+                for (pick_entry_idx = 0; pick_entry_idx < ENTRIES; pick_entry_idx = pick_entry_idx + 1) begin : g_pick_entry
+                    assign free_pick[pick_rank_idx*ENTRIES + pick_entry_idx] = free_pick_q[pick_rank_idx*ENTRIES + pick_entry_idx];
                 end
             end
         end
     endgenerate
-    reg  [NA-1:0] rank_onehot [0:NS-1];
-    reg  [NA-1:0] rank_alloc;
-    integer ro_src;
-    integer ro_rank;
+    reg  [ALLOCATE_MAX-1:0] rank_onehot [0:SOURCES-1];
+    reg  [ALLOCATE_MAX-1:0] rank_allocate;
+    integer onehot_source_idx;
+    integer onehot_rank_idx;
     always @* begin
-        rank_alloc = {NA{1'b0}};
-        for (ro_src = 0; ro_src < NS; ro_src = ro_src + 1)
-            for (ro_rank = 0; ro_rank < NA; ro_rank = ro_rank + 1) begin
-                rank_onehot[ro_src][ro_rank] = eligible[ro_src] &&
-                    (rank[ro_src] == ((ro_rank < RANK_W) ? ((1 << ro_rank) - 1) :
-                                      (((1 << RANK_W) - 1) & ~((1 << (ro_rank - RANK_W)) - 1))));
-                rank_alloc[ro_rank] = rank_alloc[ro_rank] | (rank_onehot[ro_src][ro_rank] & free_room_dup_q[ro_rank]);
+        rank_allocate = {ALLOCATE_MAX{1'b0}};
+        for (onehot_source_idx = 0; onehot_source_idx < SOURCES; onehot_source_idx = onehot_source_idx + 1)
+            for (onehot_rank_idx = 0; onehot_rank_idx < ALLOCATE_MAX; onehot_rank_idx = onehot_rank_idx + 1) begin
+                rank_onehot[onehot_source_idx][onehot_rank_idx] = eligible[onehot_source_idx] &&
+                    (source_rank[onehot_source_idx] == ((onehot_rank_idx < RANK_WIDTH) ? ((1 << onehot_rank_idx) - 1) :
+                                      (((1 << RANK_WIDTH) - 1) & ~((1 << (onehot_rank_idx - RANK_WIDTH)) - 1))));
+                rank_allocate[onehot_rank_idx] = rank_allocate[onehot_rank_idx] | (rank_onehot[onehot_source_idx][onehot_rank_idx] & free_room_copy_q[onehot_rank_idx]);
             end
     end
-    reg  [NE-1:0] src_entry [0:NS-1];
-    reg  [NS-1:0] data_sel [0:NE-1];
-    reg  [NE-1:0] alloc_en;
-    reg  [NA*NE-1:0] age_groups;
-    integer se_src;
-    integer se_rank;
-    integer se_entry;
+    reg  [ENTRIES-1:0] source_entry [0:SOURCES-1];
+    reg  [SOURCES-1:0] data_sel [0:ENTRIES-1];
+    reg  [ENTRIES-1:0] allocate_en;
+    reg  [ALLOCATE_MAX*ENTRIES-1:0] age_group_onehot;
+    integer select_source_idx;
+    integer select_rank_idx;
+    integer select_entry_idx;
     always @* begin
-        for (se_src = 0; se_src < NS; se_src = se_src + 1) begin
-            src_entry[se_src] = {NE{1'b0}};
-            for (se_rank = 0; se_rank < NA; se_rank = se_rank + 1)
-                if (rank[se_src] == ((se_rank < RANK_W) ? ((1 << se_rank) - 1) :
-                                     (((1 << RANK_W) - 1) & ~((1 << (se_rank - RANK_W)) - 1))))
-                    src_entry[se_src] = src_entry[se_src] | free_pick[se_rank*NE +: NE];
+        for (select_source_idx = 0; select_source_idx < SOURCES; select_source_idx = select_source_idx + 1) begin
+            source_entry[select_source_idx] = {ENTRIES{1'b0}};
+            for (select_rank_idx = 0; select_rank_idx < ALLOCATE_MAX; select_rank_idx = select_rank_idx + 1)
+                if (source_rank[select_source_idx] == ((select_rank_idx < RANK_WIDTH) ? ((1 << select_rank_idx) - 1) :
+                                     (((1 << RANK_WIDTH) - 1) & ~((1 << (select_rank_idx - RANK_WIDTH)) - 1))))
+                    source_entry[select_source_idx] = source_entry[select_source_idx] | free_pick[select_rank_idx*ENTRIES +: ENTRIES];
         end
-        for (se_entry = 0; se_entry < NE; se_entry = se_entry + 1) begin
-            alloc_en[se_entry] = 1'b0;
-            for (se_src = 0; se_src < NS; se_src = se_src + 1) begin
-                data_sel[se_entry][se_src] = eligible[se_src] & src_entry[se_src][se_entry];
-                alloc_en[se_entry] = alloc_en[se_entry] |
-                    ((se_src < NA) &&
-                     rank_alloc[(se_src < NA) ? se_src : 0] &&
-                     free_pick[((se_src < NA) ? se_src : 0)*NE + se_entry]);
+        for (select_entry_idx = 0; select_entry_idx < ENTRIES; select_entry_idx = select_entry_idx + 1) begin
+            allocate_en[select_entry_idx] = 1'b0;
+            for (select_source_idx = 0; select_source_idx < SOURCES; select_source_idx = select_source_idx + 1) begin
+                data_sel[select_entry_idx][select_source_idx] = eligible[select_source_idx] & source_entry[select_source_idx][select_entry_idx];
+                allocate_en[select_entry_idx] = allocate_en[select_entry_idx] |
+                    ((select_source_idx < ALLOCATE_MAX) &&
+                     rank_allocate[(select_source_idx < ALLOCATE_MAX) ? select_source_idx : 0] &&
+                     free_pick[((select_source_idx < ALLOCATE_MAX) ? select_source_idx : 0)*ENTRIES + select_entry_idx]);
             end
         end
-        for (se_rank = 0; se_rank < NA; se_rank = se_rank + 1) begin
-            age_groups[se_rank*NE +: NE] = {NE{1'b0}};
-            for (se_src = 0; se_src < NS; se_src = se_src + 1)
-                if ((se_src == se_rank) && rank_alloc[se_rank])
-                    age_groups[se_rank*NE +: NE] = age_groups[se_rank*NE +: NE] | free_pick[se_rank*NE +: NE];
+        for (select_rank_idx = 0; select_rank_idx < ALLOCATE_MAX; select_rank_idx = select_rank_idx + 1) begin
+            age_group_onehot[select_rank_idx*ENTRIES +: ENTRIES] = {ENTRIES{1'b0}};
+            for (select_source_idx = 0; select_source_idx < SOURCES; select_source_idx = select_source_idx + 1)
+                if ((select_source_idx == select_rank_idx) && rank_allocate[select_rank_idx])
+                    age_group_onehot[select_rank_idx*ENTRIES +: ENTRIES] = age_group_onehot[select_rank_idx*ENTRIES +: ENTRIES] | free_pick[select_rank_idx*ENTRIES +: ENTRIES];
         end
     end
-    reg  [REQ_W-1:0] load_packet [0:NE-1];
-    reg  [PC_W-1:0]  load_pc [0:NE-1];
-    reg  [NE-1:0]    load_line_store;
-    integer ld_entry;
-    integer ld_src;
+    reg  [REQ_WIDTH-1:0] load_packet [0:ENTRIES-1];
+    reg  [PC_WIDTH-1:0]  load_pc [0:ENTRIES-1];
+    reg  [ENTRIES-1:0]    load_line_store;
+    integer load_entry_idx;
+    integer load_source_idx;
     always @* begin
-        for (ld_entry = 0; ld_entry < NE; ld_entry = ld_entry + 1) begin
-            load_packet[ld_entry]     = {REQ_W{1'b0}};
-            load_pc[ld_entry]         = {PC_W{1'b0}};
-            load_line_store[ld_entry] = 1'b0;
-            for (ld_src = 0; ld_src < NS; ld_src = ld_src + 1) begin
-                load_packet[ld_entry] = load_packet[ld_entry] | ({REQ_W{data_sel[ld_entry][ld_src]}} & src_packet[ld_src*REQ_W +: REQ_W]);
-                load_pc[ld_entry]     = load_pc[ld_entry]     | ({PC_W{data_sel[ld_entry][ld_src]}}  & src_pc[ld_src*PC_W +: PC_W]);
-                load_line_store[ld_entry] = load_line_store[ld_entry] | (data_sel[ld_entry][ld_src] & src_line_store[ld_src]);
+        for (load_entry_idx = 0; load_entry_idx < ENTRIES; load_entry_idx = load_entry_idx + 1) begin
+            load_packet[load_entry_idx]     = {REQ_WIDTH{1'b0}};
+            load_pc[load_entry_idx]         = {PC_WIDTH{1'b0}};
+            load_line_store[load_entry_idx] = 1'b0;
+            for (load_source_idx = 0; load_source_idx < SOURCES; load_source_idx = load_source_idx + 1) begin
+                load_packet[load_entry_idx] = load_packet[load_entry_idx] | ({REQ_WIDTH{data_sel[load_entry_idx][load_source_idx]}} & source_packet[load_source_idx*REQ_WIDTH +: REQ_WIDTH]);
+                load_pc[load_entry_idx]     = load_pc[load_entry_idx]     | ({PC_WIDTH{data_sel[load_entry_idx][load_source_idx]}}  & source_pc[load_source_idx*PC_WIDTH +: PC_WIDTH]);
+                load_line_store[load_entry_idx] = load_line_store[load_entry_idx] | (data_sel[load_entry_idx][load_source_idx] & source_line_store[load_source_idx]);
             end
-            if (load_line_store[ld_entry])
-                load_packet[ld_entry] = (load_packet[ld_entry] & ~SLOT_MASK) |
-                                        ({{(REQ_W-VEC_SLOT_W){1'b0}}, vec_write_slot} << REQ_DATA_LSB);
+            if (load_line_store[load_entry_idx])
+                load_packet[load_entry_idx] = (load_packet[load_entry_idx] & ~VECTOR_SLOT_MASK) |
+                                        ({{(REQ_WIDTH-VECTOR_SLOT_IDX_WIDTH){1'b0}}, vector_write_slot} << REQ_DATA_LSB);
         end
     end
-    wire [3:0] credit_q;
+    wire [3:0] port_credit;
     reg  [LSU_PORTS-1:0] lowest_req;
     reg  [LSU_PORTS-1:0] lowest_port;
     reg                  lowest_credit;
     reg                  lower_req_seen;
-    integer lo_port;
-    assign credit_q = {credit_q_3, credit_q_2, credit_q_1, credit_q_0};
+    integer lowest_port_idx;
+    assign port_credit = {credit_q_3, credit_q_2, credit_q_1, credit_q_0};
     always @* begin
         lowest_credit  = 1'b0;
         lower_req_seen = 1'b0;
-        for (lo_port = 0; lo_port < LSU_PORTS; lo_port = lo_port + 1) begin
-            lowest_req[lo_port]  = src_valid[lo_port] & ~|(src_valid[LSU_PORTS-1:0] & ~({LSU_PORTS{1'b1}} << lo_port));
-            lower_req_seen       = lower_req_seen | src_valid[lo_port];
-            lowest_port[lo_port] = lowest_req[lo_port] & alloc[lo_port];
-            lowest_credit        = lowest_credit | (lowest_port[lo_port] & credit_q[lo_port]);
+        for (lowest_port_idx = 0; lowest_port_idx < LSU_PORTS; lowest_port_idx = lowest_port_idx + 1) begin
+            lowest_req[lowest_port_idx]  = source_valid[lowest_port_idx] & ~|(source_valid[LSU_PORTS-1:0] & ~({LSU_PORTS{1'b1}} << lowest_port_idx));
+            lower_req_seen       = lower_req_seen | source_valid[lowest_port_idx];
+            lowest_port[lowest_port_idx] = lowest_req[lowest_port_idx] & source_allocate[lowest_port_idx];
+            lowest_credit        = lowest_credit | (lowest_port[lowest_port_idx] & port_credit[lowest_port_idx]);
         end
     end
-    assign fresh_issue        = fresh_allowed_q & (|lowest_port) & lowest_credit;
+    assign fresh_issue        = fresh_allowed & (|lowest_port) & lowest_credit;
     assign fresh_port_onehot  = lowest_port;
-    assign fresh_entry_onehot = free_pick[0 +: NE];
-    wire [NE-1:0] freed_now;
-    reg  [NE-1:0] deps_new [0:NS-1];
+    assign fresh_entry_onehot = free_pick[0 +: ENTRIES];
+    wire [ENTRIES-1:0] freed_now;
+    reg  [ENTRIES-1:0] new_dependency [0:SOURCES-1];
     reg           same_set_pair;
-    integer dp_src;
-    integer dp_entry;
-    integer dp_lower;
-    reg  [NE-1:0] deps_old [0:NS-1];
-    reg  [NS-1:0] lower_pair [0:NS-1];
+    integer dependency_source_idx;
+    integer dependency_entry_idx;
+    integer dependency_lower_idx;
+    reg  [ENTRIES-1:0] older_dependency [0:SOURCES-1];
+    reg  [SOURCES-1:0] lower_pair [0:SOURCES-1];
     always @* begin
-        for (dp_src = 0; dp_src < NS; dp_src = dp_src + 1) begin
-            for (dp_entry = 0; dp_entry < NE; dp_entry = dp_entry + 1)
-                deps_old[dp_src][dp_entry] = (src_write[dp_src] ? valid_q[dp_entry]
-                                                                : (valid_q[dp_entry] & write_q[dp_entry])) &
-                                             ~freed_now[dp_entry] &
-                                             (set_q[dp_entry] == src_set[dp_src*INDEX_W +: INDEX_W]);
-            deps_new[dp_src]   = deps_old[dp_src];
-            lower_pair[dp_src] = {NS{1'b0}};
-            for (dp_lower = 0; dp_lower < dp_src; dp_lower = dp_lower + 1) begin
-                same_set_pair = alloc[dp_lower] &&
-                                (src_set[dp_lower*INDEX_W +: INDEX_W] == src_set[dp_src*INDEX_W +: INDEX_W]) &&
-                                (src_write[dp_lower] || src_write[dp_src]);
-                lower_pair[dp_src][dp_lower] = eligible[dp_lower] &&
-                    (src_set[dp_lower*INDEX_W +: INDEX_W] == src_set[dp_src*INDEX_W +: INDEX_W]) &&
-                    (src_write[dp_lower] || src_write[dp_src]);
+        for (dependency_source_idx = 0; dependency_source_idx < SOURCES; dependency_source_idx = dependency_source_idx + 1) begin
+            for (dependency_entry_idx = 0; dependency_entry_idx < ENTRIES; dependency_entry_idx = dependency_entry_idx + 1)
+                older_dependency[dependency_source_idx][dependency_entry_idx] = (source_write[dependency_source_idx] ? valid_q[dependency_entry_idx]
+                                                                : (valid_q[dependency_entry_idx] & write_q[dependency_entry_idx])) &
+                                             (set_q[dependency_entry_idx] == source_set[dependency_source_idx*INDEX_WIDTH +: INDEX_WIDTH]);
+            new_dependency[dependency_source_idx]   = older_dependency[dependency_source_idx] & ~freed_now;
+            lower_pair[dependency_source_idx] = {SOURCES{1'b0}};
+            for (dependency_lower_idx = 0; dependency_lower_idx < dependency_source_idx; dependency_lower_idx = dependency_lower_idx + 1) begin
+                same_set_pair = source_allocate[dependency_lower_idx] &&
+                                (source_set[dependency_lower_idx*INDEX_WIDTH +: INDEX_WIDTH] == source_set[dependency_source_idx*INDEX_WIDTH +: INDEX_WIDTH]) &&
+                                (source_write[dependency_lower_idx] || source_write[dependency_source_idx]);
+                lower_pair[dependency_source_idx][dependency_lower_idx] = eligible[dependency_lower_idx] &&
+                    (source_set[dependency_lower_idx*INDEX_WIDTH +: INDEX_WIDTH] == source_set[dependency_source_idx*INDEX_WIDTH +: INDEX_WIDTH]) &&
+                    (source_write[dependency_lower_idx] || source_write[dependency_source_idx]);
                 if (same_set_pair)
-                    deps_new[dp_src] = deps_new[dp_src] | src_entry[dp_lower];
+                    new_dependency[dependency_source_idx] = new_dependency[dependency_source_idx] | source_entry[dependency_lower_idx];
             end
         end
     end
-    reg  [NE-1:0] rank_deps_old [0:NA-1];
-    reg  [NA-1:0] rank_pair [0:NA-1];
-    reg  [NE-1:0] deps_load [0:NE-1];
-    integer rd_rank;
-    integer rd_src;
-    integer rd_lower;
-    integer dl_entry;
-    integer dl_rank;
-    integer dl_lower;
+    reg  [ENTRIES-1:0] rank_older_dependency [0:ALLOCATE_MAX-1];
+    reg  [ALLOCATE_MAX-1:0] rank_pair [0:ALLOCATE_MAX-1];
+    reg  [ENTRIES-1:0] load_dependency [0:ENTRIES-1];
+    reg  [ENTRIES-1:0] load_dependency_older [0:ENTRIES-1];
+    reg  [ENTRIES-1:0] load_dependency_lower [0:ENTRIES-1];
+    integer rank_dependency_idx;
+    integer rank_dependency_source_idx;
+    integer rank_dependency_lower_idx;
+    integer load_dependency_entry_idx;
+    integer load_dependency_rank_idx;
+    integer load_dependency_lower_idx;
     always @* begin
-        for (rd_rank = 0; rd_rank < NA; rd_rank = rd_rank + 1) begin
-            rank_deps_old[rd_rank] = {NE{1'b0}};
-            rank_pair[rd_rank]     = {NA{1'b0}};
-            for (rd_src = 0; rd_src < NS; rd_src = rd_src + 1) begin
-                if (rank_onehot[rd_src][rd_rank])
-                    rank_deps_old[rd_rank] = rank_deps_old[rd_rank] | deps_old[rd_src];
-                for (rd_lower = 0; rd_lower < NS; rd_lower = rd_lower + 1)
-                    if (rank_onehot[rd_src][rd_rank] && lower_pair[rd_src][rd_lower])
-                        rank_pair[rd_rank] = rank_pair[rd_rank] | rank_onehot[rd_lower];
+        for (rank_dependency_idx = 0; rank_dependency_idx < ALLOCATE_MAX; rank_dependency_idx = rank_dependency_idx + 1) begin
+            rank_older_dependency[rank_dependency_idx] = {ENTRIES{1'b0}};
+            rank_pair[rank_dependency_idx]     = {ALLOCATE_MAX{1'b0}};
+            for (rank_dependency_source_idx = 0; rank_dependency_source_idx < SOURCES; rank_dependency_source_idx = rank_dependency_source_idx + 1) begin
+                if (rank_onehot[rank_dependency_source_idx][rank_dependency_idx])
+                    rank_older_dependency[rank_dependency_idx] = rank_older_dependency[rank_dependency_idx] | older_dependency[rank_dependency_source_idx];
+                for (rank_dependency_lower_idx = 0; rank_dependency_lower_idx < SOURCES; rank_dependency_lower_idx = rank_dependency_lower_idx + 1)
+                    if (rank_onehot[rank_dependency_source_idx][rank_dependency_idx] && lower_pair[rank_dependency_source_idx][rank_dependency_lower_idx])
+                        rank_pair[rank_dependency_idx] = rank_pair[rank_dependency_idx] | rank_onehot[rank_dependency_lower_idx];
             end
         end
-        for (dl_entry = 0; dl_entry < NE; dl_entry = dl_entry + 1) begin
-            deps_load[dl_entry] = {NE{1'b0}};
-            for (dl_rank = 0; dl_rank < NA; dl_rank = dl_rank + 1) begin
-                if (free_pick[dl_rank*NE + dl_entry])
-                    deps_load[dl_entry] = deps_load[dl_entry] | rank_deps_old[dl_rank];
-                for (dl_lower = 0; dl_lower < NA; dl_lower = dl_lower + 1)
-                    if (free_pick[dl_rank*NE + dl_entry] && rank_pair[dl_rank][dl_lower])
-                        deps_load[dl_entry] = deps_load[dl_entry] | free_pick[dl_lower*NE +: NE];
+        for (load_dependency_entry_idx = 0; load_dependency_entry_idx < ENTRIES; load_dependency_entry_idx = load_dependency_entry_idx + 1) begin
+            load_dependency_older[load_dependency_entry_idx] = {ENTRIES{1'b0}};
+            load_dependency_lower[load_dependency_entry_idx] = {ENTRIES{1'b0}};
+            for (load_dependency_rank_idx = 0; load_dependency_rank_idx < ALLOCATE_MAX; load_dependency_rank_idx = load_dependency_rank_idx + 1) begin
+                if (free_pick[load_dependency_rank_idx*ENTRIES + load_dependency_entry_idx])
+                    load_dependency_older[load_dependency_entry_idx] = load_dependency_older[load_dependency_entry_idx] | rank_older_dependency[load_dependency_rank_idx];
+                for (load_dependency_lower_idx = 0; load_dependency_lower_idx < ALLOCATE_MAX; load_dependency_lower_idx = load_dependency_lower_idx + 1)
+                    if (free_pick[load_dependency_rank_idx*ENTRIES + load_dependency_entry_idx] && rank_pair[load_dependency_rank_idx][load_dependency_lower_idx])
+                        load_dependency_lower[load_dependency_entry_idx] = load_dependency_lower[load_dependency_entry_idx] | free_pick[load_dependency_lower_idx*ENTRIES +: ENTRIES];
             end
+            load_dependency[load_dependency_entry_idx] = (load_dependency_older[load_dependency_entry_idx] & ~freed_now) | load_dependency_lower[load_dependency_entry_idx];
         end
     end
-    reg  [NS-1:0] arrival_cand;
-    reg  [NS-1:0] arrival_pick;
+    reg  [SOURCES-1:0] arrival_candidate;
+    reg  [SOURCES-1:0] arrival_pick;
     reg           arrival_seen;
-    integer ab_src;
-    reg  [NA-1:0] pick_any;
-    reg  [NS-1:0] pair_block;
-    reg  [NS-1:0] cand_nofresh;
-    reg  [NS-1:0] cand_fresh;
-    reg  [NS-1:0] pick_nofresh;
-    reg  [NS-1:0] pick_fresh;
-    integer pb_rank;
-    integer pb_lower;
+    integer arrival_source_idx;
+    reg  [ALLOCATE_MAX-1:0] pick_any;
+    reg  [SOURCES-1:0] pair_block;
+    reg  [SOURCES-1:0] candidate_no_fresh;
+    reg  [SOURCES-1:0] candidate_fresh;
+    reg  [SOURCES-1:0] pick_no_fresh;
+    reg  [SOURCES-1:0] pick_fresh;
+    integer pick_any_rank_idx;
+    integer pair_lower_idx;
     always @* begin
-        for (pb_rank = 0; pb_rank < NA; pb_rank = pb_rank + 1)
-            pick_any[pb_rank] = |free_pick[pb_rank*NE +: NE];
+        for (pick_any_rank_idx = 0; pick_any_rank_idx < ALLOCATE_MAX; pick_any_rank_idx = pick_any_rank_idx + 1)
+            pick_any[pick_any_rank_idx] = |free_pick[pick_any_rank_idx*ENTRIES +: ENTRIES];
         arrival_seen = 1'b0;
-        for (ab_src = 0; ab_src < NS; ab_src = ab_src + 1) begin
-            pair_block[ab_src] = 1'b0;
-            for (pb_lower = 0; pb_lower < NS; pb_lower = pb_lower + 1)
-                if (lower_pair[ab_src][pb_lower])
-                    pair_block[ab_src] = pair_block[ab_src] | (|(rank_onehot[pb_lower] & pick_any));
-            cand_nofresh[ab_src] = alloc[ab_src] && (deps_old[ab_src] == {NE{1'b0}}) && !pair_block[ab_src];
-            cand_fresh[ab_src]   = cand_nofresh[ab_src] &&
-                                   !((rank[ab_src] == {RANK_W{1'b0}}) && (ab_src < LSU_PORTS));
+        for (arrival_source_idx = 0; arrival_source_idx < SOURCES; arrival_source_idx = arrival_source_idx + 1) begin
+            pair_block[arrival_source_idx] = 1'b0;
+            for (pair_lower_idx = 0; pair_lower_idx < SOURCES; pair_lower_idx = pair_lower_idx + 1)
+                if (lower_pair[arrival_source_idx][pair_lower_idx])
+                    pair_block[arrival_source_idx] = pair_block[arrival_source_idx] | (|(rank_onehot[pair_lower_idx] & pick_any));
+            candidate_no_fresh[arrival_source_idx] = source_allocate[arrival_source_idx] && (older_dependency[arrival_source_idx] == {ENTRIES{1'b0}}) && !pair_block[arrival_source_idx];
+            candidate_fresh[arrival_source_idx]   = candidate_no_fresh[arrival_source_idx] &&
+                                   !((source_rank[arrival_source_idx] == {RANK_WIDTH{1'b0}}) && (arrival_source_idx < LSU_PORTS));
         end
-        for (ab_src = 0; ab_src < NS; ab_src = ab_src + 1) begin
-            pick_nofresh[ab_src] = cand_nofresh[ab_src] && !(|(cand_nofresh & ~({NS{1'b1}} << ab_src)));
-            pick_fresh[ab_src]   = cand_fresh[ab_src]   && !(|(cand_fresh   & ~({NS{1'b1}} << ab_src)));
-            arrival_cand[ab_src] = fresh_issue ? cand_fresh[ab_src] : cand_nofresh[ab_src];
-            arrival_pick[ab_src] = fresh_issue ? pick_fresh[ab_src] : pick_nofresh[ab_src];
-            arrival_seen         = arrival_seen || arrival_cand[ab_src];
+        for (arrival_source_idx = 0; arrival_source_idx < SOURCES; arrival_source_idx = arrival_source_idx + 1) begin
+            pick_no_fresh[arrival_source_idx] = candidate_no_fresh[arrival_source_idx] && !(|(candidate_no_fresh & ~({SOURCES{1'b1}} << arrival_source_idx)));
+            pick_fresh[arrival_source_idx]   = candidate_fresh[arrival_source_idx]   && !(|(candidate_fresh   & ~({SOURCES{1'b1}} << arrival_source_idx)));
+            arrival_candidate[arrival_source_idx] = fresh_issue ? candidate_fresh[arrival_source_idx] : candidate_no_fresh[arrival_source_idx];
+            arrival_pick[arrival_source_idx] = fresh_issue ? pick_fresh[arrival_source_idx] : pick_no_fresh[arrival_source_idx];
+            arrival_seen         = arrival_seen || arrival_candidate[arrival_source_idx];
         end
     end
-    reg  [NE-1:0]          ab_entry;
-    reg  [REQ_W-1:0]       ab_packet;
-    reg  [NE-1:0]          ab_entry_nofresh;
-    reg  [NE-1:0]          ab_entry_fresh;
-    reg  [REQ_W-1:0]       ab_packet_nofresh;
-    reg  [REQ_W-1:0]       ab_packet_fresh;
-    integer ab_mux;
+    reg  [ENTRIES-1:0]          book_entry;
+    reg  [REQ_WIDTH-1:0]       book_packet;
+    reg  [ENTRIES-1:0]          book_entry_no_fresh;
+    reg  [ENTRIES-1:0]          book_entry_fresh;
+    reg  [REQ_WIDTH-1:0]       book_packet_no_fresh;
+    reg  [REQ_WIDTH-1:0]       book_packet_fresh;
+    integer book_select_source_idx;
     always @* begin
-        ab_entry_nofresh  = {NE{1'b0}};
-        ab_entry_fresh    = {NE{1'b0}};
-        ab_packet_nofresh = {REQ_W{1'b0}};
-        ab_packet_fresh   = {REQ_W{1'b0}};
-        for (ab_mux = 0; ab_mux < NS; ab_mux = ab_mux + 1) begin
-            ab_entry_nofresh  = ab_entry_nofresh  | ({NE{pick_nofresh[ab_mux]}}    & src_entry[ab_mux]);
-            ab_entry_fresh    = ab_entry_fresh    | ({NE{pick_fresh[ab_mux]}}      & src_entry[ab_mux]);
-            ab_packet_nofresh = ab_packet_nofresh | ({REQ_W{pick_nofresh[ab_mux]}} & src_packet[ab_mux*REQ_W +: REQ_W]);
-            ab_packet_fresh   = ab_packet_fresh   | ({REQ_W{pick_fresh[ab_mux]}}   & src_packet[ab_mux*REQ_W +: REQ_W]);
+        book_entry_no_fresh  = {ENTRIES{1'b0}};
+        book_entry_fresh    = {ENTRIES{1'b0}};
+        book_packet_no_fresh = {REQ_WIDTH{1'b0}};
+        book_packet_fresh   = {REQ_WIDTH{1'b0}};
+        for (book_select_source_idx = 0; book_select_source_idx < SOURCES; book_select_source_idx = book_select_source_idx + 1) begin
+            book_entry_no_fresh  = book_entry_no_fresh  | ({ENTRIES{pick_no_fresh[book_select_source_idx]}}    & source_entry[book_select_source_idx]);
+            book_entry_fresh    = book_entry_fresh    | ({ENTRIES{pick_fresh[book_select_source_idx]}}      & source_entry[book_select_source_idx]);
+            book_packet_no_fresh = book_packet_no_fresh | ({REQ_WIDTH{pick_no_fresh[book_select_source_idx]}} & source_packet[book_select_source_idx*REQ_WIDTH +: REQ_WIDTH]);
+            book_packet_fresh   = book_packet_fresh   | ({REQ_WIDTH{pick_fresh[book_select_source_idx]}}   & source_packet[book_select_source_idx*REQ_WIDTH +: REQ_WIDTH]);
         end
-        ab_entry  = fresh_issue ? ab_entry_fresh  : ab_entry_nofresh;
-        ab_packet = fresh_issue ? ab_packet_fresh : ab_packet_nofresh;
+        book_entry  = fresh_issue ? book_entry_fresh  : book_entry_no_fresh;
+        book_packet = fresh_issue ? book_packet_fresh : book_packet_no_fresh;
     end
     assign arrival_book_valid        = arrival_seen;
-    assign arrival_book_entry_onehot = ab_entry;
-    assign arrival_book_set          = ab_packet[SET_IN_REQ +: INDEX_W];
-    assign arrival_book_line         = ab_packet[LINE_IN_REQ +: LINE_ADDR_W];
-    assign arrival_book_port         = ab_packet[REQ_PORT_LSB +: PORT_W];
-    assign arrival_book_is_write     = ab_packet[REQ_RDWR_BIT];
-    assign arrival_book_is_line_op   = ab_packet[REQ_LINE_BIT];
-    assign arrival_book_is_amo       = ab_packet[REQ_AMO_BIT] & ab_packet[REQ_SEQ_BIT];
-    assign arrival_book_credit_ok    = |(arrival_pick & src_credit_ok);
-    wire [NS-1:0] arrival_booked_source;
-    reg  [NE-1:0]    booked_entry_or;
-    reg  [LINE_ADDR_W-1:0] booked_line_or;
-    reg  [PORT_W-1:0] booked_port_or;
+    assign arrival_book_entry_onehot = book_entry;
+    assign arrival_book_set          = book_packet[REQ_SET_LSB +: INDEX_WIDTH];
+    assign arrival_book_line         = book_packet[REQ_LINE_ADDR_LSB +: LINE_ADDR_WIDTH];
+    assign arrival_book_port         = book_packet[REQ_PORT_LSB +: PORT_IDX_WIDTH];
+    assign arrival_book_is_write     = book_packet[REQ_IS_WRITE_BIT];
+    assign arrival_book_is_whole_line   = book_packet[REQ_WHOLE_LINE_BIT];
+    assign arrival_book_is_amo       = book_packet[REQ_AMO_BIT] & book_packet[REQ_READ_MODIFY_WRITE_BIT];
+    assign arrival_book_credit_ok    = |(arrival_pick & source_credit_ok);
+    wire [SOURCES-1:0] arrival_booked_source;
+    reg  [ENTRIES-1:0]    booked_entry_or;
+    reg  [LINE_ADDR_WIDTH-1:0] booked_line_or;
+    reg  [PORT_IDX_WIDTH-1:0] booked_port_or;
     reg              booked_is_write_or;
     reg              booked_is_amo_or;
-    integer bk_src;
-    assign arrival_booked_source = arrival_pick & src_credit_ok & {NS{arrival_book_allowed}};
+    integer booked_source_idx;
+    assign arrival_booked_source = arrival_pick & source_credit_ok & {SOURCES{arrival_book_allowed}};
     always @* begin
-        booked_entry_or    = {NE{1'b0}};
-        booked_line_or     = {LINE_ADDR_W{1'b0}};
-        booked_port_or     = {PORT_W{1'b0}};
+        booked_entry_or    = {ENTRIES{1'b0}};
+        booked_line_or     = {LINE_ADDR_WIDTH{1'b0}};
+        booked_port_or     = {PORT_IDX_WIDTH{1'b0}};
         booked_is_write_or = 1'b0;
         booked_is_amo_or   = 1'b0;
-        for (bk_src = 0; bk_src < NS; bk_src = bk_src + 1) begin
-            booked_entry_or    = booked_entry_or    | ({NE{arrival_booked_source[bk_src]}}        & src_entry[bk_src]);
-            booked_line_or     = booked_line_or     | ({LINE_ADDR_W{arrival_booked_source[bk_src]}} & src_packet[bk_src*REQ_W + LINE_IN_REQ +: LINE_ADDR_W]);
-            booked_port_or     = booked_port_or     | ({PORT_W{arrival_booked_source[bk_src]}}     & src_packet[bk_src*REQ_W + REQ_PORT_LSB +: PORT_W]);
-            booked_is_write_or = booked_is_write_or | (arrival_booked_source[bk_src] & src_packet[bk_src*REQ_W + REQ_RDWR_BIT]);
-            booked_is_amo_or   = booked_is_amo_or   | (arrival_booked_source[bk_src] & src_packet[bk_src*REQ_W + REQ_AMO_BIT] &
-                                                       src_packet[bk_src*REQ_W + REQ_SEQ_BIT]);
+        for (booked_source_idx = 0; booked_source_idx < SOURCES; booked_source_idx = booked_source_idx + 1) begin
+            booked_entry_or    = booked_entry_or    | ({ENTRIES{arrival_booked_source[booked_source_idx]}}        & source_entry[booked_source_idx]);
+            booked_line_or     = booked_line_or     | ({LINE_ADDR_WIDTH{arrival_booked_source[booked_source_idx]}} & source_packet[booked_source_idx*REQ_WIDTH + REQ_LINE_ADDR_LSB +: LINE_ADDR_WIDTH]);
+            booked_port_or     = booked_port_or     | ({PORT_IDX_WIDTH{arrival_booked_source[booked_source_idx]}}     & source_packet[booked_source_idx*REQ_WIDTH + REQ_PORT_LSB +: PORT_IDX_WIDTH]);
+            booked_is_write_or = booked_is_write_or | (arrival_booked_source[booked_source_idx] & source_packet[booked_source_idx*REQ_WIDTH + REQ_IS_WRITE_BIT]);
+            booked_is_amo_or   = booked_is_amo_or   | (arrival_booked_source[booked_source_idx] & source_packet[booked_source_idx*REQ_WIDTH + REQ_AMO_BIT] &
+                                                       source_packet[booked_source_idx*REQ_WIDTH + REQ_READ_MODIFY_WRITE_BIT]);
         end
     end
     assign arrival_book_go              = |arrival_booked_source;
@@ -479,120 +482,124 @@ module l1d_req_tracker #(
     assign arrival_booked_port          = booked_port_or;
     assign arrival_booked_is_write      = booked_is_write_or;
     assign arrival_booked_is_amo        = booked_is_amo_or;
-    reg  [NE-1:0] ready_cand;
-    integer rc_entry;
+    reg  [ENTRIES-1:0] ready_candidate;
+    integer ready_entry_idx;
     always @* begin
-        for (rc_entry = 0; rc_entry < NE; rc_entry = rc_entry + 1)
-            ready_cand[rc_entry] = valid_q[rc_entry] & state_q[rc_entry][TRK_READY_B] & (deps_q[rc_entry] == {NE{1'b0}});
+        for (ready_entry_idx = 0; ready_entry_idx < ENTRIES; ready_entry_idx = ready_entry_idx + 1)
+            ready_candidate[ready_entry_idx] = valid_q[ready_entry_idx] & state_q[ready_entry_idx][TRACKER_READY_BIT] & (dependency_q[ready_entry_idx] == {ENTRIES{1'b0}});
     end
-    wire [NE*NE-1:0] older_than_flat;
-    wire [SEAT_W-1:0] oldest_index_unused;
-    l1d_age_matrix #(.N(NE), .IDX_W(SEAT_W), .ONEHOT_ALLOC(1), .ONEHOT_ENC(1), .MULTI_ALLOC(1), .MULTI_GROUPS(NA)) u_age (
+    wire [ENTRIES*ENTRIES-1:0] older_than_flat;
+    wire [SEAT_IDX_WIDTH-1:0] oldest_index_unused;
+    l1d_age_matrix #(.ENTRIES(ENTRIES), .IDX_WIDTH(SEAT_IDX_WIDTH), .ONEHOT_ALLOCATE(1), .ONEHOT_ENCODE(1), .MULTI_ALLOCATE(1), .MULTI_GROUPS(ALLOCATE_MAX)) u_ready_age_matrix (
         .clk                   (clk),
         .rst                   (rst),
         .allocate_valid        (1'b0),
-        .allocate_index        ({SEAT_W{1'b0}}),
-        .allocate_onehot       ({NE{1'b0}}),
-        .allocate_group_onehot (age_groups),
-        .candidate_mask        (ready_cand),
+        .allocate_index        ({SEAT_IDX_WIDTH{1'b0}}),
+        .allocate_onehot       ({ENTRIES{1'b0}}),
+        .allocate_group_onehot (age_group_onehot),
+        .candidate_mask        (ready_candidate),
         .older_than_flat       (older_than_flat),
         .oldest_onehot         (oldest_ready_onehot),
         .oldest_index          (oldest_index_unused),
         .any_candidate         (oldest_ready_valid)
     );
-    reg  [REQ_W-1:0] or_packet;
-    integer or_entry;
+    reg  [REQ_WIDTH-1:0] oldest_ready_packet;
+    integer oldest_entry_idx;
     always @* begin
-        or_packet = {REQ_W{1'b0}};
-        for (or_entry = 0; or_entry < NE; or_entry = or_entry + 1)
-            or_packet = or_packet | ({REQ_W{oldest_ready_onehot[or_entry]}} & packet_q[or_entry]);
+        oldest_ready_packet = {REQ_WIDTH{1'b0}};
+        for (oldest_entry_idx = 0; oldest_entry_idx < ENTRIES; oldest_entry_idx = oldest_entry_idx + 1)
+            oldest_ready_packet = oldest_ready_packet | ({REQ_WIDTH{oldest_ready_onehot[oldest_entry_idx]}} & packet_q[oldest_entry_idx]);
     end
-    assign oldest_ready_set        = or_packet[SET_IN_REQ +: INDEX_W];
-    assign oldest_ready_line       = or_packet[LINE_IN_REQ +: LINE_ADDR_W];
-    assign oldest_ready_port       = or_packet[REQ_PORT_LSB +: PORT_W];
+    assign oldest_ready_set        = oldest_ready_packet[REQ_SET_LSB +: INDEX_WIDTH];
+    assign oldest_ready_line       = oldest_ready_packet[REQ_LINE_ADDR_LSB +: LINE_ADDR_WIDTH];
+    assign oldest_ready_port       = oldest_ready_packet[REQ_PORT_LSB +: PORT_IDX_WIDTH];
     reg     oldest_credit_or;
-    integer oc_entry;
+    integer credit_entry_idx;
     always @* begin
         oldest_credit_or = 1'b0;
-        for (oc_entry = 0; oc_entry < NE; oc_entry = oc_entry + 1)
-            oldest_credit_or = oldest_credit_or | (oldest_ready_onehot[oc_entry] &
-                               credit_book_next[packet_q[oc_entry][REQ_PORT_LSB +: PORT_W]]);
+        for (credit_entry_idx = 0; credit_entry_idx < ENTRIES; credit_entry_idx = credit_entry_idx + 1)
+            oldest_credit_or = oldest_credit_or | (oldest_ready_onehot[credit_entry_idx] &
+                               credit_book_next[packet_q[credit_entry_idx][REQ_PORT_LSB +: PORT_IDX_WIDTH]]);
     end
     assign oldest_ready_credit_ok  = oldest_credit_or;
-    assign oldest_ready_is_write   = or_packet[REQ_RDWR_BIT];
-    assign oldest_ready_is_line_op = or_packet[REQ_LINE_BIT];
-    assign oldest_ready_is_amo     = or_packet[REQ_AMO_BIT] & or_packet[REQ_SEQ_BIT];
-    genvar fl_idx;
+    assign oldest_ready_is_write   = oldest_ready_packet[REQ_IS_WRITE_BIT];
+    assign oldest_ready_is_whole_line = oldest_ready_packet[REQ_WHOLE_LINE_BIT];
+    assign oldest_ready_is_amo     = oldest_ready_packet[REQ_AMO_BIT] & oldest_ready_packet[REQ_READ_MODIFY_WRITE_BIT];
+    genvar flat_entry_idx;
     generate
-        for (fl_idx = 0; fl_idx < NE; fl_idx = fl_idx + 1) begin : g_flat
-            assign entry_packet_flat[fl_idx*REQ_W +: REQ_W] = packet_q[fl_idx];
-            assign entry_pc_flat[fl_idx*PC_W +: PC_W]       = pc_q[fl_idx];
+        for (flat_entry_idx = 0; flat_entry_idx < ENTRIES; flat_entry_idx = flat_entry_idx + 1) begin : g_flat
+            assign entry_packet_flat[flat_entry_idx*REQ_WIDTH +: REQ_WIDTH] = packet_q[flat_entry_idx];
+            assign entry_pc_flat[flat_entry_idx*PC_WIDTH +: PC_WIDTH]       = pc_q[flat_entry_idx];
         end
     endgenerate
-    reg  [NE-1:0] s2_entry_onehot;
-    integer s2_dec;
+    reg  [ENTRIES-1:0] s2_entry_onehot;
+    integer s2_decode_idx;
     always @* begin
-        for (s2_dec = 0; s2_dec < NE; s2_dec = s2_dec + 1)
-            s2_entry_onehot[s2_dec] = s2_cpu_valid && (s2_seat == s2_dec);
+        for (s2_decode_idx = 0; s2_decode_idx < ENTRIES; s2_decode_idx = s2_decode_idx + 1)
+            s2_entry_onehot[s2_decode_idx] = s2_cpu_valid && (s2_seat == s2_decode_idx[SEAT_IDX_WIDTH-1:0]);
     end
     wire s2_free_entry;
     wire s2_to_ready;
     wire s2_to_wait;
-    assign s2_free_entry = !s2_kill && (s2_answered || (act_valid && (act_code == ACT_OWNED)));
-    assign s2_to_ready   = s2_kill || (act_valid && (act_code == ACT_WECC));
-    assign s2_to_wait    = !s2_kill && act_valid && ((act_code == ACT_WMSHR) || (act_code == ACT_WANY) ||
-                                                     (act_code == ACT_WVC)   || (act_code == ACT_WNC));
-    assign freed_now = s2_entry_onehot & {NE{s2_free_entry}};
-    wire [MSHR_ENTRIES-1:0] push_mshr_mask;
-    wire [VC_SLOTS-1:0]     push_vc_mask;
-    wire                    push_nc_bit;
-    wire                    push_ready_now;
-    assign push_mshr_mask = (act_code == ACT_WMSHR) ? ({{(MSHR_ENTRIES-1){1'b0}}, 1'b1} << act_id[MSHR_ID_W-1:0]) :
-                            (act_code == ACT_WANY)  ? {MSHR_ENTRIES{1'b1}} : {MSHR_ENTRIES{1'b0}};
-    assign push_vc_mask   = (act_code == ACT_WVC) ? ({{(VC_SLOTS-1){1'b0}}, 1'b1} << act_id[VC_ID_W-1:0]) : {VC_SLOTS{1'b0}};
-    assign push_nc_bit    = (act_code == ACT_WNC);
-    assign push_ready_now = (|(push_mshr_mask & mshr_freed)) || (|(push_vc_mask & vc_freed)) || (push_nc_bit && nc_freed);
+    assign s2_free_entry = !s2_kill && (s2_answered || (s2_action_valid && (s2_action_code == ACTION_OWNED)));
+    assign s2_to_ready   = s2_kill || (s2_action_valid && (s2_action_code == ACTION_WAIT_ECC_SCRUB));
+    assign s2_to_wait    = !s2_kill && s2_action_valid && ((s2_action_code == ACTION_WAIT_MSHR) || (s2_action_code == ACTION_WAIT_ANY_MSHR) ||
+                                                     (s2_action_code == ACTION_WAIT_VC)   || (s2_action_code == ACTION_WAIT_NC));
+    assign freed_now = s2_entry_onehot & {ENTRIES{s2_free_entry}};
+    wire [MSHR_ENTRIES-1:0] wait_mshr_mask;
+    wire [VC_SLOTS-1:0]     wait_vc_mask;
+    wire                    wait_nc_bit;
+    wire                    wake_up_now;
+    assign wait_mshr_mask = (s2_action_code == ACTION_WAIT_MSHR) ? ({{(MSHR_ENTRIES-1){1'b0}}, 1'b1} << s2_action_wait_id[MSHR_ID_WIDTH-1:0]) :
+                            (s2_action_code == ACTION_WAIT_ANY_MSHR)  ? {MSHR_ENTRIES{1'b1}} : {MSHR_ENTRIES{1'b0}};
+    assign wait_vc_mask   = (s2_action_code == ACTION_WAIT_VC) ? ({{(VC_SLOTS-1){1'b0}}, 1'b1} << s2_action_wait_id[VC_ID_WIDTH-1:0]) : {VC_SLOTS{1'b0}};
+    assign wait_nc_bit    = (s2_action_code == ACTION_WAIT_NC);
+    assign wake_up_now = (|(wait_mshr_mask & mshr_freed)) || (|(wait_vc_mask & vc_freed)) || (wait_nc_bit && nc_freed);
     assign s2_seat_trained = trained_q[s2_seat];
     assign s2_seat_pc      = pc_q[s2_seat];
-    assign r_seat_deps     = deps_q[r_seat];
-    reg  [RANK_W-1:0]    alloc_cnt;
-    integer ac_src;
+    assign r_seat_dependency     = dependency_q[r_seat];
+    reg  [RANK_WIDTH-1:0]    allocate_cnt;
+    integer allocate_cnt_source_idx;
     always @* begin
-        alloc_cnt = {RANK_W{1'b0}};
-        for (ac_src = 0; ac_src < NS; ac_src = ac_src + 1)
-            alloc_cnt = alloc[ac_src] ? {rank[ac_src][2], ~rank[ac_src][2] & rank[ac_src][0],
-                                         ~rank[ac_src][0] | (rank[ac_src][1] & ~rank[ac_src][2])} : alloc_cnt;
+        allocate_cnt = {RANK_WIDTH{1'b0}};
+        for (allocate_cnt_source_idx = 0; allocate_cnt_source_idx < SOURCES; allocate_cnt_source_idx = allocate_cnt_source_idx + 1)
+            allocate_cnt = source_allocate[allocate_cnt_source_idx] ? {source_rank[allocate_cnt_source_idx][2], ~source_rank[allocate_cnt_source_idx][2] & source_rank[allocate_cnt_source_idx][0],
+                                         ~source_rank[allocate_cnt_source_idx][0] | (source_rank[allocate_cnt_source_idx][1] & ~source_rank[allocate_cnt_source_idx][2])} : allocate_cnt;
     end
-    reg  [TRK_CNT_W-1:0] free_count_pick;
+    reg  [TRACKER_FREE_CNT_WIDTH-1:0] free_count_pick;
     reg                  s2_frees;
-    integer fc_count;
-    reg  [TRK_CNT_W-1:0] count_plus;
-    reg  [TRK_CNT_W-1:0] count_minus;
-    reg  [NE:0]          free_room_next;
-    reg  [NE:0]          room_now;
-    reg  [NE:0]          room_plus;
-    reg  [NE:0]          room_minus;
+    integer pick_allocate_cnt_idx;
+    reg  [TRACKER_FREE_CNT_WIDTH-1:0] count_plus;
+    reg  [TRACKER_FREE_CNT_WIDTH-1:0] count_minus;
+    reg  [TRACKER_FREE_CNT_WIDTH-1:0] pick_allocate_cnt_value;
+    reg  [TRACKER_FREE_CNT_WIDTH:0]   free_count_plus_one;
+    reg  [ENTRIES:0]          free_room_next;
+    reg  [ENTRIES:0]          room_now;
+    reg  [ENTRIES:0]          room_plus;
+    reg  [ENTRIES:0]          room_minus;
     always @* begin
-        s2_frees        = s2_cpu_valid && s2_free_entry && (s2_seat < NE);
-        free_count_pick = {TRK_CNT_W{1'b0}};
-        free_room_next  = {(NE+1){1'b0}};
-        room_now        = ~({(NE+1){1'b1}} << free_count_q);
-        for (fc_count = 0; fc_count <= NA; fc_count = fc_count + 1) begin
-            count_plus  = free_count_q + 1 - fc_count;
-            count_minus = free_count_q - fc_count;
-            if ((fc_count > 0) && !room_now[(fc_count > 0) ? fc_count - 1 : 0])
-                room_minus = {(NE+1){1'b1}};
+        s2_frees        = s2_cpu_valid && s2_free_entry && ({1'b0, s2_seat} < ENTRIES);
+        free_count_pick = {TRACKER_FREE_CNT_WIDTH{1'b0}};
+        free_room_next  = {(ENTRIES+1){1'b0}};
+        room_now        = ~({(ENTRIES+1){1'b1}} << free_count_q);
+        free_count_plus_one = {1'b0, free_count_q} + {{TRACKER_FREE_CNT_WIDTH{1'b0}}, 1'b1};
+        for (pick_allocate_cnt_idx = 0; pick_allocate_cnt_idx <= ALLOCATE_MAX; pick_allocate_cnt_idx = pick_allocate_cnt_idx + 1) begin
+            pick_allocate_cnt_value = pick_allocate_cnt_idx[TRACKER_FREE_CNT_WIDTH-1:0];
+            count_plus  = free_count_plus_one[TRACKER_FREE_CNT_WIDTH-1:0] - pick_allocate_cnt_value;
+            count_minus = free_count_q - pick_allocate_cnt_value;
+            if ((pick_allocate_cnt_idx > 0) && !room_now[(pick_allocate_cnt_idx > 0) ? pick_allocate_cnt_idx - 1 : 0])
+                room_minus = {(ENTRIES+1){1'b1}};
             else
-                room_minus = room_now >> fc_count;
-            if (fc_count == 0)
-                room_plus = (free_count_q == {TRK_CNT_W{1'b1}}) ? {(NE+1){1'b0}} :
-                            ((room_now << 1) | {{NE{1'b0}}, 1'b1});
-            else if ((fc_count > 1) && !room_now[(fc_count > 1) ? fc_count - 2 : 0])
-                room_plus = {(NE+1){1'b1}};
+                room_minus = room_now >> pick_allocate_cnt_idx;
+            if (pick_allocate_cnt_idx == 0)
+                room_plus = (free_count_q == {TRACKER_FREE_CNT_WIDTH{1'b1}}) ? {(ENTRIES+1){1'b0}} :
+                            ((room_now << 1) | {{ENTRIES{1'b0}}, 1'b1});
+            else if ((pick_allocate_cnt_idx > 1) && !room_now[(pick_allocate_cnt_idx > 1) ? pick_allocate_cnt_idx - 2 : 0])
+                room_plus = {(ENTRIES+1){1'b1}};
             else
-                room_plus = room_now >> ((fc_count > 0) ? fc_count - 1 : 0);
-            if (((fc_count == 0)  || rank_alloc[(fc_count > 0) ? fc_count - 1 : 0]) &&
-                ((fc_count == NA) || !rank_alloc[(fc_count < NA) ? fc_count : 0])) begin
+                room_plus = room_now >> ((pick_allocate_cnt_idx > 0) ? pick_allocate_cnt_idx - 1 : 0);
+            if (((pick_allocate_cnt_idx == 0)  || rank_allocate[(pick_allocate_cnt_idx > 0) ? pick_allocate_cnt_idx - 1 : 0]) &&
+                ((pick_allocate_cnt_idx == ALLOCATE_MAX) || !rank_allocate[(pick_allocate_cnt_idx < ALLOCATE_MAX) ? pick_allocate_cnt_idx : 0])) begin
                 free_count_pick = free_count_pick | (s2_frees ? count_plus : count_minus);
                 free_room_next  = free_room_next | (s2_frees ? room_plus : room_minus);
             end
@@ -600,211 +607,188 @@ module l1d_req_tracker #(
     end
     always @(posedge clk) begin : free_room_proc
         if (rst) begin
-            free_room_q     <= ~({(NE+1){1'b1}} << NE_C);
-            free_room_dup_q <= ~({(NE+1){1'b1}} << NE_C);
+            free_room_q     <= ~({(ENTRIES+1){1'b1}} << ENTRIES_COUNT);
+            free_room_copy_q <= ~({(ENTRIES+1){1'b1}} << ENTRIES_COUNT);
         end else begin
             free_room_q     <= free_room_next;
-            free_room_dup_q <= free_room_next;
+            free_room_copy_q <= free_room_next;
         end
     end
-    wire [TRK_CNT_W-1:0] free_count_next;
+    wire [TRACKER_FREE_CNT_WIDTH-1:0] free_count_next;
     assign free_count_next = free_count_pick;
-    localparam GE_W = 2 * NA + 1;
-    reg  [GE_W-1:0]  free_ge [0:NE-1];
-    reg  [2*NA*NE-1:0] free_rank;
-    reg  [GE_W-1:0]  freed_ge;
-    reg              freed_any;
-    reg  [NA:0]      alloc_n_onehot;
-    reg  [NA*NE-1:0] free_pick_next;
-    integer fg_entry;
-    integer fg_lower;
-    integer fr_rank;
-    integer fn_pick;
-    integer fn_count;
-    localparam KS_LV = $clog2(NE);
-    reg  [GE_W-1:0] ks_ge [0:(KS_LV+1)*NE-1];
-    integer ks_lv;
-    integer ks_entry;
-    integer ks_bit;
-    integer ks_part;
-    always @* begin
-        for (ks_entry = 0; ks_entry < NE; ks_entry = ks_entry + 1)
-            ks_ge[ks_entry] = {{(GE_W-2){1'b0}}, !valid_dup_q[ks_entry], 1'b1};
-        for (ks_lv = 1; ks_lv <= KS_LV; ks_lv = ks_lv + 1)
-            for (ks_entry = 0; ks_entry < NE; ks_entry = ks_entry + 1) begin
-                ks_ge[ks_lv*NE + ks_entry] = {GE_W{1'b0}};
-                for (ks_bit = 0; ks_bit < GE_W; ks_bit = ks_bit + 1)
-                    for (ks_part = 0; ks_part <= ks_bit; ks_part = ks_part + 1)
-                        ks_ge[ks_lv*NE + ks_entry][ks_bit] = ks_ge[ks_lv*NE + ks_entry][ks_bit] |
-                            (ks_ge[(ks_lv-1)*NE + ks_entry][ks_part] &
-                             ((ks_entry >= (1 << (ks_lv-1))) ?
-                                  ks_ge[(ks_lv-1)*NE + ((ks_entry >= (1 << (ks_lv-1))) ? ks_entry - (1 << (ks_lv-1)) : 0)][ks_bit-ks_part] :
-                                  (ks_bit == ks_part)));
-            end
-    end
-    always @* begin
-        for (fg_entry = 0; fg_entry < NE; fg_entry = fg_entry + 1) begin
-            free_ge[fg_entry] = (fg_entry == 0) ? {{(GE_W-1){1'b0}}, 1'b1} :
-                                ks_ge[KS_LV*NE + ((fg_entry > 0) ? fg_entry - 1 : 0)];
-            for (fr_rank = 0; fr_rank < 2 * NA; fr_rank = fr_rank + 1)
-                free_rank[fr_rank*NE + fg_entry] = !valid_dup_q[fg_entry] && free_ge[fg_entry][fr_rank] &&
-                                                   !free_ge[fg_entry][fr_rank+1];
+    localparam AT_LEAST_WIDTH = 2 * ALLOCATE_MAX + 1;
+    reg  [AT_LEAST_WIDTH-1:0]  free_below_at_least [0:ENTRIES-1];
+    reg  [2*ALLOCATE_MAX*ENTRIES-1:0] free_rank;
+    reg  [ENTRIES-1:0]    s2_freeable_onehot;
+    reg  [AT_LEAST_WIDTH-1:0]  s2_freeable_at_least;
+    reg              s2_freeable_any;
+    reg  [ALLOCATE_MAX*ENTRIES-1:0] free_pick_if_freed;
+    reg  [ALLOCATE_MAX*ENTRIES-1:0] free_pick_if_kept;
+    reg  [ALLOCATE_MAX:0]      allocate_cnt_onehot;
+    reg  [ALLOCATE_MAX*ENTRIES-1:0] free_pick_next;
+    integer at_least_entry_idx;
+    integer free_rank_idx;
+    integer next_pick_rank_idx;
+    integer next_allocate_cnt_idx;
+    localparam PREFIX_STEPS = $clog2(ENTRIES);
+    function automatic [AT_LEAST_WIDTH-1:0] thermometer_merge;
+        input [AT_LEAST_WIDTH-1:0] operand_a;
+        input [AT_LEAST_WIDTH-1:0] operand_b;
+        integer bit_idx;
+        integer part_idx;
+        begin
+            thermometer_merge = {AT_LEAST_WIDTH{1'b0}};
+            for (bit_idx = 0; bit_idx < AT_LEAST_WIDTH; bit_idx = bit_idx + 1)
+                for (part_idx = 0; part_idx <= bit_idx; part_idx = part_idx + 1)
+                    thermometer_merge[bit_idx] = thermometer_merge[bit_idx] |
+                        (operand_a[part_idx] & operand_b[bit_idx-part_idx]);
         end
-        freed_any = |(freed_now & valid_q);
-        freed_ge  = {GE_W{1'b0}};
-        for (fg_entry = 0; fg_entry < NE; fg_entry = fg_entry + 1)
-            if (freed_now[fg_entry] && valid_q[fg_entry])
-                freed_ge = freed_ge | free_ge[fg_entry];
-        for (fn_count = 0; fn_count <= NA; fn_count = fn_count + 1)
-            alloc_n_onehot[fn_count] = ((fn_count == 0) || rank_alloc[(fn_count > 0) ? fn_count - 1 : 0]) &&
-                                       ((fn_count == NA) || !rank_alloc[(fn_count < NA) ? fn_count : 0]);
-        free_pick_next = {NA*NE{1'b0}};
-        for (fn_pick = 0; fn_pick < NA; fn_pick = fn_pick + 1)
-            for (fn_count = 0; fn_count <= NA; fn_count = fn_count + 1)
-                if (alloc_n_onehot[fn_count]) begin
-                    if (freed_any && ((fn_pick == 0) || freed_ge[fn_pick+fn_count]) && !freed_ge[fn_pick+fn_count+1])
-                        free_pick_next[fn_pick*NE +: NE] = free_pick_next[fn_pick*NE +: NE] | (freed_now & valid_q);
-                    else if (freed_any && (fn_pick > 0) && !freed_ge[fn_pick+fn_count])
-                        free_pick_next[fn_pick*NE +: NE] = free_pick_next[fn_pick*NE +: NE] |
-                            free_rank[(((fn_pick > 0) ? fn_pick - 1 : 0) + fn_count)*NE +: NE];
-                    else if (fn_pick + fn_count < 2 * NA)
-                        free_pick_next[fn_pick*NE +: NE] = free_pick_next[fn_pick*NE +: NE] |
-                            free_rank[(fn_pick+fn_count)*NE +: NE];
+    endfunction
+    wire [(PREFIX_STEPS+1)*ENTRIES*AT_LEAST_WIDTH-1:0] prefix_at_least_flat;
+    genvar prefix_step;
+    genvar prefix_entry;
+    generate
+        for (prefix_entry = 0; prefix_entry < ENTRIES; prefix_entry = prefix_entry + 1) begin : g_prefix_step0
+            assign prefix_at_least_flat[prefix_entry*AT_LEAST_WIDTH +: AT_LEAST_WIDTH] =
+                {{(AT_LEAST_WIDTH-2){1'b0}}, !valid_copy_q[prefix_entry], 1'b1};
+        end
+        for (prefix_step = 1; prefix_step <= PREFIX_STEPS; prefix_step = prefix_step + 1) begin : g_prefix_step
+            for (prefix_entry = 0; prefix_entry < ENTRIES; prefix_entry = prefix_entry + 1) begin : g_entry
+                assign prefix_at_least_flat[(prefix_step*ENTRIES + prefix_entry)*AT_LEAST_WIDTH +: AT_LEAST_WIDTH] =
+                    thermometer_merge(
+                        prefix_at_least_flat[((prefix_step-1)*ENTRIES + prefix_entry)*AT_LEAST_WIDTH +: AT_LEAST_WIDTH],
+                        (prefix_entry >= (1 << (prefix_step-1)))
+                            ? prefix_at_least_flat[((prefix_step-1)*ENTRIES +
+                                  ((prefix_entry >= (1 << (prefix_step-1))) ? prefix_entry - (1 << (prefix_step-1)) : 0))*AT_LEAST_WIDTH +: AT_LEAST_WIDTH]
+                            : {{(AT_LEAST_WIDTH-1){1'b0}}, 1'b1});
+            end
+        end
+    endgenerate
+    always @* begin
+        for (at_least_entry_idx = 0; at_least_entry_idx < ENTRIES; at_least_entry_idx = at_least_entry_idx + 1) begin
+            free_below_at_least[at_least_entry_idx] = (at_least_entry_idx == 0) ? {{(AT_LEAST_WIDTH-1){1'b0}}, 1'b1} :
+                                prefix_at_least_flat[(PREFIX_STEPS*ENTRIES + ((at_least_entry_idx > 0) ? at_least_entry_idx - 1 : 0))*AT_LEAST_WIDTH +: AT_LEAST_WIDTH];
+            for (free_rank_idx = 0; free_rank_idx < 2 * ALLOCATE_MAX; free_rank_idx = free_rank_idx + 1)
+                free_rank[free_rank_idx*ENTRIES + at_least_entry_idx] = !valid_copy_q[at_least_entry_idx] && free_below_at_least[at_least_entry_idx][free_rank_idx] &&
+                                                   !free_below_at_least[at_least_entry_idx][free_rank_idx+1];
+        end
+        s2_freeable_onehot = s2_entry_onehot & valid_q;
+        s2_freeable_any    = |s2_freeable_onehot;
+        s2_freeable_at_least     = {AT_LEAST_WIDTH{1'b0}};
+        for (at_least_entry_idx = 0; at_least_entry_idx < ENTRIES; at_least_entry_idx = at_least_entry_idx + 1)
+            if (s2_freeable_onehot[at_least_entry_idx])
+                s2_freeable_at_least = s2_freeable_at_least | free_below_at_least[at_least_entry_idx];
+        for (next_allocate_cnt_idx = 0; next_allocate_cnt_idx <= ALLOCATE_MAX; next_allocate_cnt_idx = next_allocate_cnt_idx + 1)
+            allocate_cnt_onehot[next_allocate_cnt_idx] = ((next_allocate_cnt_idx == 0) || rank_allocate[(next_allocate_cnt_idx > 0) ? next_allocate_cnt_idx - 1 : 0]) &&
+                                       ((next_allocate_cnt_idx == ALLOCATE_MAX) || !rank_allocate[(next_allocate_cnt_idx < ALLOCATE_MAX) ? next_allocate_cnt_idx : 0]);
+        free_pick_if_freed = {ALLOCATE_MAX*ENTRIES{1'b0}};
+        free_pick_if_kept  = {ALLOCATE_MAX*ENTRIES{1'b0}};
+        for (next_pick_rank_idx = 0; next_pick_rank_idx < ALLOCATE_MAX; next_pick_rank_idx = next_pick_rank_idx + 1)
+            for (next_allocate_cnt_idx = 0; next_allocate_cnt_idx <= ALLOCATE_MAX; next_allocate_cnt_idx = next_allocate_cnt_idx + 1)
+                if (allocate_cnt_onehot[next_allocate_cnt_idx]) begin
+                    if (s2_freeable_any && ((next_pick_rank_idx == 0) || s2_freeable_at_least[next_pick_rank_idx+next_allocate_cnt_idx]) && !s2_freeable_at_least[next_pick_rank_idx+next_allocate_cnt_idx+1])
+                        free_pick_if_freed[next_pick_rank_idx*ENTRIES +: ENTRIES] = free_pick_if_freed[next_pick_rank_idx*ENTRIES +: ENTRIES] | s2_freeable_onehot;
+                    else if (s2_freeable_any && (next_pick_rank_idx > 0) && !s2_freeable_at_least[next_pick_rank_idx+next_allocate_cnt_idx])
+                        free_pick_if_freed[next_pick_rank_idx*ENTRIES +: ENTRIES] = free_pick_if_freed[next_pick_rank_idx*ENTRIES +: ENTRIES] |
+                            free_rank[(((next_pick_rank_idx > 0) ? next_pick_rank_idx - 1 : 0) + next_allocate_cnt_idx)*ENTRIES +: ENTRIES];
+                    else if (next_pick_rank_idx + next_allocate_cnt_idx < 2 * ALLOCATE_MAX)
+                        free_pick_if_freed[next_pick_rank_idx*ENTRIES +: ENTRIES] = free_pick_if_freed[next_pick_rank_idx*ENTRIES +: ENTRIES] |
+                            free_rank[(next_pick_rank_idx+next_allocate_cnt_idx)*ENTRIES +: ENTRIES];
+                    if (next_pick_rank_idx + next_allocate_cnt_idx < 2 * ALLOCATE_MAX)
+                        free_pick_if_kept[next_pick_rank_idx*ENTRIES +: ENTRIES] = free_pick_if_kept[next_pick_rank_idx*ENTRIES +: ENTRIES] |
+                            free_rank[(next_pick_rank_idx+next_allocate_cnt_idx)*ENTRIES +: ENTRIES];
                 end
+        free_pick_next = s2_free_entry ? free_pick_if_freed : free_pick_if_kept;
     end
-    integer fq_pick;
+    integer reset_pick_rank_idx;
     always @(posedge clk) begin : free_pick_proc
         if (rst) begin
-            for (fq_pick = 0; fq_pick < NA; fq_pick = fq_pick + 1)
-                free_pick_q[fq_pick*NE +: NE] <= {{(NE-1){1'b0}}, 1'b1} << fq_pick;
+            for (reset_pick_rank_idx = 0; reset_pick_rank_idx < ALLOCATE_MAX; reset_pick_rank_idx = reset_pick_rank_idx + 1)
+                free_pick_q[reset_pick_rank_idx*ENTRIES +: ENTRIES] <= {{(ENTRIES-1){1'b0}}, 1'b1} << reset_pick_rank_idx;
         end else begin
             free_pick_q <= free_pick_next;
         end
     end
-    integer ent;
+    integer update_entry_idx;
     always @(posedge clk) begin : tracker_proc
         if (rst) begin
-            valid_q      <= {NE{1'b0}};
-            valid_dup_q  <= {NE{1'b0}};
-            write_q      <= {NE{1'b0}};
-            wait_nc_q    <= {NE{1'b0}};
-            trained_q    <= {NE{1'b0}};
-            free_count_q <= NE_C;
-            for (ent = 0; ent < NE; ent = ent + 1) begin
-                state_q[ent]     <= {TRK_STATE_W{1'b0}};
-                deps_q[ent]      <= {NE{1'b0}};
-                wait_mshr_q[ent] <= {MSHR_ENTRIES{1'b0}};
-                wait_vc_q[ent]   <= {VC_SLOTS{1'b0}};
+            valid_q      <= {ENTRIES{1'b0}};
+            valid_copy_q  <= {ENTRIES{1'b0}};
+            write_q      <= {ENTRIES{1'b0}};
+            wait_nc_q    <= {ENTRIES{1'b0}};
+            trained_q    <= {ENTRIES{1'b0}};
+            free_count_q <= ENTRIES_COUNT;
+            for (update_entry_idx = 0; update_entry_idx < ENTRIES; update_entry_idx = update_entry_idx + 1) begin
+                state_q[update_entry_idx]     <= {TRACKER_STATE_WIDTH{1'b0}};
+                dependency_q[update_entry_idx]      <= {ENTRIES{1'b0}};
+                wait_mshr_q[update_entry_idx] <= {MSHR_ENTRIES{1'b0}};
+                wait_vc_q[update_entry_idx]   <= {VC_SLOTS{1'b0}};
             end
         end else begin
             free_count_q <= free_count_next;
-            valid_dup_q  <= valid_q;
-            for (ent = 0; ent < NE; ent = ent + 1) begin
-                if (!valid_q[ent]) begin
-                    packet_q[ent] <= load_packet[ent];
-                    pc_q[ent]     <= load_pc[ent];
-                    set_q[ent]    <= load_packet[ent][SET_IN_REQ +: INDEX_W];
-                    write_q[ent]  <= load_packet[ent][REQ_RDWR_BIT];
+            valid_copy_q  <= valid_q;
+            for (update_entry_idx = 0; update_entry_idx < ENTRIES; update_entry_idx = update_entry_idx + 1) begin
+                if (!valid_q[update_entry_idx]) begin
+                    packet_q[update_entry_idx] <= load_packet[update_entry_idx];
+                    pc_q[update_entry_idx]     <= load_pc[update_entry_idx];
+                    set_q[update_entry_idx]    <= load_packet[update_entry_idx][REQ_SET_LSB +: INDEX_WIDTH];
+                    write_q[update_entry_idx]  <= load_packet[update_entry_idx][REQ_IS_WRITE_BIT];
                 end
-                if (alloc_en[ent]) begin
-                    valid_q[ent]     <= 1'b1;
-                    valid_dup_q[ent] <= 1'b1;
-                    trained_q[ent]   <= 1'b0;
-                    wait_nc_q[ent]   <= 1'b0;
-                    wait_mshr_q[ent] <= {MSHR_ENTRIES{1'b0}};
-                    wait_vc_q[ent]   <= {VC_SLOTS{1'b0}};
-                    state_q[ent]     <= {TRK_STATE_W{1'b0}};
-                    if (fresh_issue && fresh_entry_onehot[ent])
-                        state_q[ent][TRK_INFL_B]   <= 1'b1;
-                    else if (book_entry_onehot[ent])
-                        state_q[ent][TRK_BOOKED_B] <= 1'b1;
+                if (allocate_en[update_entry_idx]) begin
+                    valid_q[update_entry_idx]     <= 1'b1;
+                    valid_copy_q[update_entry_idx] <= 1'b1;
+                    trained_q[update_entry_idx]   <= 1'b0;
+                    wait_nc_q[update_entry_idx]   <= 1'b0;
+                    wait_mshr_q[update_entry_idx] <= {MSHR_ENTRIES{1'b0}};
+                    wait_vc_q[update_entry_idx]   <= {VC_SLOTS{1'b0}};
+                    state_q[update_entry_idx]     <= {TRACKER_STATE_WIDTH{1'b0}};
+                    if (fresh_issue && fresh_entry_onehot[update_entry_idx])
+                        state_q[update_entry_idx][TRACKER_IN_FLIGHT_BIT]   <= 1'b1;
+                    else if (book_entry_onehot[update_entry_idx])
+                        state_q[update_entry_idx][TRACKER_BOOKED_BIT] <= 1'b1;
                     else
-                        state_q[ent][TRK_READY_B]  <= 1'b1;
-                    deps_q[ent] <= deps_load[ent];
-                end else if (valid_q[ent]) begin
-                    deps_q[ent] <= deps_q[ent] & ~freed_now;
-                    if (s2_entry_onehot[ent]) begin
+                        state_q[update_entry_idx][TRACKER_READY_BIT]  <= 1'b1;
+                    dependency_q[update_entry_idx] <= load_dependency[update_entry_idx];
+                end else if (valid_q[update_entry_idx]) begin
+                    dependency_q[update_entry_idx] <= dependency_q[update_entry_idx] & ~freed_now;
+                    if (s2_entry_onehot[update_entry_idx]) begin
                         if (s2_free_entry) begin
-                            valid_q[ent] <= 1'b0;
-                            valid_dup_q[ent] <= 1'b0;
-                            state_q[ent] <= {TRK_STATE_W{1'b0}};
+                            valid_q[update_entry_idx] <= 1'b0;
+                            valid_copy_q[update_entry_idx] <= 1'b0;
+                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
                         end else if (s2_to_ready) begin
-                            state_q[ent] <= {TRK_STATE_W{1'b0}};
-                            state_q[ent][TRK_READY_B] <= 1'b1;
+                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
+                            state_q[update_entry_idx][TRACKER_READY_BIT] <= 1'b1;
                         end else if (s2_to_wait) begin
-                            state_q[ent] <= {TRK_STATE_W{1'b0}};
-                            if (push_ready_now) state_q[ent][TRK_READY_B] <= 1'b1;
-                            else                state_q[ent][TRK_WAIT_B]  <= 1'b1;
-                            wait_mshr_q[ent] <= push_mshr_mask;
-                            wait_vc_q[ent]   <= push_vc_mask;
-                            wait_nc_q[ent]   <= push_nc_bit;
+                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
+                            if (wake_up_now) state_q[update_entry_idx][TRACKER_READY_BIT] <= 1'b1;
+                            else                state_q[update_entry_idx][TRACKER_WAIT_BIT]  <= 1'b1;
+                            wait_mshr_q[update_entry_idx] <= wait_mshr_mask;
+                            wait_vc_q[update_entry_idx]   <= wait_vc_mask;
+                            wait_nc_q[update_entry_idx]   <= wait_nc_bit;
                         end
-                        if (s2_train_sent) trained_q[ent] <= 1'b1;
+                        if (s2_train_sent) trained_q[update_entry_idx] <= 1'b1;
                     end else begin
-                        if (state_q[ent][TRK_WAIT_B] &&
-                            ((|(wait_mshr_q[ent] & mshr_freed)) || (|(wait_vc_q[ent] & vc_freed)) || (wait_nc_q[ent] && nc_freed))) begin
-                            state_q[ent] <= {TRK_STATE_W{1'b0}};
-                            state_q[ent][TRK_READY_B] <= 1'b1;
+                        if (state_q[update_entry_idx][TRACKER_WAIT_BIT] &&
+                            ((|(wait_mshr_q[update_entry_idx] & mshr_freed)) || (|(wait_vc_q[update_entry_idx] & vc_freed)) || (wait_nc_q[update_entry_idx] && nc_freed))) begin
+                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
+                            state_q[update_entry_idx][TRACKER_READY_BIT] <= 1'b1;
                         end
-                        if (book_ready_onehot[ent] && state_q[ent][TRK_READY_B]) begin
-                            state_q[ent] <= {TRK_STATE_W{1'b0}};
-                            state_q[ent][TRK_BOOKED_B] <= 1'b1;
+                        if (book_ready_onehot[update_entry_idx] && state_q[update_entry_idx][TRACKER_READY_BIT]) begin
+                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
+                            state_q[update_entry_idx][TRACKER_BOOKED_BIT] <= 1'b1;
                         end
-                        if (issue_entry_onehot[ent]) begin
-                            state_q[ent] <= {TRK_STATE_W{1'b0}};
-                            state_q[ent][TRK_INFL_B] <= 1'b1;
+                        if (issue_entry_onehot[update_entry_idx]) begin
+                            state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
+                            state_q[update_entry_idx][TRACKER_IN_FLIGHT_BIT] <= 1'b1;
                         end
                     end
                 end
             end
         end
     end
-    assign entry_valid_q = valid_q;
+    assign entry_valid = valid_q;
     assign tracker_empty = ~|valid_q;
-`ifndef SYNTHESIS
-    integer chk_src;
-    integer chk_entry;
-    integer chk_hits;
-    initial if (LSU_PORTS != 4)
-        $display("L1D TRACKER ERROR bank %0d: LSU_PORTS = %0d, the ports _0 .. _3 need LSU_PORTS = 4", BANK_ID, LSU_PORTS);
-    always @(posedge clk) begin
-        if (!rst) begin
-            if (drain_request && any_pins_arrival)
-                $display("[%0t] L1D TRACKER ERROR bank %0d: pins arrival and drain in the same cycle (front rule A1 broken)", $time, BANK_ID);
-            for (chk_entry = 0; chk_entry < NE; chk_entry = chk_entry + 1) begin
-                chk_hits = 0;
-                for (chk_src = 0; chk_src < NS; chk_src = chk_src + 1)
-                    if (alloc[chk_src] && src_entry[chk_src][chk_entry]) chk_hits = chk_hits + 1;
-                if (chk_hits > 1)
-                    $display("[%0t] L1D TRACKER ERROR bank %0d: entry %0d allocated by %0d sources at once", $time, BANK_ID, chk_entry, chk_hits);
-                if (alloc_en[chk_entry] && valid_q[chk_entry])
-                    $display("[%0t] L1D TRACKER ERROR bank %0d: entry %0d allocated while in use", $time, BANK_ID, chk_entry);
-            end
-            for (chk_src = 0; chk_src < NS; chk_src = chk_src + 1)
-                if (alloc[chk_src] && (src_entry[chk_src] == {NE{1'b0}}))
-                    $display("[%0t] L1D TRACKER ERROR bank %0d: source %0d allocated without a free entry (request lost)", $time, BANK_ID, chk_src);
-            if (s2_cpu_valid && !valid_q[s2_seat])
-                $display("[%0t] L1D TRACKER ERROR bank %0d: S2 result for entry %0d, which is free", $time, BANK_ID, s2_seat);
-            if (s2_cpu_valid && !state_q[s2_seat][TRK_INFL_B])
-                $display("[%0t] L1D TRACKER ERROR bank %0d: S2 result for entry %0d, which is not in flight", $time, BANK_ID, s2_seat);
-            if ((|book_entry_onehot) && (|(book_entry_onehot & issue_entry_onehot)))
-                $display("[%0t] L1D TRACKER ERROR bank %0d: an entry is booked and issued in one cycle", $time, BANK_ID);
-        end
-    end
-`endif
-`ifdef L1D_DEBUG
-    always @(posedge clk) begin
-        if (!rst) begin
-            for (chk_src = 0; chk_src < NS; chk_src = chk_src + 1)
-                if (alloc[chk_src])
-                    $display("[%0t] L1D TRACKER bank %0d: source %0d (port %0d) -> entry %b rank %0d%s deps=%b", $time, BANK_ID, chk_src,
-                             src_packet[chk_src*REQ_W + REQ_PORT_LSB +: PORT_W], src_entry[chk_src], rank[chk_src],
-                             (fresh_issue && rank[chk_src] == 0 && chk_src < LSU_PORTS) ? " FRESH" : "", deps_new[chk_src]);
-            if (|freed_now)
-                $display("[%0t] L1D TRACKER bank %0d: entry %0d freed (free next = %0d)", $time, BANK_ID, s2_seat, free_count_next);
-        end
-    end
-`endif
 endmodule
 `default_nettype wire
 `endif

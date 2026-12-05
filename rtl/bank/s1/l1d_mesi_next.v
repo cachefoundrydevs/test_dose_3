@@ -16,41 +16,38 @@ module l1d_mesi_next (
         upgrade_needed  = 1'b0;
         snoop_hands_over_data = 1'b0;
         case (event_code)
-            EV_WRITE_HIT: begin
-                if (current_state == ST_E) begin
-                    next_state = ST_M; state_write_enable = 1'b1;
-                end else if (current_state == ST_S) begin
-                    next_state = ST_I; state_write_enable = 1'b1; upgrade_needed = 1'b1;
+            EVENT_WRITE_HIT: begin
+                if (current_state == STATE_EXCLUSIVE) begin
+                    next_state = STATE_MODIFIED; state_write_enable = 1'b1;
+                end else if (current_state == STATE_SHARED) begin
+                    next_state = STATE_INVALID; state_write_enable = 1'b1; upgrade_needed = 1'b1;
                 end
             end
-            EV_UNIQ_HIT: begin
-                if (current_state == ST_S) begin
-                    next_state = ST_I; state_write_enable = 1'b1; upgrade_needed = 1'b1;
+            EVENT_UNIQUE_HIT: begin
+                if (current_state == STATE_SHARED) begin
+                    next_state = STATE_INVALID; state_write_enable = 1'b1; upgrade_needed = 1'b1;
                 end
             end
-            EV_INSTALL: begin
-                next_state = install_state; state_write_enable = 1'b1;
-            end
-            EV_SNP_READ: begin
-                if (current_state != ST_I && current_state != ST_S) begin
-                    next_state  = ST_S; state_write_enable = 1'b1;
-                    snoop_hands_over_data = (current_state == ST_M);
+            EVENT_SNP_READ: begin
+                if (current_state != STATE_INVALID && current_state != STATE_SHARED) begin
+                    next_state  = STATE_SHARED; state_write_enable = 1'b1;
+                    snoop_hands_over_data = (current_state == STATE_MODIFIED);
                 end
             end
-            EV_SNP_INV: begin
-                if (current_state != ST_I) begin
-                    next_state  = ST_I; state_write_enable = 1'b1;
-                    snoop_hands_over_data = (current_state == ST_M);
+            EVENT_SNP_INV: begin
+                if (current_state != STATE_INVALID) begin
+                    next_state  = STATE_INVALID; state_write_enable = 1'b1;
+                    snoop_hands_over_data = (current_state == STATE_MODIFIED);
                 end
             end
-            EV_CLEAN: begin
-                if (current_state == ST_M) begin
-                    next_state = ST_E; state_write_enable = 1'b1;
+            EVENT_CLEAN: begin
+                if (current_state == STATE_MODIFIED) begin
+                    next_state = STATE_EXCLUSIVE; state_write_enable = 1'b1;
                 end
             end
-            EV_FLUSH: begin
-                if (current_state != ST_I) begin
-                    next_state = ST_I; state_write_enable = 1'b1;
+            EVENT_FLUSH: begin
+                if (current_state != STATE_INVALID) begin
+                    next_state = STATE_INVALID; state_write_enable = 1'b1;
                 end
             end
             default: ;

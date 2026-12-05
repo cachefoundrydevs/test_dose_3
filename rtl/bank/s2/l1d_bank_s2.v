@@ -7,487 +7,658 @@ module l1d_bank_s2 #(
     parameter BANK_ID = 0
 ) (
     clk, rst,
-    s2_valid, s2_kind, s2_seat, s2_req, s2_mid, s2_line, s2_sinv,
-    s2_hit, s2_scfail, s2_snp_hit, s2_hand, s2_way, s2_held, s2_swap, s2_kill,
-    s2_words, s2_lines, s2_tags, s2_st_be, s2_st_din,
-    s2_wbpend, s2_vvalid, s2_vdirty, s2_vshared, s2_vline, s2_slot,
-    s2_raw_hit, s2_pf_hit, s2_tag_blocked,
-    s2_data_synd, s2_data_fix, s2_data_ce, s2_data_ue,
-    s2_tag_synd, s2_tag_ce, s2_tag_ue,
+    s2_valid, s2_kind, s2_seat, s2_req, s2_mshr_id, s2_line_addr, s2_snp_inv,
+    s2_hit, s2_sc_fail, s2_snp_hit, s2_snp_hands_data, s2_way, s2_way_onehot_copy, s2_token_held, s2_refill_is_swap, s2_kill,
+    s2_kind_onehot_copy, s2_live_copy, s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel,
+    s2_load_words, s2_lines, s2_tags, s2_store_byte_en, s2_store_line_data,
+    s2_victim_wb_pend, s2_victim_valid, s2_victim_dirty, s2_victim_shared, s2_victim_line_addr, s2_victim_vc_slot,
+    s2_tag_hit, s2_pf_hit, s2_tag_blocked,
+    s2_data_syndrome, s2_data_granule_correctable, s2_data_way_correctable, s2_data_way_uncorrectable, s2_stored_check,
+    s2_tag_syndrome, s2_tag_correctable, s2_tag_uncorrectable,
     s2_seat_trained, s2_seat_pc,
-    q2_data,
-    mshr_hit, mshr_hid, mshr_hasd, mshr_can, mshr_aid, prefetch_can_allocate,
-    vc_hit, vc_slot, vc_state, vc_data, vc_dirty,
-    nc_can,
-    s2_refill, s2_maint, s2_st_wr, s2_tag_fix_wr, s2_write_way, s2_write_line, s2_write_tag,
-    s2_uniq, s2_amo1, s2_alloc_is_write, s2_alloc_no_response, s2_alloc_is_prefetch,
-    s2_line_answer, vec_release_valid, vec_release_slot,
-    line_q, st_merged,
-    act_valid, act_code, act_id,
-    s3_load, s2_pkt,
-    m_alloc, m_swap, vc_swap, n_alloc,
-    ev_lr, ev_sc, ev_wr, ev_amor, ev_amow, rsv_event_pulse,
+    s2_install_line_data,
+    mshr_hit, mshr_hit_entry_id, mshr_hit_has_data, mshr_can_allocate, mshr_allocate_entry_id, prefetch_can_allocate,
+    vc_hit, vc_hit_slot, vc_hit_slot_state, vc_hit_line_data, vc_hit_dirty,
+    nc_can_allocate,
+    s2_refill_install, s2_maintenance_valid, s2_line_wr, s2_tag_scrub_wr, s2_write_way, s2_write_way_onehot,
+    s2_store_or_refill_line, s2_store_or_refill_check, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag, s2_write_tag_check,
+    s2_needs_unique, s2_is_amo, s2_allocate_is_write, s2_allocate_no_response, s2_allocate_is_pf,
+    s2_line_answer, vector_release_valid, vector_release_slot,
+    s2_used_way_line,
+    s2_action_valid, s2_action_code, s2_action_wait_id,
+    s2_rsp_valid, s2_rsp_packet,
+    mshr_allocate, mshr_allocate_swap, vc_swap_start, nc_allocate,
+    s2_lr_completed, s2_sc_completed, s2_write_completed, s2_amo_read_completed, s2_amo_write_completed, reservation_event_pulse,
     snoop_response_valid, snoop_response_packet,
-    snp_act_valid, snp_act_code, snp_act_id,
-    vc_snp, vc_ins, vc_rel,
-    s3_amo_v, s3_line, s3_way, s3_old, s3_be, s3_off, s3_new,
-    s2_train_sent, train_valid, train_port, train_pc, train_addr, train_is_store, train_miss, train_pf_hit, train_no_train,
+    snp_action_valid, snp_action_code, snp_action_wait_id,
+    vc_snp_hit, vc_insert, vc_release,
+    s3_amo_valid, s3_line_addr, s3_way, s3_old_line, s3_amo_byte_en, s3_amo_byte_offset, s3_amo_new_word,
+    s2_train_sent, train_valid, train_port, train_pc, train_addr, train_triple_offset, train_is_store, train_miss, train_pf_hit, train_no_train,
     evict_valid, evict_line_addr,
-    pf_fb_valid, pf_fb_line_addr, pf_fb_result,
+    pf_feedback_valid, pf_feedback_line_addr, pf_feedback_result,
     ecc_correctable, ecc_uncorrectable
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
-    localparam [OFFSET_W-1:0] OFF0 = {OFFSET_W{1'b0}};
-    localparam [WRITE_DATA_WIDTH-1:0] SC_FAIL_W = {{(WRITE_DATA_WIDTH-1){1'b0}}, SC_FAIL};
-    localparam SYND_W  = WAYS * GRANULES * DATA_HAM_W;
-    localparam HSYND_W = GRANULES * DATA_HAM_W;
-    localparam FIX_W   = WAYS * GRANULES;
-    localparam TSYND_W = WAYS * TAG_HAM_W;
+    localparam [WRITE_DATA_WIDTH-1:0] SC_FAIL_DATA_WORD = {{(WRITE_DATA_WIDTH-1){1'b0}}, SC_RESULT_FAIL};
+    localparam ALL_WAYS_SYNDROME_WIDTH  = WAYS * GRANULES * DATA_HAMMING_WIDTH;
+    localparam HIT_WAY_SYNDROME_WIDTH = GRANULES * DATA_HAMMING_WIDTH;
+    localparam TRAIN_PAGE_OFFSET_WIDTH = $clog2(`L1D_PF_PAGE_BYTES);
+    localparam TRAIN_TRIPLE_WIDTH = TRAIN_PAGE_OFFSET_WIDTH + 2;
+    localparam ALL_WAYS_FIXABLE_WIDTH   = WAYS * GRANULES;
+    localparam ALL_TAG_SYNDROME_WIDTH = WAYS * TAG_HAMMING_WIDTH;
+    localparam S2_WAY_COPIES = GRANULES + 4;
+    localparam WAY_COPY_LOAD_WORD     = GRANULES;
+    localparam WAY_COPY_ECC      = GRANULES + 1;
+    localparam WAY_COPY_CONTROL     = GRANULES + 2;
+    localparam WAY_COPY_AMO      = GRANULES + 3;
+    localparam S2_LIVE_COPIES = GRANULES + 2;
+    localparam STORED_CHECK_WIDTH = WAYS * GRANULES * (DATA_HAMMING_WIDTH + 1);
+    localparam SCRUB_CHECK_WIDTH  = GRANULES * (DATA_HAMMING_WIDTH + 1);
+    function integer find_data_bit_position;
+        input integer data_bit_idx;
+        integer candidate_position;
+        integer data_positions_seen;
+        integer candidate_is_power_of_two;
+        integer power_idx;
+        begin
+            find_data_bit_position = 0;
+            data_positions_seen         = 0;
+            for (candidate_position = 1; candidate_position <= GRANULE_DATA_WIDTH + DATA_HAMMING_WIDTH; candidate_position = candidate_position + 1) begin
+                candidate_is_power_of_two = 0;
+                for (power_idx = 0; power_idx <= DATA_HAMMING_WIDTH; power_idx = power_idx + 1)
+                    if (candidate_position == (1 << power_idx)) candidate_is_power_of_two = 1;
+                if (candidate_is_power_of_two == 0) begin
+                    if (data_positions_seen == data_bit_idx) find_data_bit_position = candidate_position;
+                    data_positions_seen = data_positions_seen + 1;
+                end
+            end
+        end
+    endfunction
+    function [(1 << DATA_HAMMING_WIDTH)-1:0] build_data_position_mask;
+        input integer unused_input;
+        integer data_bit_idx;
+        begin
+            build_data_position_mask = {(1 << DATA_HAMMING_WIDTH){1'b0}};
+            for (data_bit_idx = 0; data_bit_idx < GRANULE_DATA_WIDTH; data_bit_idx = data_bit_idx + 1)
+                build_data_position_mask[find_data_bit_position(data_bit_idx)] = 1'b1;
+        end
+    endfunction
+    localparam [(1 << DATA_HAMMING_WIDTH)-1:0] DATA_POSITION_MASK = build_data_position_mask(0);
     input  wire                        clk;
     input  wire                        rst;
     input  wire                        s2_valid;
     input  wire [1:0]                  s2_kind;
-    input  wire [SEAT_W-1:0]           s2_seat;
-    input  wire [REQ_W-1:0]            s2_req;
-    input  wire [MSHR_ID_W-1:0]        s2_mid;
-    input  wire [LINE_ADDR_W-1:0]      s2_line;
-    input  wire                        s2_sinv;
+    input  wire [SEAT_IDX_WIDTH-1:0]           s2_seat;
+    input  wire [REQ_WIDTH-1:0]            s2_req;
+    input  wire [MSHR_ID_WIDTH-1:0]        s2_mshr_id;
+    input  wire [LINE_ADDR_WIDTH-1:0]      s2_line_addr;
+    input  wire                        s2_snp_inv;
     input  wire                        s2_hit;
-    input  wire                        s2_scfail;
+    input  wire                        s2_sc_fail;
     input  wire                        s2_snp_hit;
-    input  wire                        s2_hand;
-    input  wire [WAY_W-1:0]            s2_way;
-    input  wire                        s2_held;
-    input  wire                        s2_swap;
+    input  wire                        s2_snp_hands_data;
+    input  wire [WAY_WIDTH-1:0]            s2_way;
+    input  wire [S2_WAY_COPIES*WAYS-1:0] s2_way_onehot_copy;
+    input  wire [LINE_BYTES-1:0]       s2_new_byte_sel;
+    input  wire [LINE_BYTES-1:0]       s2_keep_byte_sel;
+    input  wire [GRANULES*WAYS-1:0]    s2_keep_way_sel;
+    input  wire                        s2_token_held;
+    input  wire                        s2_refill_is_swap;
     input  wire                        s2_kill;
-    input  wire [WAYS*WRITE_DATA_WIDTH-1:0] s2_words;
-    input  wire [WAYS*LINE_W-1:0]      s2_lines;
-    input  wire [WAYS*TAG_W-1:0]       s2_tags;
-    input  wire [LINE_BYTES-1:0]       s2_st_be;
-    input  wire [LINE_W-1:0]           s2_st_din;
-    input  wire                        s2_wbpend;
-    input  wire                        s2_vvalid;
-    input  wire                        s2_vdirty;
-    input  wire                        s2_vshared;
-    input  wire [LINE_ADDR_W-1:0]      s2_vline;
-    input  wire [VC_ID_W-1:0]          s2_slot;
-    input  wire                        s2_raw_hit;
+    input  wire [KIND_SNOOP:KIND_LSU]        s2_kind_onehot_copy;
+    input  wire [S2_LIVE_COPIES-1:0]   s2_live_copy;
+    input  wire [WAYS*WRITE_DATA_WIDTH-1:0] s2_load_words;
+    input  wire [WAYS*LINE_WIDTH-1:0]      s2_lines;
+    input  wire [WAYS*TAG_WIDTH-1:0]       s2_tags;
+    input  wire [LINE_BYTES-1:0]       s2_store_byte_en;
+    input  wire [LINE_WIDTH-1:0]           s2_store_line_data;
+    input  wire                        s2_victim_wb_pend;
+    input  wire                        s2_victim_valid;
+    input  wire                        s2_victim_dirty;
+    input  wire                        s2_victim_shared;
+    input  wire [LINE_ADDR_WIDTH-1:0]      s2_victim_line_addr;
+    input  wire [VC_ID_WIDTH-1:0]          s2_victim_vc_slot;
+    input  wire                        s2_tag_hit;
     input  wire                        s2_pf_hit;
     input  wire                        s2_tag_blocked;
-    input  wire [SYND_W-1:0]           s2_data_synd;
-    input  wire [FIX_W-1:0]            s2_data_fix;
-    input  wire [WAYS-1:0]             s2_data_ce;
-    input  wire [WAYS-1:0]             s2_data_ue;
-    input  wire [TSYND_W-1:0]          s2_tag_synd;
-    input  wire [WAYS-1:0]             s2_tag_ce;
-    input  wire [WAYS-1:0]             s2_tag_ue;
+    input  wire [ALL_WAYS_SYNDROME_WIDTH-1:0]           s2_data_syndrome;
+    input  wire [ALL_WAYS_FIXABLE_WIDTH-1:0]            s2_data_granule_correctable;
+    input  wire [WAYS-1:0]             s2_data_way_correctable;
+    input  wire [WAYS-1:0]             s2_data_way_uncorrectable;
+    input  wire [STORED_CHECK_WIDTH-1:0]   s2_stored_check;
+    input  wire [ALL_TAG_SYNDROME_WIDTH-1:0]          s2_tag_syndrome;
+    input  wire [WAYS-1:0]             s2_tag_correctable;
+    input  wire [WAYS-1:0]             s2_tag_uncorrectable;
     input  wire                        s2_seat_trained;
-    input  wire [PC_W-1:0]             s2_seat_pc;
-    input  wire [LINE_W-1:0]           q2_data;
+    input  wire [PC_WIDTH-1:0]             s2_seat_pc;
+    input  wire [LINE_WIDTH-1:0]           s2_install_line_data;
     input  wire                        mshr_hit;
-    input  wire [MSHR_ID_W-1:0]        mshr_hid;
-    input  wire                        mshr_hasd;
-    input  wire                        mshr_can;
-    input  wire [MSHR_ID_W-1:0]        mshr_aid;
+    input  wire [MSHR_ID_WIDTH-1:0]        mshr_hit_entry_id;
+    input  wire                        mshr_hit_has_data;
+    input  wire                        mshr_can_allocate;
+    input  wire [MSHR_ID_WIDTH-1:0]        mshr_allocate_entry_id;
     input  wire                        prefetch_can_allocate;
     input  wire                        vc_hit;
-    input  wire [VC_ID_W-1:0]          vc_slot;
-    input  wire [2:0]                  vc_state;
-    input  wire [LINE_W-1:0]           vc_data;
-    input  wire                        vc_dirty;
-    input  wire                        nc_can;
-    output wire                        s2_refill;
-    output wire                        s2_maint;
-    output wire                        s2_st_wr;
-    output wire                        s2_tag_fix_wr;
-    output wire [WAY_W-1:0]            s2_write_way;
-    output wire [LINE_W-1:0]           s2_write_line;
-    output wire [TAG_W-1:0]            s2_write_tag;
-    output wire                        s2_uniq;
-    output wire                        s2_amo1;
-    output wire                        s2_alloc_is_write;
-    output wire                        s2_alloc_no_response;
-    output wire                        s2_alloc_is_prefetch;
-    output wire [LINE_W-1:0]           s2_line_answer;
-    output wire                        vec_release_valid;
-    output wire [VEC_SLOT_W-1:0]       vec_release_slot;
-    output reg  [LINE_W-1:0]           line_q;
-    output reg  [LINE_W-1:0]           st_merged;
-    output reg                         act_valid;
-    output reg  [2:0]                  act_code;
-    output reg  [WID_W-1:0]            act_id;
-    output reg                         s3_load;
-    output wire [RESP_W-1:0]           s2_pkt;
-    output reg                         m_alloc;
-    output reg                         m_swap;
-    output reg                         vc_swap;
-    output reg                         n_alloc;
-    output wire                        ev_lr;
-    output wire                        ev_sc;
-    output wire                        ev_wr;
-    output wire                        ev_amor;
-    output wire                        ev_amow;
-    output wire                        rsv_event_pulse;
+    input  wire [VC_ID_WIDTH-1:0]          vc_hit_slot;
+    input  wire [2:0]                  vc_hit_slot_state;
+    input  wire [LINE_WIDTH-1:0]           vc_hit_line_data;
+    input  wire                        vc_hit_dirty;
+    input  wire                        nc_can_allocate;
+    output wire                        s2_refill_install;
+    output wire                        s2_maintenance_valid;
+    output wire                        s2_line_wr;
+    output wire                        s2_tag_scrub_wr;
+    output wire [WAY_WIDTH-1:0]            s2_write_way;
+    output wire [WAYS-1:0]             s2_write_way_onehot;
+    output reg  [LINE_WIDTH-1:0]           s2_store_or_refill_line;
+    output wire [SCRUB_CHECK_WIDTH-1:0]    s2_store_or_refill_check;
+    output wire [LINE_WIDTH-1:0]           s2_scrub_line;
+    output wire [SCRUB_CHECK_WIDTH-1:0]    s2_scrub_check;
+    output wire [GRANULES-1:0]         s2_scrub_granule_mask;
+    output wire [TAG_WIDTH-1:0]            s2_write_tag;
+    output wire [TAG_HAMMING_WIDTH:0]      s2_write_tag_check;
+    output wire                        s2_needs_unique;
+    output wire                        s2_is_amo;
+    output wire                        s2_allocate_is_write;
+    output wire                        s2_allocate_no_response;
+    output wire                        s2_allocate_is_pf;
+    output wire [LINE_WIDTH-1:0]           s2_line_answer;
+    output wire                        vector_release_valid;
+    output wire [VECTOR_SLOT_IDX_WIDTH-1:0]       vector_release_slot;
+    output reg  [LINE_WIDTH-1:0]           s2_used_way_line;
+    output reg                         s2_action_valid;
+    output reg  [2:0]                  s2_action_code;
+    output reg  [WAIT_ID_WIDTH-1:0]            s2_action_wait_id;
+    output reg                         s2_rsp_valid;
+    output wire [RSP_WIDTH-1:0]           s2_rsp_packet;
+    output reg                         mshr_allocate;
+    output reg                         mshr_allocate_swap;
+    output reg                         vc_swap_start;
+    output reg                         nc_allocate;
+    output wire                        s2_lr_completed;
+    output wire                        s2_sc_completed;
+    output wire                        s2_write_completed;
+    output wire                        s2_amo_read_completed;
+    output wire                        s2_amo_write_completed;
+    output wire                        reservation_event_pulse;
     output wire                        snoop_response_valid;
-    output wire [SNPR_W-1:0]           snoop_response_packet;
-    output reg                         snp_act_valid;
-    output reg  [1:0]                  snp_act_code;
-    output reg  [WID_W-1:0]            snp_act_id;
-    output reg                         vc_snp;
-    output wire                        vc_ins;
-    output wire                        vc_rel;
-    output reg                         s3_amo_v;
-    output reg  [LINE_ADDR_W-1:0]      s3_line;
-    output reg  [WAY_W-1:0]            s3_way;
-    output reg  [LINE_W-1:0]           s3_old;
-    output reg  [LINE_BYTES-1:0]       s3_be;
-    output reg  [OFFSET_W-1:0]         s3_off;
-    output reg  [WRITE_DATA_WIDTH-1:0] s3_new;
+    output wire [SNP_RSP_WIDTH-1:0]           snoop_response_packet;
+    output reg                         snp_action_valid;
+    output reg  [1:0]                  snp_action_code;
+    output reg  [WAIT_ID_WIDTH-1:0]            snp_action_wait_id;
+    output reg                         vc_snp_hit;
+    output wire                        vc_insert;
+    output wire                        vc_release;
+    output reg                         s3_amo_valid;
+    output reg  [LINE_ADDR_WIDTH-1:0]      s3_line_addr;
+    output reg  [WAY_WIDTH-1:0]            s3_way;
+    output reg  [LINE_WIDTH-1:0]           s3_old_line;
+    output reg  [LINE_BYTES-1:0]       s3_amo_byte_en;
+    output reg  [OFFSET_WIDTH-1:0]         s3_amo_byte_offset;
+    output reg  [WRITE_DATA_WIDTH-1:0] s3_amo_new_word;
     output wire                        s2_train_sent;
     output reg                         train_valid;
-    output reg  [PORT_W-1:0]           train_port;
-    output reg  [PC_W-1:0]             train_pc;
-    output reg  [ADDR_W-1:0]           train_addr;
+    output reg  [PORT_IDX_WIDTH-1:0]           train_port;
+    output reg  [PC_WIDTH-1:0]             train_pc;
+    output reg  [ADDR_WIDTH-1:0]           train_addr;
+    output reg  [TRAIN_TRIPLE_WIDTH-1:0]   train_triple_offset;
     output reg                         train_is_store;
     output reg                         train_miss;
     output reg                         train_pf_hit;
     output reg                         train_no_train;
     output reg                         evict_valid;
-    output reg  [LINE_ADDR_W-1:0]      evict_line_addr;
-    output reg                         pf_fb_valid;
-    output reg  [LINE_ADDR_W-1:0]      pf_fb_line_addr;
-    output reg  [1:0]                  pf_fb_result;
+    output reg  [LINE_ADDR_WIDTH-1:0]      evict_line_addr;
+    output reg                         pf_feedback_valid;
+    output reg  [LINE_ADDR_WIDTH-1:0]      pf_feedback_line_addr;
+    output reg  [1:0]                  pf_feedback_result;
     output reg                         ecc_correctable;
     output reg                         ecc_uncorrectable;
     wire               s2_lsu;
     wire               s2_pf;
-    wire               s2_pfu;
-    wire               s2_pf_op;
+    wire               s2_pf_unique;
+    wire               s2_lsu_pf;
     wire               s2_cpu;
     wire               s2_live;
-    wire               s2_line_op;
-    wire               s2_cache;
+    wire               s2_whole_line_access;
+    wire               s2_cacheable;
     wire               s2_store;
-    wire               s2_amo;
-    wire               s2_seq;
+    wire               s2_is_atomic;
+    wire               s2_read_modify_write;
     wire               s2_is_lr;
     wire               s2_is_sc;
-    wire [ADDR_W-1:0]  s2_addr;
-    wire [OFFSET_W-1:0]         s2_off;
-    wire [MEM_SIZE_BITS-1:0]    s2_size;
-    wire [MASTER_ID_BITS-1:0]   s2_mstid;
-    wire [IDX_BITS-1:0]         s2_idx;
-    wire [PORT_W-1:0]           s2_port;
-    wire [WRITE_DATA_WIDTH-1:0] s2_wdata;
-    assign s2_lsu     = s2_valid && (s2_kind == K_LSU);
+    wire [ADDR_WIDTH-1:0]  s2_addr;
+    wire [OFFSET_WIDTH-1:0]         s2_byte_offset;
+    wire [ACCESS_SIZE_WIDTH-1:0]    s2_access_size;
+    wire [MASTER_ID_WIDTH-1:0]   s2_master_id;
+    wire [ROB_IDX_WIDTH-1:0]         s2_rob_idx;
+    wire [PORT_IDX_WIDTH-1:0]           s2_port;
+    wire [WRITE_DATA_WIDTH-1:0] s2_store_data;
+    assign s2_lsu     = s2_kind_onehot_copy[KIND_LSU];
     assign s2_pf      = s2_req[REQ_PF_BIT];
-    assign s2_pfu     = s2_req[REQ_PFU_BIT];
-    assign s2_pf_op   = s2_lsu && s2_pf;
+    assign s2_pf_unique     = s2_req[REQ_PF_UNIQUE_BIT];
+    assign s2_lsu_pf   = s2_lsu && s2_pf;
     assign s2_cpu     = s2_lsu && !s2_pf;
-    assign s2_live    = s2_cpu && !s2_kill;
-    assign s2_line_op = s2_req[REQ_LINE_BIT];
-    assign s2_cache   = s2_req[REQ_CACHE_BIT];
-    assign s2_store   = (s2_req[REQ_RDWR_BIT] == OP_WRITE);
-    assign s2_amo     = s2_req[REQ_AMO_BIT];
-    assign s2_seq     = s2_req[REQ_SEQ_BIT];
-    assign s2_is_lr   = s2_amo && !s2_seq && !s2_store;
-    assign s2_is_sc   = s2_amo && !s2_seq &&  s2_store;
-    assign s2_amo1    = s2_amo && s2_seq;
-    assign s2_addr    = s2_req[REQ_ADDR_LSB +: ADDR_W];
-    assign s2_off     = s2_addr[OFFSET_W-1:0];
-    assign s2_size    = s2_req[REQ_SIZE_LSB +: MEM_SIZE_BITS];
-    assign s2_mstid   = s2_req[REQ_MID_LSB +: MASTER_ID_BITS];
-    assign s2_idx     = s2_req[REQ_IDX_LSB +: IDX_BITS];
-    assign s2_port    = s2_req[REQ_PORT_LSB +: PORT_W];
-    assign s2_wdata   = s2_req[REQ_DATA_LSB +: WRITE_DATA_WIDTH];
-    assign s2_uniq               = s2_pf ? s2_pfu : (s2_store || s2_amo);
-    assign s2_alloc_is_write     = s2_req[REQ_RDWR_BIT] && !s2_amo1 && !s2_line_op;
-    assign s2_alloc_no_response  = s2_amo1 || s2_line_op || s2_pf;
-    assign s2_alloc_is_prefetch  = s2_pf;
+    assign s2_live    = s2_live_copy[GRANULES];
+    assign s2_whole_line_access = s2_req[REQ_WHOLE_LINE_BIT];
+    assign s2_cacheable   = s2_req[REQ_CACHEABLE_BIT];
+    assign s2_store   = (s2_req[REQ_IS_WRITE_BIT] == OPERATION_WRITE);
+    assign s2_is_atomic     = s2_req[REQ_AMO_BIT];
+    assign s2_read_modify_write     = s2_req[REQ_READ_MODIFY_WRITE_BIT];
+    assign s2_is_lr   = s2_is_atomic && !s2_read_modify_write && !s2_store;
+    assign s2_is_sc   = s2_is_atomic && !s2_read_modify_write &&  s2_store;
+    assign s2_is_amo    = s2_is_atomic && s2_read_modify_write;
+    assign s2_addr    = s2_req[REQ_ADDR_LSB +: ADDR_WIDTH];
+    wire [TRAIN_TRIPLE_WIDTH-1:0] s2_triple_offset = {2'b00, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0]}
+                                                   + {1'b0, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0], 1'b0};
+    assign s2_byte_offset     = s2_addr[OFFSET_WIDTH-1:0];
+    assign s2_access_size    = s2_req[REQ_SIZE_LSB +: ACCESS_SIZE_WIDTH];
+    assign s2_master_id   = s2_req[REQ_MASTER_ID_LSB +: MASTER_ID_WIDTH];
+    assign s2_rob_idx     = s2_req[REQ_ROB_IDX_LSB +: ROB_IDX_WIDTH];
+    assign s2_port    = s2_req[REQ_PORT_LSB +: PORT_IDX_WIDTH];
+    assign s2_store_data   = s2_req[REQ_DATA_LSB +: WRITE_DATA_WIDTH];
+    assign s2_needs_unique               = s2_pf ? s2_pf_unique : (s2_store || s2_is_atomic);
+    assign s2_allocate_is_write     = s2_req[REQ_IS_WRITE_BIT] && !s2_is_amo && !s2_whole_line_access;
+    assign s2_allocate_no_response  = s2_is_amo || s2_whole_line_access || s2_pf;
+    assign s2_allocate_is_pf  = s2_pf;
     wire s2_snp;
-    assign s2_refill = s2_valid && (s2_kind == K_REFILL) && !s2_held;
-    assign s2_maint  = s2_valid && (s2_kind == K_MAINT);
-    assign s2_snp    = s2_valid && (s2_kind == K_SNOOP);
-    integer lw;
+    assign s2_refill_install = s2_kind_onehot_copy[KIND_REFILL] && !s2_token_held;
+    assign s2_maintenance_valid  = s2_kind_onehot_copy[KIND_MAINTENANCE];
+    assign s2_snp    = s2_kind_onehot_copy[KIND_SNOOP];
+    integer line_way_idx;
+    integer line_granule_idx;
     always @* begin
-        line_q = {LINE_W{1'b0}};
-        for (lw = 0; lw < WAYS; lw = lw + 1)
-            line_q = line_q | ({LINE_W{s2_way == lw}} & s2_lines[lw*LINE_W +: LINE_W]);
-    end
-    integer mb;
-    always @* begin
-        for (mb = 0; mb < LINE_BYTES; mb = mb + 1)
-            st_merged[mb*8 +: 8] = s2_st_be[mb] ? s2_st_din[mb*8 +: 8] : line_q[mb*8 +: 8];
+        s2_used_way_line = {LINE_WIDTH{1'b0}};
+        for (line_granule_idx = 0; line_granule_idx < GRANULES; line_granule_idx = line_granule_idx + 1) begin
+            for (line_way_idx = 0; line_way_idx < WAYS; line_way_idx = line_way_idx + 1) begin
+                s2_used_way_line[line_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH] = s2_used_way_line[line_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH] |
+                    ({GRANULE_DATA_WIDTH{s2_way_onehot_copy[line_granule_idx*WAYS + line_way_idx]}} &
+                     s2_lines[line_way_idx*LINE_WIDTH + line_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]);
+            end
+        end
     end
     wire [WAYS-1:0] hit_way_onehot;
     generate
         genvar hit_way_idx;
         for (hit_way_idx = 0; hit_way_idx < WAYS; hit_way_idx = hit_way_idx + 1) begin : g_hit_way_onehot
-            assign hit_way_onehot[hit_way_idx] = (s2_way == hit_way_idx);
+            assign hit_way_onehot[hit_way_idx] = s2_way_onehot_copy[WAY_COPY_AMO*WAYS + hit_way_idx];
         end
     endgenerate
-    reg  [HSYND_W-1:0] hit_synd;
-    reg  [GRANULES-1:0] hit_fix;
-    reg                hit_data_ce;
-    reg                hit_data_ue;
-    integer ew;
+    reg  [HIT_WAY_SYNDROME_WIDTH-1:0] hit_syndromes;
+    reg  [GRANULES-1:0] hit_fixable;
+    reg                hit_data_correctable;
+    reg                hit_data_uncorrectable;
+    reg  [SCRUB_CHECK_WIDTH-1:0] hit_stored_check;
+    integer ecc_way_idx;
     always @* begin
-        hit_synd    = {HSYND_W{1'b0}};
-        hit_fix     = {GRANULES{1'b0}};
-        hit_data_ce = 1'b0;
-        hit_data_ue = 1'b0;
-        for (ew = 0; ew < WAYS; ew = ew + 1) begin
-            hit_synd    = hit_synd    | ({HSYND_W{s2_way == ew}}  & s2_data_synd[ew*HSYND_W +: HSYND_W]);
-            hit_fix     = hit_fix     | ({GRANULES{s2_way == ew}} & s2_data_fix[ew*GRANULES +: GRANULES]);
-            hit_data_ce = hit_data_ce | ((s2_way == ew) & s2_data_ce[ew]);
-            hit_data_ue = hit_data_ue | ((s2_way == ew) & s2_data_ue[ew]);
+        hit_syndromes    = {HIT_WAY_SYNDROME_WIDTH{1'b0}};
+        hit_fixable     = {GRANULES{1'b0}};
+        hit_data_correctable = 1'b0;
+        hit_data_uncorrectable = 1'b0;
+        hit_stored_check = {SCRUB_CHECK_WIDTH{1'b0}};
+        for (ecc_way_idx = 0; ecc_way_idx < WAYS; ecc_way_idx = ecc_way_idx + 1) begin
+            hit_syndromes    = hit_syndromes    | ({HIT_WAY_SYNDROME_WIDTH{s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx]}}  & s2_data_syndrome[ecc_way_idx*HIT_WAY_SYNDROME_WIDTH +: HIT_WAY_SYNDROME_WIDTH]);
+            hit_stored_check = hit_stored_check | ({SCRUB_CHECK_WIDTH{s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx]}} &
+                                                   s2_stored_check[ecc_way_idx*SCRUB_CHECK_WIDTH +: SCRUB_CHECK_WIDTH]);
+            hit_fixable     = hit_fixable     | ({GRANULES{s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx]}} & s2_data_granule_correctable[ecc_way_idx*GRANULES +: GRANULES]);
+            hit_data_correctable = hit_data_correctable | (s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx] & s2_data_way_correctable[ecc_way_idx]);
+            hit_data_uncorrectable = hit_data_uncorrectable | (s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx] & s2_data_way_uncorrectable[ecc_way_idx]);
         end
     end
-    reg  [WAYS-1:0]    tag_fix_onehot;
-    reg                tag_fix_seen;
-    reg  [WAY_W-1:0]   tag_fix_way;
-    reg  [TAG_W-1:0]   tag_err_tag;
-    reg  [TAG_HAM_W-1:0] tag_err_synd;
-    wire               tag_fix_valid;
-    wire               tag_ue_any;
-    integer tw;
+    reg  [WAYS-1:0]    tag_scrub_way_onehot;
+    reg                tag_scrub_seen;
+    reg  [WAY_WIDTH-1:0]   tag_scrub_way;
+    reg  [TAG_WIDTH-1:0]   tag_scrub_raw_tag;
+    reg  [TAG_HAMMING_WIDTH-1:0] tag_scrub_syndrome;
+    wire               tag_correctable_any;
+    wire               tag_uncorrectable_any;
+    integer tag_way_idx;
     always @* begin
-        tag_fix_seen = 1'b0;
-        tag_fix_way  = {WAY_W{1'b0}};
-        tag_err_tag  = {TAG_W{1'b0}};
-        tag_err_synd = {TAG_HAM_W{1'b0}};
-        for (tw = 0; tw < WAYS; tw = tw + 1) begin
-            tag_fix_onehot[tw] = s2_tag_ce[tw] & ~tag_fix_seen;
-            tag_fix_seen       = tag_fix_seen | s2_tag_ce[tw];
-            tag_fix_way        = tag_fix_way  | ({WAY_W{tag_fix_onehot[tw]}} & tw[WAY_W-1:0]);
-            tag_err_tag        = tag_err_tag  | ({TAG_W{tag_fix_onehot[tw]}} & s2_tags[tw*TAG_W +: TAG_W]);
-            tag_err_synd       = tag_err_synd | ({TAG_HAM_W{tag_fix_onehot[tw]}} & s2_tag_synd[tw*TAG_HAM_W +: TAG_HAM_W]);
+        tag_scrub_seen = 1'b0;
+        tag_scrub_way  = {WAY_WIDTH{1'b0}};
+        tag_scrub_raw_tag  = {TAG_WIDTH{1'b0}};
+        tag_scrub_syndrome = {TAG_HAMMING_WIDTH{1'b0}};
+        for (tag_way_idx = 0; tag_way_idx < WAYS; tag_way_idx = tag_way_idx + 1) begin
+            tag_scrub_way_onehot[tag_way_idx] = s2_tag_correctable[tag_way_idx] & ~tag_scrub_seen;
+            tag_scrub_seen       = tag_scrub_seen | s2_tag_correctable[tag_way_idx];
+            tag_scrub_way        = tag_scrub_way  | ({WAY_WIDTH{tag_scrub_way_onehot[tag_way_idx]}} & tag_way_idx[WAY_WIDTH-1:0]);
+            tag_scrub_raw_tag        = tag_scrub_raw_tag  | ({TAG_WIDTH{tag_scrub_way_onehot[tag_way_idx]}} & s2_tags[tag_way_idx*TAG_WIDTH +: TAG_WIDTH]);
+            tag_scrub_syndrome       = tag_scrub_syndrome | ({TAG_HAMMING_WIDTH{tag_scrub_way_onehot[tag_way_idx]}} & s2_tag_syndrome[tag_way_idx*TAG_HAMMING_WIDTH +: TAG_HAMMING_WIDTH]);
         end
     end
-    assign tag_fix_valid = |s2_tag_ce;
-    assign tag_ue_any    = |s2_tag_ue;
-    wire ecc_data_fix;
-    wire ecc_data_ue;
-    wire ecc_tag_blk;
-    wire ecc_tag_fix_wr;
-    wire ecc_tag_ue;
+    assign tag_correctable_any = |s2_tag_correctable;
+    assign tag_uncorrectable_any    = |s2_tag_uncorrectable;
+    wire ecc_data_scrub;
+    wire ecc_data_uncorrectable;
+    wire ecc_tag_blocked;
+    wire ecc_tag_scrub_wr;
+    wire ecc_tag_uncorrectable;
     wire            live_cacheable_hit;
-    wire [WAYS-1:0] way_data_fix_flag;
-    wire [WAYS-1:0] way_data_ue_flag;
-    assign live_cacheable_hit = s2_live && s2_cache && s2_hit;
-    assign way_data_fix_flag  = {WAYS{live_cacheable_hit}} & s2_data_ce & ~s2_data_ue;
-    assign way_data_ue_flag   = {WAYS{live_cacheable_hit}} & s2_data_ue;
-    assign ecc_data_ue    = |(hit_way_onehot & way_data_ue_flag);
-    assign ecc_data_fix   = |(hit_way_onehot & way_data_fix_flag);
-    assign ecc_tag_blk    = s2_live && s2_tag_blocked;
-    assign ecc_tag_fix_wr = ecc_tag_blk && tag_fix_valid;
-    assign ecc_tag_ue     = ecc_tag_blk && !tag_fix_valid && tag_ue_any;
-    wire [LINE_W-1:0] fixed_line;
-    wire [TAG_W-1:0]  fixed_tag;
+    wire [WAYS-1:0] way_data_scrub_flag;
+    wire [WAYS-1:0] way_data_uncorrectable_flag;
+    assign live_cacheable_hit = s2_live && s2_cacheable && s2_hit;
+    assign way_data_scrub_flag  = {WAYS{live_cacheable_hit}} & s2_data_way_correctable & ~s2_data_way_uncorrectable;
+    assign way_data_uncorrectable_flag   = {WAYS{live_cacheable_hit}} & s2_data_way_uncorrectable;
+    assign ecc_data_uncorrectable    = |(s2_way_onehot_copy[WAY_COPY_CONTROL*WAYS +: WAYS] & way_data_uncorrectable_flag);
+    assign ecc_data_scrub   = |(s2_way_onehot_copy[WAY_COPY_CONTROL*WAYS +: WAYS] & way_data_scrub_flag);
+    assign ecc_tag_blocked    = s2_live_copy[GRANULES + 1] && s2_tag_blocked;
+    assign ecc_tag_scrub_wr = ecc_tag_blocked && tag_correctable_any;
+    assign ecc_tag_uncorrectable     = ecc_tag_blocked && !tag_correctable_any && tag_uncorrectable_any;
+    wire [TAG_WIDTH-1:0]  scrub_fixed_tag;
     generate
         if (HAS_ECC != 0) begin : g_ecc_fix
-            genvar fg;
-            for (fg = 0; fg < GRANULES; fg = fg + 1) begin : g_fix_gran
-                l1d_ecc_fix #(.DATA_W(GRAN_BITS), .HAM_W(DATA_HAM_W)) u_fix (
-                    .data       (line_q[fg*GRAN_BITS +: GRAN_BITS]),
-                    .syndrome   (hit_synd[fg*DATA_HAM_W +: DATA_HAM_W]),
-                    .fix_enable (hit_fix[fg]),
-                    .fixed      (fixed_line[fg*GRAN_BITS +: GRAN_BITS])
+            genvar fix_granule_idx;
+            for (fix_granule_idx = 0; fix_granule_idx < GRANULES; fix_granule_idx = fix_granule_idx + 1) begin : g_fix_granule
+                l1d_ecc_fix #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_granule_ecc_fix (
+                    .data       (s2_used_way_line[fix_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]),
+                    .syndrome   (hit_syndromes[fix_granule_idx*DATA_HAMMING_WIDTH +: DATA_HAMMING_WIDTH]),
+                    .fix_enable (hit_fixable[fix_granule_idx]),
+                    .fixed_data      (s2_scrub_line[fix_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH])
+                );
+                wire [DATA_HAMMING_WIDTH-1:0] granule_syndrome;
+                wire                  granule_flips_data;
+                wire [DATA_ECC_WIDTH-1:0] granule_check_delta;
+                assign granule_syndrome    = hit_syndromes[fix_granule_idx*DATA_HAMMING_WIDTH +: DATA_HAMMING_WIDTH];
+                assign granule_flips_data  = hit_fixable[fix_granule_idx] & DATA_POSITION_MASK[granule_syndrome];
+                assign granule_check_delta = {hit_fixable[fix_granule_idx] ^ (^granule_syndrome), granule_syndrome};
+                assign s2_scrub_check[fix_granule_idx*DATA_ECC_WIDTH +: DATA_ECC_WIDTH] =
+                       hit_stored_check[fix_granule_idx*DATA_ECC_WIDTH +: DATA_ECC_WIDTH] ^
+                       ({DATA_ECC_WIDTH{~granule_flips_data}} & granule_check_delta);
+            end
+            genvar fix_way_idx;
+            wire [WAYS*TAG_WIDTH-1:0]           way_fixed_tag;
+            wire [WAYS*(TAG_HAMMING_WIDTH+1)-1:0] way_fixed_tag_check;
+            for (fix_way_idx = 0; fix_way_idx < WAYS; fix_way_idx = fix_way_idx + 1) begin : g_tag_fix_way
+                l1d_ecc_fix #(.DATA_WIDTH(TAG_WIDTH), .HAMMING_WIDTH(TAG_HAMMING_WIDTH)) u_tag_ecc_fix (
+                    .data       (s2_tags[fix_way_idx*TAG_WIDTH +: TAG_WIDTH]),
+                    .syndrome   (s2_tag_syndrome[fix_way_idx*TAG_HAMMING_WIDTH +: TAG_HAMMING_WIDTH]),
+                    .fix_enable (s2_tag_correctable[fix_way_idx]),
+                    .fixed_data (way_fixed_tag[fix_way_idx*TAG_WIDTH +: TAG_WIDTH])
+                );
+                l1d_ecc_enc #(.DATA_WIDTH(TAG_WIDTH), .HAMMING_WIDTH(TAG_HAMMING_WIDTH)) u_fixed_tag_ecc_enc (
+                    .data       (way_fixed_tag[fix_way_idx*TAG_WIDTH +: TAG_WIDTH]),
+                    .check_bits (way_fixed_tag_check[fix_way_idx*(TAG_HAMMING_WIDTH+1) +: TAG_HAMMING_WIDTH+1])
                 );
             end
-            l1d_ecc_fix #(.DATA_W(TAG_W), .HAM_W(TAG_HAM_W)) u_tag_fix (
-                .data       (tag_err_tag),
-                .syndrome   (tag_err_synd),
-                .fix_enable (tag_fix_valid),
-                .fixed      (fixed_tag)
+            reg [TAG_WIDTH-1:0]         picked_fixed_tag;
+            reg [TAG_HAMMING_WIDTH:0]   picked_fixed_tag_check;
+            wire [TAG_HAMMING_WIDTH:0]  line_tag_check;
+            integer pick_way_idx;
+            always @* begin : fixed_tag_pick_proc
+                picked_fixed_tag       = {TAG_WIDTH{1'b0}};
+                picked_fixed_tag_check = {(TAG_HAMMING_WIDTH+1){1'b0}};
+                for (pick_way_idx = 0; pick_way_idx < WAYS; pick_way_idx = pick_way_idx + 1) begin
+                    picked_fixed_tag       = picked_fixed_tag | ({TAG_WIDTH{tag_scrub_way_onehot[pick_way_idx]}} &
+                                             way_fixed_tag[pick_way_idx*TAG_WIDTH +: TAG_WIDTH]);
+                    picked_fixed_tag_check = picked_fixed_tag_check | ({(TAG_HAMMING_WIDTH+1){tag_scrub_way_onehot[pick_way_idx]}} &
+                                             way_fixed_tag_check[pick_way_idx*(TAG_HAMMING_WIDTH+1) +: TAG_HAMMING_WIDTH+1]);
+                end
+            end
+            l1d_ecc_enc #(.DATA_WIDTH(TAG_WIDTH), .HAMMING_WIDTH(TAG_HAMMING_WIDTH)) u_line_tag_ecc_enc (
+                .data       (s2_line_addr[LINE_ADDR_TAG_LSB +: TAG_WIDTH]),
+                .check_bits (line_tag_check)
             );
+            assign scrub_fixed_tag    = picked_fixed_tag;
+            assign s2_write_tag_check = ecc_tag_scrub_wr ? picked_fixed_tag_check : line_tag_check;
         end else begin : g_no_ecc_fix
-            assign fixed_line = line_q;
-            assign fixed_tag  = tag_err_tag;
+            assign s2_scrub_line = s2_used_way_line;
+            assign scrub_fixed_tag  = tag_scrub_raw_tag;
+            assign s2_write_tag_check = {(TAG_HAMMING_WIDTH+1){1'b0}};
+            assign s2_scrub_check = {SCRUB_CHECK_WIDTH{1'b0}};
         end
     endgenerate
-    wire [WRITE_DATA_WIDTH-1:0] vcl_data;
-    reg  [WRITE_DATA_WIDTH-1:0] hit_data;
-    integer hw;
+    wire [WRITE_DATA_WIDTH-1:0] vc_load_data;
+    reg  [WRITE_DATA_WIDTH-1:0] hit_load_data;
+    integer load_way_idx;
     always @* begin
-        hit_data = {WRITE_DATA_WIDTH{1'b0}};
-        for (hw = 0; hw < WAYS; hw = hw + 1)
-            hit_data = hit_data | ({WRITE_DATA_WIDTH{s2_way == hw}} & s2_words[hw*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH]);
+        hit_load_data = {WRITE_DATA_WIDTH{1'b0}};
+        for (load_way_idx = 0; load_way_idx < WAYS; load_way_idx = load_way_idx + 1)
+            hit_load_data = hit_load_data | ({WRITE_DATA_WIDTH{s2_way_onehot_copy[WAY_COPY_LOAD_WORD*WAYS + load_way_idx]}} &
+                                   s2_load_words[load_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH]);
     end
-    l1d_resp_gen #(.IN_BYTES(LINE_BYTES), .WRITE_DATA_WIDTH(WRITE_DATA_WIDTH),
-                   .MEM_SIZE_BITS(MEM_SIZE_BITS), .OFF_W(OFFSET_W)) u_vc_data (
-        .source_block (vc_data), .byte_offset (s2_off), .access_size (s2_size), .load_data (vcl_data)
+    l1d_resp_gen #(.BLOCK_BYTES(LINE_BYTES), .WRITE_DATA_WIDTH(WRITE_DATA_WIDTH),
+                   .ACCESS_SIZE_WIDTH(ACCESS_SIZE_WIDTH), .OFFSET_WIDTH(OFFSET_WIDTH)) u_vc_load_rsp_gen (
+        .source_block (vc_hit_line_data), .byte_offset (s2_byte_offset), .access_size (s2_access_size), .load_data (vc_load_data)
     );
-    reg  s3_from_vc;
-    reg  s3_scfail;
-    reg  s3_zero;
+    reg  rsp_from_vc;
+    reg  rsp_sc_fail;
+    reg  rsp_zero;
     reg  [1:0] pf_result;
     wire vc_line_present;
-    assign vc_line_present = vc_hit && ((vc_state == VC_VALID) || (vc_state == VC_WBPEND));
+    assign vc_line_present = vc_hit && ((vc_hit_slot_state == VC_SLOT_VALID) || (vc_hit_slot_state == VC_SLOT_WB_PEND));
     always @* begin
-        s3_load    = 1'b0;
-        s3_from_vc = 1'b0;
-        s3_scfail  = 1'b0;
-        s3_zero    = 1'b0;
-        m_alloc    = 1'b0;
-        m_swap     = 1'b0;
-        vc_swap    = 1'b0;
-        n_alloc    = 1'b0;
-        act_valid  = 1'b0;
-        act_code   = ACT_NONE;
-        act_id     = {WID_W{1'b0}};
-        pf_result  = PF_FB_DROPPED;
-        if (s2_pf_op) begin
-            if (s2_raw_hit || vc_line_present) begin
-                pf_result = PF_FB_IN_CACHE;
+        s2_rsp_valid    = 1'b0;
+        rsp_from_vc = 1'b0;
+        rsp_sc_fail  = 1'b0;
+        rsp_zero    = 1'b0;
+        mshr_allocate    = 1'b0;
+        mshr_allocate_swap     = 1'b0;
+        vc_swap_start    = 1'b0;
+        nc_allocate    = 1'b0;
+        s2_action_valid  = 1'b0;
+        s2_action_code   = ACTION_NONE;
+        s2_action_wait_id     = {WAIT_ID_WIDTH{1'b0}};
+        pf_result  = PF_FEEDBACK_DROPPED;
+        if (s2_lsu_pf) begin
+            if (s2_tag_hit || vc_line_present) begin
+                pf_result = PF_FEEDBACK_IN_CACHE;
             end else if (mshr_hit) begin
-                pf_result = PF_FB_IN_FLIGHT;
-            end else if (mshr_can && prefetch_can_allocate) begin
-                m_alloc   = 1'b1;
-                pf_result = PF_FB_ISSUED;
+                pf_result = PF_FEEDBACK_IN_FLIGHT;
+            end else if (mshr_can_allocate && prefetch_can_allocate) begin
+                mshr_allocate   = 1'b1;
+                pf_result = PF_FEEDBACK_ISSUED;
             end else begin
-                pf_result = PF_FB_DROPPED;
+                pf_result = PF_FEEDBACK_DROPPED;
             end
         end else if (s2_lsu && s2_kill) begin
-            act_valid = 1'b1;
-            act_code  = ACT_NONE;
-        end else if (s2_lsu) begin
+            s2_action_valid = 1'b1;
+            s2_action_code  = ACTION_NONE;
+        end else if (s2_live) begin
             if (s2_tag_blocked) begin
-                act_valid = 1'b1;
-                act_code  = ACT_WECC;
-            end else if (!s2_cache) begin
+                s2_action_valid = 1'b1;
+                s2_action_code  = ACTION_WAIT_ECC_SCRUB;
+            end else if (!s2_cacheable) begin
                 if (s2_is_sc) begin
-                    s3_load   = 1'b1;
-                    s3_scfail = 1'b1;
-                end else if (s2_amo1) begin
-                    s3_load = 1'b1;
-                    s3_zero = 1'b1;
+                    s2_rsp_valid   = 1'b1;
+                    rsp_sc_fail = 1'b1;
+                end else if (s2_is_amo) begin
+                    s2_rsp_valid = 1'b1;
+                    rsp_zero = 1'b1;
                 end else begin
-                    act_valid = 1'b1;
-                    if (nc_can) begin
-                        n_alloc  = 1'b1;
-                        act_code = ACT_OWNED;
+                    s2_action_valid = 1'b1;
+                    if (nc_can_allocate) begin
+                        nc_allocate  = 1'b1;
+                        s2_action_code = ACTION_OWNED;
                     end else begin
-                        act_code = ACT_WNC;
+                        s2_action_code = ACTION_WAIT_NC;
                     end
                 end
-            end else if (s2_scfail) begin
-                s3_load   = 1'b1;
-                s3_scfail = 1'b1;
-            end else if (s2_hit && ecc_data_fix) begin
-                act_valid = 1'b1;
-                act_code  = ACT_WECC;
+            end else if (s2_sc_fail) begin
+                s2_rsp_valid   = 1'b1;
+                rsp_sc_fail = 1'b1;
+            end else if (s2_hit && ecc_data_scrub) begin
+                s2_action_valid = 1'b1;
+                s2_action_code  = ACTION_WAIT_ECC_SCRUB;
             end else if (s2_hit) begin
-                s3_load = 1'b1;
+                s2_rsp_valid = 1'b1;
             end else if (mshr_hit) begin
-                act_valid = 1'b1;
-                act_code  = ACT_WMSHR;
-                act_id    = mshr_hid;
-            end else if (vc_hit && vc_state == VC_VALID) begin
-                if (!s2_uniq) begin
-                    s3_load    = 1'b1;
-                    s3_from_vc = 1'b1;
-                    if (mshr_can) begin
-                        m_alloc = 1'b1;
-                        m_swap  = 1'b1;
-                        vc_swap = 1'b1;
+                s2_action_valid = 1'b1;
+                s2_action_code  = ACTION_WAIT_MSHR;
+                s2_action_wait_id    = mshr_hit_entry_id;
+            end else if (vc_hit && vc_hit_slot_state == VC_SLOT_VALID) begin
+                if (!s2_needs_unique) begin
+                    s2_rsp_valid    = 1'b1;
+                    rsp_from_vc = 1'b1;
+                    if (mshr_can_allocate) begin
+                        mshr_allocate = 1'b1;
+                        mshr_allocate_swap  = 1'b1;
+                        vc_swap_start = 1'b1;
                     end
                 end else begin
-                    act_valid = 1'b1;
-                    if (mshr_can) begin
-                        m_alloc  = 1'b1;
-                        m_swap   = 1'b1;
-                        vc_swap  = 1'b1;
-                        act_code = ACT_WMSHR;
-                        act_id   = mshr_aid;
+                    s2_action_valid = 1'b1;
+                    if (mshr_can_allocate) begin
+                        mshr_allocate  = 1'b1;
+                        mshr_allocate_swap   = 1'b1;
+                        vc_swap_start  = 1'b1;
+                        s2_action_code = ACTION_WAIT_MSHR;
+                        s2_action_wait_id   = mshr_allocate_entry_id;
                     end else begin
-                        act_code = ACT_WANY;
+                        s2_action_code = ACTION_WAIT_ANY_MSHR;
                     end
                 end
-            end else if (vc_hit && vc_state == VC_WBPEND) begin
-                if (!s2_uniq) begin
-                    s3_load    = 1'b1;
-                    s3_from_vc = 1'b1;
+            end else if (vc_hit && vc_hit_slot_state == VC_SLOT_WB_PEND) begin
+                if (!s2_needs_unique) begin
+                    s2_rsp_valid    = 1'b1;
+                    rsp_from_vc = 1'b1;
                 end else begin
-                    act_valid = 1'b1;
-                    act_code  = ACT_WVC;
-                    act_id    = vc_slot;
+                    s2_action_valid = 1'b1;
+                    s2_action_code  = ACTION_WAIT_VC;
+                    s2_action_wait_id    = vc_hit_slot;
                 end
             end else if (vc_hit) begin
-                act_valid = 1'b1;
-                act_code  = ACT_WANY;
+                s2_action_valid = 1'b1;
+                s2_action_code  = ACTION_WAIT_ANY_MSHR;
             end else begin
-                act_valid = 1'b1;
-                if (mshr_can) begin
-                    m_alloc  = 1'b1;
-                    if (s2_amo1 || s2_line_op) begin
-                        act_code = ACT_WMSHR;
-                        act_id   = mshr_aid;
+                s2_action_valid = 1'b1;
+                if (mshr_can_allocate) begin
+                    mshr_allocate  = 1'b1;
+                    if (s2_is_amo || s2_whole_line_access) begin
+                        s2_action_code = ACTION_WAIT_MSHR;
+                        s2_action_wait_id   = mshr_allocate_entry_id;
                     end else begin
-                        act_code = ACT_OWNED;
+                        s2_action_code = ACTION_OWNED;
                     end
                 end else begin
-                    act_code = ACT_WANY;
+                    s2_action_code = ACTION_WAIT_ANY_MSHR;
                 end
             end
         end
     end
     wire store_hit_wr;
-    assign store_hit_wr  = s2_live && s2_hit && s2_store && !s2_amo1 && !ecc_data_fix;
-    assign s2_st_wr      = store_hit_wr || ecc_data_fix;
-    assign s2_tag_fix_wr = ecc_tag_fix_wr;
-    assign s2_write_way  = ecc_tag_fix_wr ? tag_fix_way : s2_way;
-    assign s2_write_line = ({LINE_W{s2_refill}}     & q2_data)    |
-                           ({LINE_W{ecc_data_fix}}  & fixed_line) |
-                           ({LINE_W{store_hit_wr}}  & st_merged);
-    assign s2_write_tag  = ecc_tag_fix_wr ? fixed_tag : s2_line[LA_TAG_LSB +: TAG_W];
-    wire [WRITE_DATA_WIDTH-1:0] s2_rdata;
-    assign s2_rdata = s3_scfail ? SC_FAIL_W :
-                      s3_zero   ? {WRITE_DATA_WIDTH{1'b0}} :
-                      (s2_store && !s2_amo1) ? {WRITE_DATA_WIDTH{1'b0}} :
-                      (s3_from_vc ? vcl_data : hit_data);
-    assign s2_pkt = {s2_port, (s2_req[REQ_RDWR_BIT] && !s2_amo1), s2_size, s2_mstid, s2_idx, s2_rdata};
-    assign s2_line_answer    = s3_from_vc ? vc_data : line_q;
-    assign vec_release_valid = s2_cpu && s3_load && s2_line_op && s2_store;
-    assign vec_release_slot  = s2_req[REQ_DATA_LSB +: VEC_SLOT_W];
-    wire s2_done_lsu;
-    assign s2_done_lsu = s2_cpu && (s3_load || (act_valid && act_code == ACT_OWNED));
-    assign ev_lr   = s2_done_lsu && s2_cache && s2_is_lr;
-    assign ev_sc   = s2_done_lsu && s2_is_sc;
-    assign rsv_event_pulse = ev_lr || ev_sc;
-    assign ev_wr   = s2_done_lsu && s2_cache && s2_store && !s2_is_sc;
-    assign ev_amor = 1'b0;
-    assign ev_amow = 1'b0;
-    wire [WRITE_DATA_WIDTH-1:0] amo_new;
-    wire [AMOOP_W-1:0] amo_op_code;
+    assign store_hit_wr  = s2_live_copy[GRANULES + 1] && s2_hit && s2_store && !s2_is_amo && !ecc_data_scrub;
+    assign s2_line_wr      = store_hit_wr || ecc_data_scrub;
+    assign s2_tag_scrub_wr = ecc_tag_scrub_wr;
+    assign s2_write_way  = ecc_tag_scrub_wr ? tag_scrub_way : s2_way;
+    assign s2_write_way_onehot = ecc_tag_scrub_wr ? tag_scrub_way_onehot : s2_way_onehot_copy[WAY_COPY_CONTROL*WAYS +: WAYS];
+    genvar write_granule_idx;
+    generate
+        for (write_granule_idx = 0; write_granule_idx < GRANULES; write_granule_idx = write_granule_idx + 1) begin : g_write_granule
+            assign s2_scrub_granule_mask[write_granule_idx]   =
+                   s2_live_copy[write_granule_idx] && s2_cacheable && s2_hit &&
+                   (|(s2_way_onehot_copy[write_granule_idx*WAYS +: WAYS] & s2_data_way_correctable & ~s2_data_way_uncorrectable));
+        end
+    endgenerate
+    integer store_byte_idx;
+    integer keep_way_idx;
+    always @* begin : store_or_refill_line_proc
+        for (store_byte_idx = 0; store_byte_idx < LINE_BYTES; store_byte_idx = store_byte_idx + 1) begin
+            s2_store_or_refill_line[store_byte_idx*8 +: 8] =
+                ({8{s2_new_byte_sel[store_byte_idx]}}                         & s2_store_line_data[store_byte_idx*8 +: 8]) |
+                ({8{~s2_live_copy[store_byte_idx / WRITE_DATA_BYTES]}}            & s2_install_line_data[store_byte_idx*8 +: 8]);
+            for (keep_way_idx = 0; keep_way_idx < WAYS; keep_way_idx = keep_way_idx + 1)
+                s2_store_or_refill_line[store_byte_idx*8 +: 8] = s2_store_or_refill_line[store_byte_idx*8 +: 8] |
+                    ({8{s2_keep_byte_sel[store_byte_idx] & s2_keep_way_sel[(store_byte_idx / WRITE_DATA_BYTES)*WAYS + keep_way_idx]}} &
+                     s2_lines[keep_way_idx*LINE_WIDTH + store_byte_idx*8 +: 8]);
+        end
+    end
+    generate
+        if (HAS_ECC != 0) begin : g_store_or_refill_ecc
+            genvar check_granule_idx;
+            genvar check_way_idx;
+            for (check_granule_idx = 0; check_granule_idx < GRANULES; check_granule_idx = check_granule_idx + 1) begin : g_check_granule
+                wire [GRANULE_DATA_WIDTH-1:0]   new_granule;
+                wire [DATA_HAMMING_WIDTH:0]     new_check;
+                wire [DATA_HAMMING_WIDTH:0]     install_check;
+                wire [WAYS*(DATA_HAMMING_WIDTH+1)-1:0] keep_check;
+                wire [DATA_HAMMING_WIDTH:0]     keep_check_picked;
+                genvar new_byte_idx;
+                for (new_byte_idx = 0; new_byte_idx < WRITE_DATA_BYTES; new_byte_idx = new_byte_idx + 1) begin : g_new_byte
+                    assign new_granule[new_byte_idx*8 +: 8] = {8{s2_new_byte_sel[check_granule_idx*WRITE_DATA_BYTES + new_byte_idx]}} &
+                                                              s2_store_line_data[(check_granule_idx*WRITE_DATA_BYTES + new_byte_idx)*8 +: 8];
+                end
+                l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_new_ecc_enc (
+                    .data       (new_granule),
+                    .check_bits (new_check)
+                );
+                l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_install_ecc_enc (
+                    .data       (s2_install_line_data[check_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]),
+                    .check_bits (install_check)
+                );
+                for (check_way_idx = 0; check_way_idx < WAYS; check_way_idx = check_way_idx + 1) begin : g_keep_way
+                    wire [GRANULE_DATA_WIDTH-1:0] keep_granule;
+                    genvar keep_byte_idx;
+                    for (keep_byte_idx = 0; keep_byte_idx < WRITE_DATA_BYTES; keep_byte_idx = keep_byte_idx + 1) begin : g_keep_byte
+                        assign keep_granule[keep_byte_idx*8 +: 8] = {8{s2_keep_byte_sel[check_granule_idx*WRITE_DATA_BYTES + keep_byte_idx]}} &
+                               s2_lines[check_way_idx*LINE_WIDTH + (check_granule_idx*WRITE_DATA_BYTES + keep_byte_idx)*8 +: 8];
+                    end
+                    l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_keep_ecc_enc (
+                        .data       (keep_granule),
+                        .check_bits (keep_check[check_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1])
+                    );
+                end
+                wire [(WAYS+1)*(DATA_HAMMING_WIDTH+1)-1:0] keep_check_chain;
+                assign keep_check_chain[0 +: DATA_HAMMING_WIDTH+1] = {(DATA_HAMMING_WIDTH+1){1'b0}};
+                for (check_way_idx = 0; check_way_idx < WAYS; check_way_idx = check_way_idx + 1) begin : g_keep_pick
+                    assign keep_check_chain[(check_way_idx+1)*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1] =
+                           keep_check_chain[check_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1] ^
+                           ({(DATA_HAMMING_WIDTH+1){s2_keep_way_sel[check_granule_idx*WAYS + check_way_idx]}} &
+                            keep_check[check_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1]);
+                end
+                assign keep_check_picked = keep_check_chain[WAYS*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1];
+                assign s2_store_or_refill_check[check_granule_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1] =
+                       new_check ^ ({(DATA_HAMMING_WIDTH+1){~s2_live_copy[check_granule_idx]}} & install_check) ^ keep_check_picked;
+            end
+        end else begin : g_no_store_or_refill_ecc
+            assign s2_store_or_refill_check = {SCRUB_CHECK_WIDTH{1'b0}};
+        end
+    endgenerate
+    assign s2_write_tag  = ecc_tag_scrub_wr ? scrub_fixed_tag : s2_line_addr[LINE_ADDR_TAG_LSB +: TAG_WIDTH];
+    wire [WRITE_DATA_WIDTH-1:0] s2_rsp_data;
+    assign s2_rsp_data = rsp_sc_fail ? SC_FAIL_DATA_WORD :
+                      rsp_zero   ? {WRITE_DATA_WIDTH{1'b0}} :
+                      (s2_store && !s2_is_amo) ? {WRITE_DATA_WIDTH{1'b0}} :
+                      (rsp_from_vc ? vc_load_data : hit_load_data);
+    assign s2_rsp_packet = {s2_port, (s2_req[REQ_IS_WRITE_BIT] && !s2_is_amo), s2_access_size, s2_master_id, s2_rob_idx, s2_rsp_data};
+    assign s2_line_answer    = rsp_from_vc ? vc_hit_line_data : s2_used_way_line;
+    assign vector_release_valid = s2_cpu && s2_rsp_valid && s2_whole_line_access && s2_store;
+    assign vector_release_slot  = s2_req[REQ_DATA_LSB +: VECTOR_SLOT_IDX_WIDTH];
+    wire s2_cpu_done;
+    assign s2_cpu_done = s2_cpu && (s2_rsp_valid || (s2_action_valid && s2_action_code == ACTION_OWNED));
+    assign s2_lr_completed   = s2_cpu_done && s2_cacheable && s2_is_lr;
+    assign s2_sc_completed   = s2_cpu_done && s2_is_sc;
+    assign reservation_event_pulse = s2_lr_completed || s2_sc_completed;
+    assign s2_write_completed   = s2_cpu_done && s2_cacheable && s2_store && !s2_is_sc;
+    assign s2_amo_read_completed = 1'b0;
+    assign s2_amo_write_completed = 1'b0;
+    wire [WRITE_DATA_WIDTH-1:0] amo_new_word;
+    wire [AMO_OPERATION_WIDTH-1:0] amo_operation_code;
     wire               amo_size_is64;
-    wire               amo_op_add;
-    wire               amo_op_xor;
-    wire               amo_op_and;
-    wire               amo_op_or;
-    wire               amo_op_min_any;
-    wire               amo_op_max_any;
-    wire               amo_op_signed;
-    wire               amo_op_swap_other;
-    wire               amo_op_logic;
-    wire [WRITE_DATA_WIDTH-1:0] amo_logic_operand;
+    wire               amo_is_add;
+    wire               amo_is_xor;
+    wire               amo_is_and;
+    wire               amo_is_or;
+    wire               amo_is_min_any;
+    wire               amo_is_max_any;
+    wire               amo_compare_signed;
+    wire               amo_is_swap_or_other;
+    wire               amo_is_add_or_xor;
+    wire [WRITE_DATA_WIDTH-1:0] amo_add_xor_operand;
     wire [WRITE_DATA_WIDTH-1:0] amo_min_operand;
     wire [WRITE_DATA_WIDTH-1:0] amo_max_operand;
-    assign amo_op_code       = s2_req[REQ_AMOOP_LSB +: AMOOP_W];
-    assign amo_size_is64     = (s2_size == 2'd3);
-    assign amo_op_add        = (amo_op_code == AMO_ADD);
-    assign amo_op_xor        = (amo_op_code == AMO_XOR);
-    assign amo_op_and        = (amo_op_code == AMO_AND);
-    assign amo_op_or         = (amo_op_code == AMO_OR);
-    assign amo_op_min_any    = (amo_op_code == AMO_MIN) | (amo_op_code == AMO_MINU);
-    assign amo_op_max_any    = (amo_op_code == AMO_MAX) | (amo_op_code == AMO_MAXU);
-    assign amo_op_signed     = (amo_op_code == AMO_MIN) | (amo_op_code == AMO_MAX);
-    assign amo_op_swap_other = ~(amo_op_add | amo_op_xor | amo_op_and | amo_op_or | amo_op_min_any | amo_op_max_any);
-    assign amo_op_logic      = amo_op_add | amo_op_xor;
-    assign amo_logic_operand = {WRITE_DATA_WIDTH{amo_op_logic}}   & s2_wdata;
-    assign amo_min_operand   = {WRITE_DATA_WIDTH{amo_op_min_any}} & s2_wdata;
-    assign amo_max_operand   = {WRITE_DATA_WIDTH{amo_op_max_any}} & s2_wdata;
+    assign amo_operation_code       = s2_req[REQ_AMO_OPERATION_LSB +: AMO_OPERATION_WIDTH];
+    assign amo_size_is64     = (s2_access_size == 2'd3);
+    assign amo_is_add        = (amo_operation_code == AMO_ADD);
+    assign amo_is_xor        = (amo_operation_code == AMO_XOR);
+    assign amo_is_and        = (amo_operation_code == AMO_AND);
+    assign amo_is_or         = (amo_operation_code == AMO_OR);
+    assign amo_is_min_any    = (amo_operation_code == AMO_MIN) | (amo_operation_code == AMO_MIN_UNSIGNED);
+    assign amo_is_max_any    = (amo_operation_code == AMO_MAX) | (amo_operation_code == AMO_MAX_UNSIGNED);
+    assign amo_compare_signed     = (amo_operation_code == AMO_MIN) | (amo_operation_code == AMO_MAX);
+    assign amo_is_swap_or_other = ~(amo_is_add | amo_is_xor | amo_is_and | amo_is_or | amo_is_min_any | amo_is_max_any);
+    assign amo_is_add_or_xor      = amo_is_add | amo_is_xor;
+    assign amo_add_xor_operand = {WRITE_DATA_WIDTH{amo_is_add_or_xor}}   & s2_store_data;
+    assign amo_min_operand   = {WRITE_DATA_WIDTH{amo_is_min_any}} & s2_store_data;
+    assign amo_max_operand   = {WRITE_DATA_WIDTH{amo_is_max_any}} & s2_store_data;
     wire [WAYS*WRITE_DATA_WIDTH-1:0] amo_new_way;
     wire [WAYS*WRITE_DATA_WIDTH-1:0] amo_xor_way;
     wire [WAYS*WRITE_DATA_WIDTH-1:0] amo_sum_if_carry_way;
@@ -502,83 +673,83 @@ module l1d_bank_s2 #(
             wire way_or;
             wire way_min;
             wire way_max;
-            assign old_word  = s2_words[amo_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
-            assign way_and   = hit_way_onehot[amo_way_idx] & amo_op_and;
-            assign way_or    = hit_way_onehot[amo_way_idx] & amo_op_or;
-            assign way_min   = hit_way_onehot[amo_way_idx] & amo_op_min_any;
-            assign way_max   = hit_way_onehot[amo_way_idx] & amo_op_max_any;
-            wire [WRITE_DATA_WIDTH-1:0] cmp_gen;
-            wire [WRITE_DATA_WIDTH-1:0] cmp_prop;
-            wire cmp_gen_top;
-            wire cmp_prop_top;
-            wire cmp_gen_half;
-            wire cmp_prop_half;
-            wire cmp_upper_gen;
-            wire cmp_upper_prop;
-            wire cmp_lower_gen;
-            wire cmp_early_gen;
-            wire cmp_early_upper;
-            wire cmp_early_lower;
+            assign old_word  = s2_load_words[amo_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
+            assign way_and   = hit_way_onehot[amo_way_idx] & amo_is_and;
+            assign way_or    = hit_way_onehot[amo_way_idx] & amo_is_or;
+            assign way_min   = hit_way_onehot[amo_way_idx] & amo_is_min_any;
+            assign way_max   = hit_way_onehot[amo_way_idx] & amo_is_max_any;
+            wire [WRITE_DATA_WIDTH-1:0] compare_generate;
+            wire [WRITE_DATA_WIDTH-1:0] compare_propagate;
+            wire compare_generate_top;
+            wire compare_propagate_top;
+            wire compare_generate_half;
+            wire compare_propagate_half;
+            wire compare_upper_generate;
+            wire compare_upper_propagate;
+            wire compare_lower_generate;
+            wire compare_early_generate;
+            wire compare_early_upper;
+            wire compare_early_lower;
             wire old_less;
-            assign cmp_gen         = ~old_word & s2_wdata;
-            assign cmp_prop        = ~old_word | s2_wdata;
-            assign cmp_gen_top     = (amo_op_signed & old_word[63] & ~s2_wdata[63]) | (~amo_op_signed & cmp_gen[63]);
-            assign cmp_prop_top    = (amo_op_signed & (old_word[63] | ~s2_wdata[63])) | (~amo_op_signed & cmp_prop[63]);
-            assign cmp_gen_half    = (amo_op_signed & old_word[31] & ~s2_wdata[31]) | (~amo_op_signed & cmp_gen[31]);
-            assign cmp_prop_half   = (amo_op_signed & (old_word[31] | ~s2_wdata[31])) | (~amo_op_signed & cmp_prop[31]);
-            assign cmp_upper_gen   = ((((cmp_gen[62] | cmp_prop[61] & (cmp_gen[61] | cmp_gen[60])) | &cmp_prop[61:59] & ((cmp_gen[59] | cmp_gen[58]) | &cmp_prop[58:57] & (cmp_gen[57] | cmp_gen[56]))) | &cmp_prop[61:55] & (((cmp_gen[55] | cmp_gen[54]) | &cmp_prop[54:53] & (cmp_gen[53] | cmp_gen[52])) | &cmp_prop[54:51] & ((cmp_gen[51] | cmp_gen[50]) | &cmp_prop[50:49] & (cmp_gen[49] | cmp_gen[48])))) | &cmp_prop[61:47] & ((((cmp_gen[47] | cmp_gen[46]) | &cmp_prop[46:45] & (cmp_gen[45] | cmp_gen[44])) | &cmp_prop[46:43] & ((cmp_gen[43] | cmp_gen[42]) | &cmp_prop[42:41] & (cmp_gen[41] | cmp_gen[40]))) | &cmp_prop[46:39] & (((cmp_gen[39] | cmp_gen[38]) | &cmp_prop[38:37] & (cmp_gen[37] | cmp_gen[36])) | &cmp_prop[38:35] & ((cmp_gen[35] | cmp_gen[34]) | &cmp_prop[34:33] & (cmp_gen[33] | cmp_gen[32])))));
-            assign cmp_upper_prop  = &cmp_prop[62:32];
-            assign cmp_lower_gen   = ((((cmp_gen[30] | cmp_prop[29] & (cmp_gen[29] | cmp_gen[28])) | &cmp_prop[29:27] & ((cmp_gen[27] | cmp_gen[26]) | &cmp_prop[26:25] & (cmp_gen[25] | cmp_gen[24]))) | &cmp_prop[29:23] & (((cmp_gen[23] | cmp_gen[22]) | &cmp_prop[22:21] & (cmp_gen[21] | cmp_gen[20])) | &cmp_prop[22:19] & ((cmp_gen[19] | cmp_gen[18]) | &cmp_prop[18:17] & (cmp_gen[17] | cmp_gen[16])))) | &cmp_prop[29:15] & ((((cmp_gen[15] | cmp_gen[14]) | &cmp_prop[14:13] & (cmp_gen[13] | cmp_gen[12])) | &cmp_prop[14:11] & ((cmp_gen[11] | cmp_gen[10]) | &cmp_prop[10:9] & (cmp_gen[9] | cmp_gen[8]))) | &cmp_prop[14:7] & (((cmp_gen[7] | cmp_gen[6]) | &cmp_prop[6:5] & (cmp_gen[5] | cmp_gen[4])) | &cmp_prop[6:3] & ((cmp_gen[3] | cmp_gen[2]) | &cmp_prop[2:1] & (cmp_gen[1] | cmp_gen[0])))));
-            assign cmp_early_gen   = (amo_size_is64 & cmp_gen_top) | (amo_size_is64 & cmp_prop_top & cmp_upper_prop & cmp_gen[31]) |
-                                     (~amo_size_is64 & cmp_gen_half);
-            assign cmp_early_upper = amo_size_is64 & cmp_prop_top & cmp_prop[62];
-            assign cmp_early_lower = (amo_size_is64 & cmp_prop_top & (&cmp_prop[62:30])) | (~amo_size_is64 & cmp_prop_half & cmp_prop[30]);
-            assign old_less        = cmp_early_gen | (cmp_early_upper & cmp_upper_gen) | (cmp_early_lower & cmp_lower_gen);
-            wire [WRITE_DATA_WIDTH-1:0] add_bit_gen;
-            wire [WRITE_DATA_WIDTH-1:0] add_bit_prop;
-            wire [WRITE_DATA_WIDTH-1:0] add_span2_gen;
-            wire [WRITE_DATA_WIDTH-1:0] add_span2_prop;
-            wire [WRITE_DATA_WIDTH-1:0] add_span4_gen;
-            wire [WRITE_DATA_WIDTH-1:0] add_span4_prop;
-            wire [WRITE_DATA_WIDTH-1:0] add_span8_gen;
-            wire [WRITE_DATA_WIDTH-1:0] add_span8_prop;
-            wire [WRITE_DATA_WIDTH-1:0] add_span16_gen;
-            wire [WRITE_DATA_WIDTH-1:0] add_span16_prop;
-            wire [WRITE_DATA_WIDTH-1:0] add_span32_gen;
-            wire [WRITE_DATA_WIDTH-1:0] add_span32_prop;
+            assign compare_generate         = ~old_word & s2_store_data;
+            assign compare_propagate        = ~old_word | s2_store_data;
+            assign compare_generate_top     = (amo_compare_signed & old_word[63] & ~s2_store_data[63]) | (~amo_compare_signed & compare_generate[63]);
+            assign compare_propagate_top    = (amo_compare_signed & (old_word[63] | ~s2_store_data[63])) | (~amo_compare_signed & compare_propagate[63]);
+            assign compare_generate_half    = (amo_compare_signed & old_word[31] & ~s2_store_data[31]) | (~amo_compare_signed & compare_generate[31]);
+            assign compare_propagate_half   = (amo_compare_signed & (old_word[31] | ~s2_store_data[31])) | (~amo_compare_signed & compare_propagate[31]);
+            assign compare_upper_generate   = ((((compare_generate[62] | compare_propagate[61] & (compare_generate[61] | compare_generate[60])) | &compare_propagate[61:59] & ((compare_generate[59] | compare_generate[58]) | &compare_propagate[58:57] & (compare_generate[57] | compare_generate[56]))) | &compare_propagate[61:55] & (((compare_generate[55] | compare_generate[54]) | &compare_propagate[54:53] & (compare_generate[53] | compare_generate[52])) | &compare_propagate[54:51] & ((compare_generate[51] | compare_generate[50]) | &compare_propagate[50:49] & (compare_generate[49] | compare_generate[48])))) | &compare_propagate[61:47] & ((((compare_generate[47] | compare_generate[46]) | &compare_propagate[46:45] & (compare_generate[45] | compare_generate[44])) | &compare_propagate[46:43] & ((compare_generate[43] | compare_generate[42]) | &compare_propagate[42:41] & (compare_generate[41] | compare_generate[40]))) | &compare_propagate[46:39] & (((compare_generate[39] | compare_generate[38]) | &compare_propagate[38:37] & (compare_generate[37] | compare_generate[36])) | &compare_propagate[38:35] & ((compare_generate[35] | compare_generate[34]) | &compare_propagate[34:33] & (compare_generate[33] | compare_generate[32])))));
+            assign compare_upper_propagate  = &compare_propagate[62:32];
+            assign compare_lower_generate   = ((((compare_generate[30] | compare_propagate[29] & (compare_generate[29] | compare_generate[28])) | &compare_propagate[29:27] & ((compare_generate[27] | compare_generate[26]) | &compare_propagate[26:25] & (compare_generate[25] | compare_generate[24]))) | &compare_propagate[29:23] & (((compare_generate[23] | compare_generate[22]) | &compare_propagate[22:21] & (compare_generate[21] | compare_generate[20])) | &compare_propagate[22:19] & ((compare_generate[19] | compare_generate[18]) | &compare_propagate[18:17] & (compare_generate[17] | compare_generate[16])))) | &compare_propagate[29:15] & ((((compare_generate[15] | compare_generate[14]) | &compare_propagate[14:13] & (compare_generate[13] | compare_generate[12])) | &compare_propagate[14:11] & ((compare_generate[11] | compare_generate[10]) | &compare_propagate[10:9] & (compare_generate[9] | compare_generate[8]))) | &compare_propagate[14:7] & (((compare_generate[7] | compare_generate[6]) | &compare_propagate[6:5] & (compare_generate[5] | compare_generate[4])) | &compare_propagate[6:3] & ((compare_generate[3] | compare_generate[2]) | &compare_propagate[2:1] & (compare_generate[1] | compare_generate[0])))));
+            assign compare_early_generate   = (amo_size_is64 & compare_generate_top) | (amo_size_is64 & compare_propagate_top & compare_upper_propagate & compare_generate[31]) |
+                                     (~amo_size_is64 & compare_generate_half);
+            assign compare_early_upper = amo_size_is64 & compare_propagate_top & compare_propagate[62];
+            assign compare_early_lower = (amo_size_is64 & compare_propagate_top & (&compare_propagate[62:30])) | (~amo_size_is64 & compare_propagate_half & compare_propagate[30]);
+            assign old_less        = compare_early_generate | (compare_early_upper & compare_upper_generate) | (compare_early_lower & compare_lower_generate);
+            wire [WRITE_DATA_WIDTH-1:0] add_bit_generate;
+            wire [WRITE_DATA_WIDTH-1:0] add_bit_propagate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span2_generate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span2_propagate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span4_generate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span4_propagate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span8_generate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span8_propagate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span16_generate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span16_propagate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span32_generate;
+            wire [WRITE_DATA_WIDTH-1:0] add_span32_propagate;
             wire [WRITE_DATA_WIDTH-1:0] old_xor_operand;
-            assign add_bit_gen     = old_word & s2_wdata;
-            assign add_bit_prop    = old_word | s2_wdata;
-            assign add_span2_gen   = add_bit_gen     | (add_bit_gen      << 1);
-            assign add_span2_prop  = (add_bit_prop   << 1) & (add_bit_prop << 2);
-            assign add_span4_gen   = add_span2_gen   | (add_span2_prop   & (add_span2_gen   << 2));
-            assign add_span4_prop  = add_span2_prop  & (add_span2_prop   << 2);
-            assign add_span8_gen   = add_span4_gen   | (add_span4_prop   & (add_span4_gen   << 4));
-            assign add_span8_prop  = add_span4_prop  & (add_span4_prop   << 4);
-            assign add_span16_gen  = add_span8_gen   | (add_span8_prop   & (add_span8_gen   << 8));
-            assign add_span16_prop = add_span8_prop  & (add_span8_prop   << 8);
-            assign add_span32_gen  = add_span16_gen  | (add_span16_prop  & (add_span16_gen  << 16));
-            assign add_span32_prop = add_span16_prop & (add_span16_prop  << 16);
-            assign old_xor_operand = ({WRITE_DATA_WIDTH{amo_op_logic}} & old_word) ^ amo_logic_operand;
+            assign add_bit_generate     = old_word & s2_store_data;
+            assign add_bit_propagate    = old_word | s2_store_data;
+            assign add_span2_generate   = add_bit_generate     | (add_bit_generate      << 1);
+            assign add_span2_propagate  = (add_bit_propagate   << 1) & (add_bit_propagate << 2);
+            assign add_span4_generate   = add_span2_generate   | (add_span2_propagate   & (add_span2_generate   << 2));
+            assign add_span4_propagate  = add_span2_propagate  & (add_span2_propagate   << 2);
+            assign add_span8_generate   = add_span4_generate   | (add_span4_propagate   & (add_span4_generate   << 4));
+            assign add_span8_propagate  = add_span4_propagate  & (add_span4_propagate   << 4);
+            assign add_span16_generate  = add_span8_generate   | (add_span8_propagate   & (add_span8_generate   << 8));
+            assign add_span16_propagate = add_span8_propagate  & (add_span8_propagate   << 8);
+            assign add_span32_generate  = add_span16_generate  | (add_span16_propagate  & (add_span16_generate  << 16));
+            assign add_span32_propagate = add_span16_propagate & (add_span16_propagate  << 16);
+            assign old_xor_operand = ({WRITE_DATA_WIDTH{amo_is_add_or_xor}} & old_word) ^ amo_add_xor_operand;
             assign amo_new_way[amo_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH] =
                        ({WRITE_DATA_WIDTH{ old_less}} & (({WRITE_DATA_WIDTH{way_min}} & old_word) | ({WRITE_DATA_WIDTH{hit_way_onehot[amo_way_idx]}} & amo_max_operand)))
                      | ({WRITE_DATA_WIDTH{~old_less}} & (({WRITE_DATA_WIDTH{way_max}} & old_word) | ({WRITE_DATA_WIDTH{hit_way_onehot[amo_way_idx]}} & amo_min_operand)))
-                     | ({WRITE_DATA_WIDTH{way_and}} & add_bit_gen)
-                     | ({WRITE_DATA_WIDTH{way_or}}  & add_bit_prop);
+                     | ({WRITE_DATA_WIDTH{way_and}} & add_bit_generate)
+                     | ({WRITE_DATA_WIDTH{way_or}}  & add_bit_propagate);
             assign amo_xor_way[amo_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH] =
                        {WRITE_DATA_WIDTH{hit_way_onehot[amo_way_idx]}} & old_xor_operand;
             assign amo_sum_if_carry_way[amo_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH] =
-                       {WRITE_DATA_WIDTH{hit_way_onehot[amo_way_idx]}} & (old_xor_operand ^ (add_bit_prop << 1));
+                       {WRITE_DATA_WIDTH{hit_way_onehot[amo_way_idx]}} & (old_xor_operand ^ (add_bit_propagate << 1));
             assign amo_carry_way[amo_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH] =
-                       ({WRITE_DATA_WIDTH{hit_way_onehot[amo_way_idx]}} & (add_span32_gen << 1))
-                     | ({WRITE_DATA_WIDTH{hit_way_onehot[amo_way_idx]}} & (add_span32_prop << 1) & (add_span32_gen << 33));
+                       ({WRITE_DATA_WIDTH{hit_way_onehot[amo_way_idx]}} & (add_span32_generate << 1))
+                     | ({WRITE_DATA_WIDTH{hit_way_onehot[amo_way_idx]}} & (add_span32_propagate << 1) & (add_span32_generate << 33));
         end
-        if (WAYS < (1 << WAY_W)) begin : g_amo_no_way
-            l1d_amo_alu #(.W(WRITE_DATA_WIDTH), .MEM_SIZE_BITS(MEM_SIZE_BITS)) u_amo_zero (
-                .amo_op      (s2_req[REQ_AMOOP_LSB +: AMOOP_W]),
-                .access_size (s2_size),
+        if (WAYS < (1 << WAY_WIDTH)) begin : g_amo_no_way
+            l1d_amo_alu #(.DATA_WIDTH(WRITE_DATA_WIDTH), .ACCESS_SIZE_WIDTH(ACCESS_SIZE_WIDTH)) u_amo_no_way_alu (
+                .amo_operation      (s2_req[REQ_AMO_OPERATION_LSB +: AMO_OPERATION_WIDTH]),
+                .access_size (s2_access_size),
                 .old_value   ({WRITE_DATA_WIDTH{1'b0}}),
-                .operand     (s2_wdata),
+                .operand     (s2_store_data),
                 .new_value   (amo_new_no_way)
             );
             assign hit_way_none = ~|hit_way_onehot;
@@ -591,198 +762,114 @@ module l1d_bank_s2 #(
     reg  [WRITE_DATA_WIDTH-1:0] amo_xor_hit_way;
     reg  [WRITE_DATA_WIDTH-1:0] amo_sum_if_carry_hit_way;
     reg  [WRITE_DATA_WIDTH-1:0] amo_carry_hit_way;
-    integer amo_sel_way;
+    integer amo_or_way_idx;
     always @* begin
         amo_new_hit_way          = {WRITE_DATA_WIDTH{hit_way_none}} & amo_new_no_way;
         amo_xor_hit_way          = {WRITE_DATA_WIDTH{1'b0}};
         amo_sum_if_carry_hit_way = {WRITE_DATA_WIDTH{1'b0}};
         amo_carry_hit_way        = {WRITE_DATA_WIDTH{1'b0}};
-        for (amo_sel_way = 0; amo_sel_way < WAYS; amo_sel_way = amo_sel_way + 1) begin
-            amo_new_hit_way          = amo_new_hit_way          | amo_new_way[amo_sel_way*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
-            amo_xor_hit_way          = amo_xor_hit_way          | amo_xor_way[amo_sel_way*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
-            amo_sum_if_carry_hit_way = amo_sum_if_carry_hit_way | amo_sum_if_carry_way[amo_sel_way*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
-            amo_carry_hit_way        = amo_carry_hit_way        | amo_carry_way[amo_sel_way*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
+        for (amo_or_way_idx = 0; amo_or_way_idx < WAYS; amo_or_way_idx = amo_or_way_idx + 1) begin
+            amo_new_hit_way          = amo_new_hit_way          | amo_new_way[amo_or_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
+            amo_xor_hit_way          = amo_xor_hit_way          | amo_xor_way[amo_or_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
+            amo_sum_if_carry_hit_way = amo_sum_if_carry_hit_way | amo_sum_if_carry_way[amo_or_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
+            amo_carry_hit_way        = amo_carry_hit_way        | amo_carry_way[amo_or_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH];
         end
     end
-    assign amo_new = ({WRITE_DATA_WIDTH{amo_op_xor}}        & amo_xor_hit_way)
-                   | ({WRITE_DATA_WIDTH{amo_op_swap_other}} & s2_wdata)
-                   | (~amo_carry_hit_way & ({WRITE_DATA_WIDTH{amo_op_add}} & amo_xor_hit_way))
-                   | ( amo_carry_hit_way & ({WRITE_DATA_WIDTH{amo_op_add}} & amo_sum_if_carry_hit_way))
+    assign amo_new_word = ({WRITE_DATA_WIDTH{amo_is_xor}}        & amo_xor_hit_way)
+                   | ({WRITE_DATA_WIDTH{amo_is_swap_or_other}} & s2_store_data)
+                   | (~amo_carry_hit_way & ({WRITE_DATA_WIDTH{amo_is_add}} & amo_xor_hit_way))
+                   | ( amo_carry_hit_way & ({WRITE_DATA_WIDTH{amo_is_add}} & amo_sum_if_carry_hit_way))
                    | amo_new_hit_way;
     always @(posedge clk) begin : s2_to_s3_proc
-        if (rst) s3_amo_v <= 1'b0;
-        else     s3_amo_v <= s2_live && s2_hit && s2_amo1 && !ecc_data_fix;
-        s3_line <= s2_line;
+        if (rst) s3_amo_valid <= 1'b0;
+        else     s3_amo_valid <= s2_live_copy[GRANULES + 1] && s2_hit && s2_is_amo && !ecc_data_scrub;
+        s3_line_addr <= s2_line_addr;
         s3_way  <= s2_way;
-        s3_old  <= line_q;
-        s3_be   <= s2_st_be;
-        s3_off  <= s2_off;
-        s3_new  <= amo_new;
+        s3_old_line  <= s2_used_way_line;
+        s3_amo_byte_en   <= s2_store_byte_en;
+        s3_amo_byte_offset  <= s2_byte_offset;
+        s3_amo_new_word  <= amo_new_word;
     end
     wire train_now;
     wire evict_now;
-    wire [LINE_ADDR_W-1:0] evict_line_now;
-    assign train_now      = s2_live && !s2_tag_blocked && !s2_seat_trained;
+    wire [LINE_ADDR_WIDTH-1:0] evict_line_addr_now;
+    assign train_now      = s2_live_copy[GRANULES + 1] && !s2_tag_blocked && !s2_seat_trained;
     assign s2_train_sent  = train_now;
-    assign evict_now      = (s2_refill && s2_vvalid) || (s2_snp && s2_snp_hit && s2_sinv) || (s2_maint && !s2_held && s2_vvalid);
-    assign evict_line_now = s2_snp ? s2_line : s2_vline;
+    assign evict_now      = (s2_refill_install && s2_victim_valid) || (s2_snp && s2_snp_hit && s2_snp_inv) || (s2_maintenance_valid && !s2_token_held && s2_victim_valid);
+    assign evict_line_addr_now = s2_snp ? s2_line_addr : s2_victim_line_addr;
     always @(posedge clk) begin : records_proc
         if (rst) begin
             train_valid       <= 1'b0;
             evict_valid       <= 1'b0;
-            pf_fb_valid       <= 1'b0;
+            pf_feedback_valid       <= 1'b0;
             ecc_correctable   <= 1'b0;
             ecc_uncorrectable <= 1'b0;
         end else begin
             train_valid       <= train_now;
             evict_valid       <= evict_now;
-            pf_fb_valid       <= s2_pf_op;
-            ecc_correctable   <= ecc_data_fix || ecc_tag_fix_wr;
-            ecc_uncorrectable <= ecc_data_ue || ecc_tag_ue;
+            pf_feedback_valid       <= s2_lsu_pf;
+            ecc_correctable   <= ecc_data_scrub || ecc_tag_scrub_wr;
+            ecc_uncorrectable <= ecc_data_uncorrectable || ecc_tag_uncorrectable;
         end
         train_port      <= s2_port;
         train_pc        <= s2_seat_pc;
         train_addr      <= s2_addr;
+        train_triple_offset <= s2_triple_offset;
         train_is_store  <= s2_store;
         train_miss      <= !s2_hit;
         train_pf_hit    <= s2_pf_hit;
-        train_no_train  <= s2_amo || !s2_cache || (s2_mstid != MID_LSU);
-        evict_line_addr <= evict_line_now;
-        pf_fb_line_addr <= s2_line;
-        pf_fb_result    <= pf_result;
+        train_no_train  <= s2_is_atomic || !s2_cacheable || (s2_master_id != MASTER_ID_LSU);
+        evict_line_addr <= evict_line_addr_now;
+        pf_feedback_line_addr <= s2_line_addr;
+        pf_feedback_result    <= pf_result;
     end
-    reg  snp_push;
+    reg  snp_rsp_push;
     reg  snp_present;
     reg  snp_dirty;
     reg  snp_from_vc;
     always @* begin
-        snp_push      = 1'b0;
+        snp_rsp_push      = 1'b0;
         snp_present   = 1'b0;
         snp_dirty     = 1'b0;
         snp_from_vc   = 1'b0;
-        vc_snp        = 1'b0;
-        snp_act_valid = 1'b0;
-        snp_act_code  = SACT_DONE;
-        snp_act_id    = {WID_W{1'b0}};
+        vc_snp_hit        = 1'b0;
+        snp_action_valid = 1'b0;
+        snp_action_code  = SNP_ACTION_DONE;
+        snp_action_wait_id    = {WAIT_ID_WIDTH{1'b0}};
         if (s2_snp) begin
-            snp_act_valid = 1'b1;
+            snp_action_valid = 1'b1;
             if (s2_snp_hit) begin
-                snp_push    = 1'b1;
+                snp_rsp_push    = 1'b1;
                 snp_present = 1'b1;
-                snp_dirty   = s2_hand;
+                snp_dirty   = s2_snp_hands_data;
             end else if (mshr_hit) begin
-                if (mshr_hasd) begin
-                    snp_act_code = SACT_WMSHR;
-                    snp_act_id   = mshr_hid;
+                if (mshr_hit_has_data) begin
+                    snp_action_code = SNP_ACTION_WAIT_MSHR;
+                    snp_action_wait_id   = mshr_hit_entry_id;
                 end else begin
-                    snp_push = 1'b1;
+                    snp_rsp_push = 1'b1;
                 end
-            end else if (vc_hit && vc_state == VC_VALID) begin
-                snp_push    = 1'b1;
+            end else if (vc_hit && vc_hit_slot_state == VC_SLOT_VALID) begin
+                snp_rsp_push    = 1'b1;
                 snp_present = 1'b1;
-                snp_dirty   = vc_dirty;
+                snp_dirty   = vc_hit_dirty;
                 snp_from_vc = 1'b1;
-                vc_snp      = 1'b1;
-            end else if (vc_hit && vc_state == VC_WBPEND) begin
-                snp_act_code = SACT_WVC;
-                snp_act_id   = vc_slot;
+                vc_snp_hit      = 1'b1;
+            end else if (vc_hit && vc_hit_slot_state == VC_SLOT_WB_PEND) begin
+                snp_action_code = SNP_ACTION_WAIT_VC;
+                snp_action_wait_id   = vc_hit_slot;
             end else if (vc_hit) begin
-                snp_act_code = SACT_WMSHR;
-                snp_act_id   = mshr_hid;
+                snp_action_code = SNP_ACTION_WAIT_MSHR;
+                snp_action_wait_id   = mshr_hit_entry_id;
             end else begin
-                snp_push = 1'b1;
+                snp_rsp_push = 1'b1;
             end
         end
     end
-    assign snoop_response_valid  = snp_push;
-    assign snoop_response_packet = {snp_present, snp_dirty, s2_line, (snp_from_vc ? vc_data : line_q)};
-    assign vc_ins = (s2_refill && s2_vvalid) || (s2_maint && !s2_held && s2_vvalid);
-    assign vc_rel = s2_refill && s2_swap && !s2_vvalid;
-`ifdef L1D_DEBUG
-    function [8*4-1:0] dbg_cls;
-        input [REQ_W-1:0] r;
-        begin
-            if (r[REQ_PF_BIT])        dbg_cls = "PF  ";
-            else if (!r[REQ_AMO_BIT]) dbg_cls = r[REQ_RDWR_BIT] ? "ST  " : "LD  ";
-            else if (!r[REQ_SEQ_BIT]) dbg_cls = r[REQ_RDWR_BIT] ? "SC  " : "LR  ";
-            else                      dbg_cls = r[REQ_RDWR_BIT] ? "AMOW" : "AMOR";
-        end
-    endfunction
-    always @(posedge clk) begin
-        if (!rst) begin
-            if (s2_pf_op)
-                $display("[%0t] L1D B%0d S2 PF   line=%h unique=%b -> %s", $time, BANK_ID, {s2_line, OFF0}, s2_pfu,
-                         (pf_result == PF_FB_ISSUED) ? "ISSUED (prefetch MSHR entry)" :
-                         (pf_result == PF_FB_IN_CACHE) ? "dropped: in the cache" :
-                         (pf_result == PF_FB_IN_FLIGHT) ? "dropped: already in the MSHR" : "dropped: no room");
-            if (s2_cpu && s2_kill)
-                $display("[%0t] L1D B%0d S2 LSU  entry=%0d idx=%0d ghost (cancelled in R): entry READY again", $time, BANK_ID, s2_seat, s2_idx);
-            if (s2_live) begin
-                if (s2_tag_blocked)
-                    $display("[%0t] L1D B%0d S2 LSU  entry=%0d idx=%0d %0s addr=%h -> TAG ECC %s way %0d, re-issue (WECC)",
-                             $time, BANK_ID, s2_seat, s2_idx, dbg_cls(s2_req), s2_addr,
-                             tag_fix_valid ? "corrected" : "UNCORRECTABLE", tag_fix_way);
-                else if (!s2_cache)
-                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d NC %0s addr=%h -> %s",
-                             $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr,
-                             s3_scfail ? "SC fail (non-cacheable)" :
-                             (n_alloc ? "NC queue" : "NC queue full, entry waits (WNC)"));
-                else if (s2_scfail)
-                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d SC addr=%h -> FAIL (answer 1)", $time, BANK_ID, s2_idx, s2_addr);
-                else if (s2_hit && ecc_data_fix)
-                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d %0s addr=%h -> HIT way=%0d DATA ECC corrected (granules %b), re-issue (WECC)",
-                             $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr, s2_way, hit_fix);
-                else if (s2_hit)
-                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d %0s addr=%h -> HIT way=%0d data=%h%s",
-                             $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr, s2_way, s2_rdata,
-                             ecc_data_ue ? " (DATA ECC UNCORRECTABLE)" : "");
-                else if (mshr_hit)
-                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d %0s addr=%h -> MISS, line already in MSHR %0d: entry waits (WMSHR)",
-                             $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr, mshr_hid);
-                else if (vc_hit)
-                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d %0s addr=%h -> victim-cache hit slot=%0d state=%0d: answer=%b swap=%b act=%0d",
-                             $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr, vc_slot, vc_state,
-                             s3_load, m_swap, act_code);
-                else if (m_alloc)
-                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d %0s addr=%h -> MISS: MSHR entry %0d allocated, %s fetch of line %h",
-                             $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr, mshr_aid,
-                             s2_uniq ? "unique" : "shared", {s2_line, OFF0});
-                else
-                    $display("[%0t] L1D B%0d S2 LSU  idx=%0d %0s addr=%h -> MISS, all MSHR entries busy: entry waits (WANY)",
-                             $time, BANK_ID, s2_idx, dbg_cls(s2_req), s2_addr);
-            end
-            if (train_now)
-                $display("[%0t] L1D B%0d S2 TRAIN port=%0d pc=%h addr=%h %s miss=%b pf_hit=%b%s", $time, BANK_ID, s2_port, s2_seat_pc,
-                         s2_addr, s2_store ? "ST" : "LD", !s2_hit, s2_pf_hit,
-                         (s2_amo || !s2_cache || (s2_mstid != MID_LSU)) ? " (no train)" : "");
-            if (evict_now)
-                $display("[%0t] L1D B%0d S2 EVICT line=%h", $time, BANK_ID, {evict_line_now, OFF0});
-            if (s2_valid && s2_kind == K_REFILL)
-                $display("[%0t] L1D B%0d S2 REFILL mshr=%0d line=%h %s",
-                         $time, BANK_ID, s2_mid, {s2_line, OFF0},
-                         s2_held ? "held, token goes back to the MSHR" : "INSTALLED (line + tag written), entry freed");
-            if (s2_refill && s2_vvalid)
-                $display("[%0t] L1D B%0d S2 victim line %h (dirty=%b shared=%b) -> victim-cache slot %0d",
-                         $time, BANK_ID, {s2_vline, OFF0}, s2_vdirty, s2_vshared, s2_slot);
-            if (s2_maint)
-                $display("[%0t] L1D B%0d S2 MAINT %s", $time, BANK_ID,
-                         s2_held ? "held (retry)" : (s2_vvalid ? "dirty line -> victim cache (WBPEND)" : "done"));
-            if (s2_snp) begin
-                if (snp_push)
-                    $display("[%0t] L1D B%0d S2 SNOOP %s line=%h -> answer present=%b dirty=%b%s",
-                             $time, BANK_ID, s2_sinv ? "INV" : "READ", {s2_line, OFF0}, snp_present, snp_dirty,
-                             snp_from_vc ? " (from victim-cache slot)" : (mshr_hit ? " (MSHR still waiting for data)" : ""));
-                else
-                    $display("[%0t] L1D B%0d S2 SNOOP %s line=%h -> waits for %s %0d",
-                             $time, BANK_ID, s2_sinv ? "INV" : "READ", {s2_line, OFF0},
-                             snp_act_code == SACT_WVC ? "victim-cache writeback, slot" : "install, MSHR entry",
-                             snp_act_id);
-                if (vc_hit && vc_state == VC_MOVING && !mshr_hit)
-                    $display("[%0t] L1D B%0d S2 SNOOP ERROR MOVING slot without an MSHR entry", $time, BANK_ID);
-            end
-        end
-    end
-`endif
+    assign snoop_response_valid  = snp_rsp_push;
+    assign snoop_response_packet = {snp_present, snp_dirty, s2_line_addr, (snp_from_vc ? vc_hit_line_data : s2_used_way_line)};
+    assign vc_insert = (s2_refill_install && s2_victim_valid) || (s2_maintenance_valid && !s2_token_held && s2_victim_valid);
+    assign vc_release = s2_refill_install && s2_refill_is_swap && !s2_victim_valid;
 endmodule
 `default_nettype wire
 `endif

@@ -1,3 +1,5 @@
+`ifndef L1D_DATA_ARRAY_V
+`define L1D_DATA_ARRAY_V
 `default_nettype none
 `include "l1d_defines.vh"
 module l1d_data_array #(
@@ -14,7 +16,7 @@ module l1d_data_array #(
     input  wire [WAY_WIDTH-1:0]         write_way,
     input  wire [WAYS-1:0]          write_way_onehot,
     input  wire [INDEX_WIDTH-1:0]       write_set_index,
-    input  wire [CODED_LINE_WIDTH-1:0]        write_word,
+    input  wire [WAYS*CODED_LINE_WIDTH-1:0]   write_words_flat,
     output wire [WAYS*CODED_LINE_WIDTH-1:0]   read_words_flat
 );
     genvar way_idx;
@@ -38,10 +40,11 @@ module l1d_data_array #(
                 .port_b_en    (way_wr),
                 .port_b_wr_en    (way_wr),
                 .port_b_addr  (write_set_index),
-                .port_b_wr_data (write_word),
+                .port_b_wr_data (write_words_flat[way_idx*CODED_LINE_WIDTH +: CODED_LINE_WIDTH]),
                 .port_b_rd_data ()
             );
         end
     endgenerate
 endmodule
 `default_nettype wire
+`endif

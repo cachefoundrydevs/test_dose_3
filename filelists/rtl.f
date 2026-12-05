@@ -49,6 +49,7 @@ rtl/bank/s3/l1d_amo_lane_sel.v
 rtl/bank/s3/l1d_bank_s3.v
 rtl/bank/arrays/l1d_tag_array.v
 rtl/bank/arrays/l1d_data_array.v
+rtl/bank/arrays/l1d_way_write_word.v
 rtl/bank/arrays/l1d_bank_r.v
 rtl/bank/miss/l1d_mshr_entry.v
 rtl/bank/miss/l1d_mshr.v

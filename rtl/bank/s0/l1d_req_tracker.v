@@ -402,6 +402,12 @@ module l1d_req_tracker #(
     reg  [SOURCES-1:0] pick_fresh;
     integer pick_any_rank_idx;
     integer pair_lower_idx;
+    reg  [SOURCES-1:0] older_zero;
+    integer older_zero_source_idx;
+    always @* begin
+        for (older_zero_source_idx = 0; older_zero_source_idx < SOURCES; older_zero_source_idx = older_zero_source_idx + 1)
+            older_zero[older_zero_source_idx] = (older_dependency[older_zero_source_idx] == {ENTRIES{1'b0}});
+    end
     always @* begin
         for (pick_any_rank_idx = 0; pick_any_rank_idx < ALLOCATE_MAX; pick_any_rank_idx = pick_any_rank_idx + 1)
             pick_any[pick_any_rank_idx] = |free_pick[pick_any_rank_idx*ENTRIES +: ENTRIES];
@@ -411,7 +417,7 @@ module l1d_req_tracker #(
             for (pair_lower_idx = 0; pair_lower_idx < SOURCES; pair_lower_idx = pair_lower_idx + 1)
                 if (lower_pair[arrival_source_idx][pair_lower_idx])
                     pair_block[arrival_source_idx] = pair_block[arrival_source_idx] | (|(rank_onehot[pair_lower_idx] & pick_any));
-            candidate_no_fresh[arrival_source_idx] = source_allocate[arrival_source_idx] && (older_dependency[arrival_source_idx] == {ENTRIES{1'b0}}) && !pair_block[arrival_source_idx];
+            candidate_no_fresh[arrival_source_idx] = source_allocate[arrival_source_idx] && older_zero[arrival_source_idx] && !pair_block[arrival_source_idx];
             candidate_fresh[arrival_source_idx]   = candidate_no_fresh[arrival_source_idx] &&
                                    !((source_rank[arrival_source_idx] == {RANK_WIDTH{1'b0}}) && (arrival_source_idx < LSU_PORTS));
         end
@@ -483,10 +489,11 @@ module l1d_req_tracker #(
     assign arrival_booked_is_write      = booked_is_write_or;
     assign arrival_booked_is_amo        = booked_is_amo_or;
     reg  [ENTRIES-1:0] ready_candidate;
+    reg  [ENTRIES-1:0] deps_zero_q;
     integer ready_entry_idx;
     always @* begin
         for (ready_entry_idx = 0; ready_entry_idx < ENTRIES; ready_entry_idx = ready_entry_idx + 1)
-            ready_candidate[ready_entry_idx] = valid_q[ready_entry_idx] & state_q[ready_entry_idx][TRACKER_READY_BIT] & (dependency_q[ready_entry_idx] == {ENTRIES{1'b0}});
+            ready_candidate[ready_entry_idx] = valid_q[ready_entry_idx] & state_q[ready_entry_idx][TRACKER_READY_BIT] & deps_zero_q[ready_entry_idx];
     end
     wire [ENTRIES*ENTRIES-1:0] older_than_flat;
     wire [SEAT_IDX_WIDTH-1:0] oldest_index_unused;
@@ -708,6 +715,39 @@ module l1d_req_tracker #(
         end else begin
             free_pick_q <= free_pick_next;
         end
+    end
+    reg  [SOURCES-1:0] source_zero_if_kept;
+    reg  [SOURCES-1:0] source_zero_if_freed;
+    reg  [ENTRIES-1:0] deps_zero_next_if_kept;
+    reg  [ENTRIES-1:0] deps_zero_next_if_freed;
+    reg                alloc_zero_if_kept;
+    reg                alloc_zero_if_freed;
+    integer zero_source_idx;
+    integer zero_entry_idx;
+    always @* begin
+        for (zero_source_idx = 0; zero_source_idx < SOURCES; zero_source_idx = zero_source_idx + 1) begin
+            source_zero_if_kept[zero_source_idx]  = older_zero[zero_source_idx] && !pair_block[zero_source_idx];
+            source_zero_if_freed[zero_source_idx] = ((older_dependency[zero_source_idx] & ~s2_entry_onehot) == {ENTRIES{1'b0}}) &&
+                                                    !pair_block[zero_source_idx];
+        end
+        for (zero_entry_idx = 0; zero_entry_idx < ENTRIES; zero_entry_idx = zero_entry_idx + 1) begin
+            alloc_zero_if_kept  = 1'b1;
+            alloc_zero_if_freed = 1'b1;
+            for (zero_source_idx = 0; zero_source_idx < SOURCES; zero_source_idx = zero_source_idx + 1) begin
+                alloc_zero_if_kept  = alloc_zero_if_kept  && (!data_sel[zero_entry_idx][zero_source_idx] || source_zero_if_kept[zero_source_idx]);
+                alloc_zero_if_freed = alloc_zero_if_freed && (!data_sel[zero_entry_idx][zero_source_idx] || source_zero_if_freed[zero_source_idx]);
+            end
+            deps_zero_next_if_kept[zero_entry_idx]  = allocate_en[zero_entry_idx] ? alloc_zero_if_kept :
+                                                      valid_q[zero_entry_idx]     ? (dependency_q[zero_entry_idx] == {ENTRIES{1'b0}}) :
+                                                                                    deps_zero_q[zero_entry_idx];
+            deps_zero_next_if_freed[zero_entry_idx] = allocate_en[zero_entry_idx] ? alloc_zero_if_freed :
+                                                      valid_q[zero_entry_idx]     ? ((dependency_q[zero_entry_idx] & ~s2_entry_onehot) == {ENTRIES{1'b0}}) :
+                                                                                    deps_zero_q[zero_entry_idx];
+        end
+    end
+    always @(posedge clk) begin : deps_zero_proc
+        if (rst) deps_zero_q <= {ENTRIES{1'b1}};
+        else     deps_zero_q <= s2_free_entry ? deps_zero_next_if_freed : deps_zero_next_if_kept;
     end
     integer update_entry_idx;
     always @(posedge clk) begin : tracker_proc

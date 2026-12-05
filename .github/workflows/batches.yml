@@ -1,0 +1,56 @@
+name: batches
+on:
+  push:
+    paths:
+      - 'request/batch_request.txt'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: compile and run one batch
+        shell: bash
+        working-directory: cache_v7_freeze/cache_for_vivado
+        run: |
+          set -u
+          mkdir -p ../../out build
+          def=""; [ "${{ matrix.batch }}" = 19 ] && def="-DTBP_VPU"; [ "${{ matrix.batch }}" = 20 ] && def="-DTINY"
+          FILES=$(grep -v '^-i' files_sim.f | sed '/^\s*$/d')
+          iverilog -g2012 $def -s tb_v7_batch -o build/b.vvp -I ../rtl/include -I tb/common -I tb/tests $FILES tb/tests/tb_v7_batch.v > ../../out/compile.log 2>&1 || { cat ../../out/compile.log | head -40; exit 1; }
+          start=$(date +%s)
+          stdbuf -oL timeout 18000 vvp -n build/b.vvp +BATCH=${{ matrix.batch }} > ../../out/run.log 2>&1 || true
+          echo "batch ${{ matrix.batch }}: $(grep -c 'CASE B.* PASS' ../../out/run.log) PASS, $(grep -c 'CASE B.* FAIL' ../../out/run.log) FAIL, $(( $(date +%s) - start )) s" | tee ../../out/result.txt
+          grep -o 'CASE B[0-9.]* FAIL' ../../out/run.log | tr '\n' ' ' >> ../../out/result.txt || true
+          echo >> ../../out/result.txt
+          grep -v '^progress:\|^  ok:' ../../out/run.log > ../../out/run_short.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batch-${{ matrix.batch }}
+          path: out
+  publish:
+    needs: run
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+        continue-on-error: true
+      - shell: bash
+        run: |
+          mkdir -p /tmp/res; git rev-parse HEAD > /tmp/res/commit.txt
+          for d in $(ls -d artifacts/batch-* | sort -t- -k2 -n); do n=${d#artifacts/batch-}; head -2 "$d/result.txt" | tr '\n' ' ' >> /tmp/res/summary.txt; echo >> /tmp/res/summary.txt; cp "$d/run_short.log" "/tmp/res/batch_$(printf %02d $n).log" 2>/dev/null || true; done
+          cat /tmp/res/summary.txt
+          git config user.name cachefoundrydevs; git config user.email cachefoundrydevs@users.noreply.github.com
+          git checkout --orphan results-batches; git rm -rq --cached . ; git clean -fdq
+          cp -r /tmp/res/* .; git add -A; git commit -qm "batch results"; git push -f origin results-batches

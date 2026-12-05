@@ -1,7 +1,9 @@
 `define L1D_CHECK_M11
 `default_nettype none
 `include "l1d_defines.vh"
-module l1d_mshr_entry #(`L1D_PARAMS) (
+module l1d_mshr_entry #(`L1D_PARAMS,
+    parameter ENTRY_ID = 0
+) (
     clk, rst,
     allocate_valid, allocate_line_addr, allocate_is_swap, allocate_swap_line_data, allocate_swap_dirty, allocate_swap_shared, allocate_swap_vc_slot,
     allocate_unique_read, allocate_seat, allocate_is_write, allocate_no_response, allocate_is_prefetch, allocate_access_size, allocate_master_id, allocate_rob_index, allocate_port, allocate_byte_offset, allocate_store_data,
@@ -177,20 +179,31 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
                   primary_byte_offset   <= allocate_byte_offset;
                   primary_store_data <= allocate_store_data;
                   swap_vc_slot_q  <= allocate_swap_vc_slot;
+                  if (ENTRY_ID != 0) begin
+                      line_addr_q          <= allocate_line_addr;
+                      primary_seat         <= allocate_seat;
+                      primary_is_write     <= allocate_is_write;
+                      primary_access_size  <= allocate_access_size;
+                      primary_master_id    <= allocate_master_id;
+                      primary_rob_idx      <= allocate_rob_index;
+                      primary_port         <= allocate_port;
+                  end
                   if (allocate_valid) begin
-                    line_addr_q  <= allocate_line_addr;
+                    if (ENTRY_ID == 0) begin
+                        line_addr_q          <= allocate_line_addr;
+                        primary_seat         <= allocate_seat;
+                        primary_is_write     <= allocate_is_write;
+                        primary_access_size  <= allocate_access_size;
+                        primary_master_id    <= allocate_master_id;
+                        primary_rob_idx      <= allocate_rob_index;
+                        primary_port         <= allocate_port;
+                    end
                     is_swap_q  <= allocate_is_swap;
                     unique_read_q <= allocate_unique_read && !allocate_is_swap;
                     read_error_q   <= 1'b0;
                     beat_cnt_q    <= {BEAT_IDX_WIDTH{1'b0}};
-                    primary_seat  <= allocate_seat;
-                    primary_is_write <= allocate_is_write;
                     no_response_q    <= allocate_no_response;
                     is_prefetch_q    <= allocate_is_prefetch;
-                    primary_access_size  <= allocate_access_size;
-                    primary_master_id   <= allocate_master_id;
-                    primary_rob_idx   <= allocate_rob_index;
-                    primary_port  <= allocate_port;
                     if (allocate_is_swap) begin
                         install_dirty_q  <= allocate_swap_dirty;
                         install_shared_q <= allocate_swap_shared;

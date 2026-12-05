@@ -7,7 +7,7 @@ module l1d_bank_s2 #(
     parameter BANK_ID = 0
 ) (
     clk, rst,
-    s2_valid, s2_kind, s2_seat, s2_req, s2_mshr_id, s2_line_addr, s2_snp_inv,
+    s2_valid, s2_kind, s2_seat, s2_req, s2_addr_adder_n, s2_addr_lane_n, s2_mshr_id, s2_line_addr, s2_snp_inv,
     s2_hit, s2_sc_fail, s2_snp_hit, s2_snp_hands_data, s2_way, s2_way_onehot_copy, s2_token_held, s2_refill_is_swap, s2_kill,
     s2_kind_onehot_copy, s2_live_copy, s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel,
     s2_load_words, s2_lines, s2_tags, s2_store_byte_en, s2_store_line_data,
@@ -91,6 +91,8 @@ module l1d_bank_s2 #(
     input  wire [1:0]                  s2_kind;
     input  wire [SEAT_IDX_WIDTH-1:0]           s2_seat;
     input  wire [REQ_WIDTH-1:0]            s2_req;
+    input  wire [$clog2(`L1D_PF_PAGE_BYTES)-1:0] s2_addr_adder_n;
+    input  wire [OFFSET_WIDTH-1:0]         s2_addr_lane_n;
     input  wire [MSHR_ID_WIDTH-1:0]        s2_mshr_id;
     input  wire [LINE_ADDR_WIDTH-1:0]      s2_line_addr;
     input  wire                        s2_snp_inv;
@@ -251,8 +253,8 @@ module l1d_bank_s2 #(
     assign s2_addr    = s2_req[REQ_ADDR_LSB +: ADDR_WIDTH];
     wire [TRAIN_TRIPLE_WIDTH-1:0] s2_triple_offset;
     l1d_pf3_ks_add #(.WIDTH(TRAIN_TRIPLE_WIDTH), .SUBTRACT(0)) u_triple_offset_add (
-        .operand_a ({2'b00, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0]}),
-        .operand_b ({1'b0, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0], 1'b0}),
+        .operand_a ({2'b00, ~s2_addr_adder_n}),
+        .operand_b ({1'b0, ~s2_addr_adder_n, 1'b0}),
         .sum       (s2_triple_offset)
     );
     assign s2_byte_offset     = s2_addr[OFFSET_WIDTH-1:0];
@@ -786,7 +788,7 @@ module l1d_bank_s2 #(
                    | amo_new_hit_way;
     wire [LINE_BYTES*(WRITE_DATA_WIDTH/8)-1:0] amo_lane_sel;
     l1d_amo_lane_sel #(.LINE_BYTES(LINE_BYTES), .WORD_BYTES(WRITE_DATA_WIDTH/8), .OFFSET_WIDTH(OFFSET_WIDTH)) u_amo_lane_sel (
-        .byte_en (s2_store_byte_en), .byte_offset (s2_byte_offset), .lane_sel (amo_lane_sel)
+        .byte_en (s2_store_byte_en), .byte_offset (~s2_addr_lane_n), .lane_sel (amo_lane_sel)
     );
     always @(posedge clk) begin : s2_to_s3_proc
         if (rst) s3_amo_valid <= 1'b0;

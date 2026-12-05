@@ -7,7 +7,7 @@ module l1d_bank_s3 #(
     parameter BANK_ID = 0
 ) (
     clk, rst,
-    s3_old_line, s3_amo_byte_en, s3_amo_byte_offset, s3_amo_new_word, s3_merged_line,
+    s3_old_line, s3_amo_byte_en, s3_amo_lane_sel, s3_amo_new_word, s3_merged_line,
     s2_rsp_valid, s2_rsp_packet, s2_seat,
     mshr_rsp_valid, mshr_rsp_packet, mshr_rsp_seat, mshr_rsp_taken,
     nc_rsp_valid, nc_rsp_packet, nc_rsp_seat, nc_rsp_taken,
@@ -31,7 +31,7 @@ module l1d_bank_s3 #(
     input  wire                        rst;
     input  wire [LINE_WIDTH-1:0]           s3_old_line;
     input  wire [LINE_BYTES-1:0]       s3_amo_byte_en;
-    input  wire [OFFSET_WIDTH-1:0]         s3_amo_byte_offset;
+    input  wire [LINE_BYTES*(WRITE_DATA_WIDTH/8)-1:0] s3_amo_lane_sel;
     input  wire [WRITE_DATA_WIDTH-1:0] s3_amo_new_word;
     output reg  [LINE_WIDTH-1:0]           s3_merged_line;
     input  wire                        s2_rsp_valid;
@@ -94,27 +94,15 @@ module l1d_bank_s3 #(
     output wire [LINE_WIDTH-1:0]           axi_write_req_data;
     output wire [AXI_STROBE_WIDTH-1:0]       axi_write_req_strobe;
     localparam WORD_BYTES        = WRITE_DATA_WIDTH / 8;
-    localparam WORD_LOW_WIDTH    = $clog2(WORD_BYTES);
-    localparam WORDS_PER_LINE    = LINE_BYTES / WORD_BYTES;
-    wire [WORD_LOW_WIDTH-1:0] amo_low_offset  = s3_amo_byte_offset[WORD_LOW_WIDTH-1:0];
-    wire [OFFSET_WIDTH-WORD_LOW_WIDTH-1:0] amo_word_index = s3_amo_byte_offset[OFFSET_WIDTH-1:WORD_LOW_WIDTH];
-    wire [2*WRITE_DATA_WIDTH-1:0] word_in_place = {{WRITE_DATA_WIDTH{1'b0}}, s3_amo_new_word} << {amo_low_offset, 3'b000};
-    wire [WRITE_DATA_WIDTH-1:0] word_in_place_low  = word_in_place[WRITE_DATA_WIDTH-1:0];
-    wire [WRITE_DATA_WIDTH-1:0] word_in_place_high = word_in_place[2*WRITE_DATA_WIDTH-1:WRITE_DATA_WIDTH];
     integer merge_byte_idx;
-    reg     in_low_word;
-    reg     in_high_word;
+    integer word_byte_idx;
     reg [7:0] amo_byte;
     always @* begin
         for (merge_byte_idx = 0; merge_byte_idx < LINE_BYTES; merge_byte_idx = merge_byte_idx + 1) begin
-            in_low_word  = (amo_word_index == (merge_byte_idx / WORD_BYTES))
-                         && ((merge_byte_idx % WORD_BYTES) >= amo_low_offset);
-            in_high_word = ((merge_byte_idx / WORD_BYTES) > 0)
-                         && (amo_word_index == (merge_byte_idx / WORD_BYTES) - 1)
-                         && ((merge_byte_idx % WORD_BYTES) <  amo_low_offset);
-            amo_byte = ({8{in_low_word}}  & word_in_place_low [(merge_byte_idx % WORD_BYTES)*8 +: 8])
-                     | ({8{in_high_word}} & word_in_place_high[(merge_byte_idx % WORD_BYTES)*8 +: 8]);
-            s3_merged_line[merge_byte_idx*8 +: 8] = s3_amo_byte_en[merge_byte_idx] ? amo_byte : s3_old_line[merge_byte_idx*8 +: 8];
+            amo_byte = 8'd0;
+            for (word_byte_idx = 0; word_byte_idx < WORD_BYTES; word_byte_idx = word_byte_idx + 1)
+                amo_byte = amo_byte | ({8{s3_amo_lane_sel[merge_byte_idx*WORD_BYTES + word_byte_idx]}} & s3_amo_new_word[word_byte_idx*8 +: 8]);
+            s3_merged_line[merge_byte_idx*8 +: 8] = amo_byte | ({8{~s3_amo_byte_en[merge_byte_idx]}} & s3_old_line[merge_byte_idx*8 +: 8]);
         end
     end
     wire s2_rsp_push = s2_rsp_valid;

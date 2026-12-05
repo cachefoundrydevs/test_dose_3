@@ -276,20 +276,64 @@ module l1d_mshr #(`L1D_PARAMS) (
     assign s2_install_line_data = s2_install_line_q;
     assign any_entry_busy  = |entry_busy;
     assign s1_install_is_prefetch = entry_is_prefetch[s1_install_entry_id];
-    reg  [MSHR_ID_WIDTH:0] pf_busy_cnt;
+    localparam PF_PADDED_ENTRIES = (1 << MSHR_ID_WIDTH);
+    localparam PF_THERMO_STRIDE  = 2 * PF_PADDED_ENTRIES;
+    localparam PF_THERMO_BITS    = (MSHR_ID_WIDTH + 1) * PF_THERMO_STRIDE;
+    reg  [PF_THERMO_BITS-1:0] pf_thermo_levels;
     reg                pf_room_q;
-    integer            pf_entry_idx;
+    integer            pf_level_idx;
+    integer            pf_group_idx;
+    integer            pf_slot_idx;
+    integer            pf_low_idx;
+    integer            pf_high_idx;
+    integer            pf_group_width;
+    reg                pf_merge_bit;
     always @* begin
-        pf_busy_cnt = {(MSHR_ID_WIDTH+1){1'b0}};
-        for (pf_entry_idx = 0; pf_entry_idx < ENTRIES; pf_entry_idx = pf_entry_idx + 1)
-            pf_busy_cnt = pf_busy_cnt + {{MSHR_ID_WIDTH{1'b0}}, entry_busy_prefetch[pf_entry_idx]};
+        pf_thermo_levels = {PF_THERMO_BITS{1'b0}};
+        for (pf_group_idx = 0; pf_group_idx < PF_PADDED_ENTRIES; pf_group_idx = pf_group_idx + 1) begin
+            pf_thermo_levels[pf_group_idx*2]     = 1'b1;
+            pf_thermo_levels[pf_group_idx*2 + 1] = (pf_group_idx < ENTRIES) ? entry_busy_prefetch[pf_group_idx % ENTRIES] : 1'b0;
+        end
+        for (pf_level_idx = 0; pf_level_idx < MSHR_ID_WIDTH; pf_level_idx = pf_level_idx + 1) begin
+            pf_group_width = (1 << pf_level_idx);
+            for (pf_group_idx = 0; pf_group_idx < PF_PADDED_ENTRIES / 2; pf_group_idx = pf_group_idx + 1) begin
+                for (pf_slot_idx = 0; pf_slot_idx <= PF_PADDED_ENTRIES; pf_slot_idx = pf_slot_idx + 1) begin
+                    if (pf_group_idx < (PF_PADDED_ENTRIES >> (pf_level_idx + 1)) && pf_slot_idx <= 2*pf_group_width) begin
+                        pf_merge_bit = 1'b0;
+                        for (pf_low_idx = 0; pf_low_idx <= PF_PADDED_ENTRIES / 2; pf_low_idx = pf_low_idx + 1) begin
+                            pf_high_idx = pf_slot_idx - pf_low_idx;
+                            if (pf_low_idx <= pf_group_width && pf_high_idx >= 0 && pf_high_idx <= pf_group_width)
+                                pf_merge_bit = pf_merge_bit |
+                                    (pf_thermo_levels[pf_level_idx*PF_THERMO_STRIDE + (2*pf_group_idx)*(pf_group_width+1) + pf_low_idx] &
+                                     pf_thermo_levels[pf_level_idx*PF_THERMO_STRIDE + (2*pf_group_idx+1)*(pf_group_width+1) + pf_high_idx]);
+                        end
+                        pf_thermo_levels[(pf_level_idx+1)*PF_THERMO_STRIDE + pf_group_idx*(2*pf_group_width+1) + pf_slot_idx] = pf_merge_bit;
+                    end
+                end
+            end
+        end
     end
     localparam PF_ROOM_IF_NONE_LIMIT  = PF_MSHR_MAX;
     localparam PF_ROOM_IF_ALLOCATE_LIMIT = (PF_MSHR_MAX == 0) ? 0 : (PF_MSHR_MAX - 1);
     wire pf_room_if_allocate;
     wire pf_room_if_none;
-    assign pf_room_if_allocate = (pf_busy_cnt < PF_ROOM_IF_ALLOCATE_LIMIT);
-    assign pf_room_if_none  = (pf_busy_cnt < PF_ROOM_IF_NONE_LIMIT);
+    localparam PF_ROOM_TOP_BASE = MSHR_ID_WIDTH * PF_THERMO_STRIDE;
+    generate
+        if (PF_ROOM_IF_ALLOCATE_LIMIT <= 0) begin : g_alloc_limit_zero
+            assign pf_room_if_allocate = 1'b0;
+        end else if (PF_ROOM_IF_ALLOCATE_LIMIT > ENTRIES) begin : g_alloc_limit_above
+            assign pf_room_if_allocate = 1'b1;
+        end else begin : g_alloc_limit_inside
+            assign pf_room_if_allocate = ~pf_thermo_levels[PF_ROOM_TOP_BASE + PF_ROOM_IF_ALLOCATE_LIMIT];
+        end
+        if (PF_ROOM_IF_NONE_LIMIT <= 0) begin : g_none_limit_zero
+            assign pf_room_if_none = 1'b0;
+        end else if (PF_ROOM_IF_NONE_LIMIT > ENTRIES) begin : g_none_limit_above
+            assign pf_room_if_none = 1'b1;
+        end else begin : g_none_limit_inside
+            assign pf_room_if_none = ~pf_thermo_levels[PF_ROOM_TOP_BASE + PF_ROOM_IF_NONE_LIMIT];
+        end
+    endgenerate
     always @(posedge clk) begin : pf_room_proc
         if (rst) pf_room_q <= (PF_MSHR_MAX != 0);
         else     pf_room_q <= allocate_valid ? (allocate_is_prefetch ? pf_room_if_allocate : pf_room_if_none)
@@ -299,7 +343,7 @@ module l1d_mshr #(`L1D_PARAMS) (
     genvar entry_idx;
     generate
         for (entry_idx = 0; entry_idx < ENTRIES; entry_idx = entry_idx + 1) begin : g_entry
-            l1d_mshr_entry #(`L1D_PARAMS_PASS) u_mshr_entry (
+            l1d_mshr_entry #(`L1D_PARAMS_PASS, .ENTRY_ID(entry_idx)) u_mshr_entry (
                 .clk                     (clk),
                 .rst                     (rst),
                 .allocate_valid          (allocate_valid && free_entry_onehot[entry_idx]),

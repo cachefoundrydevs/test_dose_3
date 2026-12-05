@@ -90,6 +90,10 @@ module l1d_pf3_stream_card #(
     localparam [LEAD_WIDTH-1:0] LEAD_ZERO  = 0;
     localparam [LEAD_WIDTH-1:0] LEAD_ONE   = 1;
     localparam [LEAD_WIDTH-1:0] LEAD_MINUS_ONE = {LEAD_WIDTH{1'b1}};
+    localparam signed [LEAD_WIDTH-1:0] LEAD_TARGET_UP     = LEAD_DEPTH;
+    localparam signed [LEAD_WIDTH-1:0] LEAD_TARGET_DOWN   = -LEAD_DEPTH;
+    localparam signed [LEAD_WIDTH-1:0] LEAD_STEP_UP       = LEAD_DEPTH + 1;
+    localparam signed [LEAD_WIDTH-1:0] LEAD_STEP_DOWN     = -(LEAD_DEPTH + 1);
     localparam LEAD_STATE_WIDTH = LEAD_WIDTH + 2;
     reg                   valid_q;
     reg  [PAGE_TAG_WIDTH-1:0]      tag_q;
@@ -190,6 +194,11 @@ module l1d_pf3_stream_card #(
     wire                  scan_done;
     wire [LINE_IN_PAGE_WIDTH-1:0]      ahead_next_line;
     wire                  use_event_line;
+    wire signed [LEAD_WIDTH-1:0] lead_signed;
+    wire                  ahead_is_last;
+    wire                  ahead_is_first;
+    wire                  ahead_reached_up;
+    wire                  ahead_reached_down;
     wire                  kept_done_up;
     wire                  kept_done_down;
     reg                   ahead_plus_one_duplicate;
@@ -349,8 +358,11 @@ module l1d_pf3_stream_card #(
         end
     end
     assign use_event_line = ~same_line & (~step_in_direction | (view_confidence < CONFIDENCE_START_VALUE) | ahead_passed);
-    assign kept_done_up = (ahead_line_q >= step_target_up_q);
-    assign kept_done_down = (ahead_line_q <= step_target_down_q);
+    assign lead_signed       = lead_q;
+    assign ahead_is_last     = &ahead_line_q;
+    assign ahead_is_first    = ~|ahead_line_q;
+    assign kept_done_up   = (&step_target_up_q)  ? ahead_is_last  : (lead_signed >= LEAD_STEP_UP);
+    assign kept_done_down = (~|step_target_down_q) ? ahead_is_first : (lead_signed <= LEAD_STEP_DOWN);
     assign event_next_line = line_up ? event_line_plus_one : event_line_minus_one;
     assign event_leaves_page = line_up ? event_line_is_last : event_line_is_first;
     assign event_next_duplicate  = line_up ? event_line_plus_one_duplicate : event_line_minus_one_duplicate;
@@ -372,7 +384,9 @@ module l1d_pf3_stream_card #(
     assign direct_kept_line_minus_one = kept_next_minus_one;
     assign direct_duplicate   = use_event_line ? event_next_duplicate  : kept_next_duplicate;
     assign direct_store = view_store;
-    assign ahead_at_target = direction_up_q ? (ahead_line_q >= target_line_q) : (ahead_line_q <= target_line_q);
+    assign ahead_reached_up   = (&target_line_q)  ? ahead_is_last  : (lead_signed >= LEAD_TARGET_UP);
+    assign ahead_reached_down = (~|target_line_q) ? ahead_is_first : (lead_signed <= LEAD_TARGET_DOWN);
+    assign ahead_at_target = direction_up_q ? ahead_reached_up : ahead_reached_down;
     assign ahead_next_line = direction_up_q ? ahead_plus_one : ahead_minus_one;
     always @* scan_line_duplicate = direction_up_q ? own_ahead_plus_one_duplicate : own_ahead_minus_one_duplicate;
     assign scan_go   = scan_sel & view_pend & ~ahead_at_target;

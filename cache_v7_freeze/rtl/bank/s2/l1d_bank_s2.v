@@ -7,7 +7,7 @@ module l1d_bank_s2 #(
     parameter BANK_ID = 0
 ) (
     clk, rst,
-    s2_valid, s2_kind, s2_seat, s2_req, s2_mshr_id, s2_line_addr, s2_snp_inv,
+    s2_valid, s2_kind, s2_seat, s2_req, s2_addr_adder_n, s2_addr_lane_n, s2_mshr_id, s2_line_addr, s2_snp_inv,
     s2_hit, s2_sc_fail, s2_snp_hit, s2_snp_hands_data, s2_way, s2_way_onehot_copy, s2_token_held, s2_refill_is_swap, s2_kill,
     s2_kind_onehot_copy, s2_live_copy, s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel,
     s2_load_words, s2_lines, s2_tags, s2_store_byte_en, s2_store_line_data,
@@ -32,7 +32,7 @@ module l1d_bank_s2 #(
     snoop_response_valid, snoop_response_packet,
     snp_action_valid, snp_action_code, snp_action_wait_id,
     vc_snp_hit, vc_insert, vc_release,
-    s3_amo_valid, s3_line_addr, s3_way, s3_old_line, s3_amo_byte_en, s3_amo_byte_offset, s3_amo_new_word,
+    s3_amo_valid, s3_line_addr, s3_way, s3_old_line, s3_amo_byte_en, s3_amo_lane_sel, s3_amo_new_word,
     s2_train_sent, train_valid, train_port, train_pc, train_addr, train_triple_offset, train_is_store, train_miss, train_pf_hit, train_no_train,
     evict_valid, evict_line_addr,
     pf_feedback_valid, pf_feedback_line_addr, pf_feedback_result,
@@ -91,6 +91,8 @@ module l1d_bank_s2 #(
     input  wire [1:0]                  s2_kind;
     input  wire [SEAT_IDX_WIDTH-1:0]           s2_seat;
     input  wire [REQ_WIDTH-1:0]            s2_req;
+    input  wire [$clog2(`L1D_PF_PAGE_BYTES)-1:0] s2_addr_adder_n;
+    input  wire [OFFSET_WIDTH-1:0]         s2_addr_lane_n;
     input  wire [MSHR_ID_WIDTH-1:0]        s2_mshr_id;
     input  wire [LINE_ADDR_WIDTH-1:0]      s2_line_addr;
     input  wire                        s2_snp_inv;
@@ -195,7 +197,7 @@ module l1d_bank_s2 #(
     output reg  [WAY_WIDTH-1:0]            s3_way;
     output reg  [LINE_WIDTH-1:0]           s3_old_line;
     output reg  [LINE_BYTES-1:0]       s3_amo_byte_en;
-    output reg  [OFFSET_WIDTH-1:0]         s3_amo_byte_offset;
+    output reg  [LINE_BYTES*(WRITE_DATA_WIDTH/8)-1:0] s3_amo_lane_sel;
     output reg  [WRITE_DATA_WIDTH-1:0] s3_amo_new_word;
     output wire                        s2_train_sent;
     output reg                         train_valid;
@@ -249,8 +251,12 @@ module l1d_bank_s2 #(
     assign s2_is_sc   = s2_is_atomic && !s2_read_modify_write &&  s2_store;
     assign s2_is_amo    = s2_is_atomic && s2_read_modify_write;
     assign s2_addr    = s2_req[REQ_ADDR_LSB +: ADDR_WIDTH];
-    wire [TRAIN_TRIPLE_WIDTH-1:0] s2_triple_offset = {2'b00, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0]}
-                                                   + {1'b0, s2_addr[TRAIN_PAGE_OFFSET_WIDTH-1:0], 1'b0};
+    wire [TRAIN_TRIPLE_WIDTH-1:0] s2_triple_offset;
+    l1d_pf3_ks_add #(.WIDTH(TRAIN_TRIPLE_WIDTH), .SUBTRACT(0)) u_triple_offset_add (
+        .operand_a ({2'b00, ~s2_addr_adder_n}),
+        .operand_b ({1'b0, ~s2_addr_adder_n, 1'b0}),
+        .sum       (s2_triple_offset)
+    );
     assign s2_byte_offset     = s2_addr[OFFSET_WIDTH-1:0];
     assign s2_access_size    = s2_req[REQ_SIZE_LSB +: ACCESS_SIZE_WIDTH];
     assign s2_master_id   = s2_req[REQ_MASTER_ID_LSB +: MASTER_ID_WIDTH];
@@ -780,6 +786,10 @@ module l1d_bank_s2 #(
                    | (~amo_carry_hit_way & ({WRITE_DATA_WIDTH{amo_is_add}} & amo_xor_hit_way))
                    | ( amo_carry_hit_way & ({WRITE_DATA_WIDTH{amo_is_add}} & amo_sum_if_carry_hit_way))
                    | amo_new_hit_way;
+    wire [LINE_BYTES*(WRITE_DATA_WIDTH/8)-1:0] amo_lane_sel;
+    l1d_amo_lane_sel #(.LINE_BYTES(LINE_BYTES), .WORD_BYTES(WRITE_DATA_WIDTH/8), .OFFSET_WIDTH(OFFSET_WIDTH)) u_amo_lane_sel (
+        .byte_en (s2_store_byte_en), .byte_offset (~s2_addr_lane_n), .lane_sel (amo_lane_sel)
+    );
     always @(posedge clk) begin : s2_to_s3_proc
         if (rst) s3_amo_valid <= 1'b0;
         else     s3_amo_valid <= s2_live_copy[GRANULES + 1] && s2_hit && s2_is_amo && !ecc_data_scrub;
@@ -787,7 +797,7 @@ module l1d_bank_s2 #(
         s3_way  <= s2_way;
         s3_old_line  <= s2_used_way_line;
         s3_amo_byte_en   <= s2_store_byte_en;
-        s3_amo_byte_offset  <= s2_byte_offset;
+        s3_amo_lane_sel     <= amo_lane_sel;
         s3_amo_new_word  <= amo_new_word;
     end
     wire train_now;

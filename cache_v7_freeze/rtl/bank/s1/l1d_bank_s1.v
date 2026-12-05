@@ -14,7 +14,7 @@ module l1d_bank_s1 #(
     sc_reservation_matches, reservation_line_addr,
     refill_held, reservation_clear_valid, reservation_clear_line, clear_line_is_s2_line, clear_line_is_reservation,
     vector_read_slot, vector_read_line_data,
-    s2_valid, s2_kind, s2_seat, s2_req, s2_mshr_id, s2_line_addr, s2_snp_inv, s2_snp_id,
+    s2_valid, s2_kind, s2_seat, s2_req, s2_addr_adder_n, s2_addr_lane_n, s2_mshr_id, s2_line_addr, s2_snp_inv, s2_snp_id,
     s2_hit, s2_sc_fail, s2_snp_hit, s2_snp_hands_data, s2_way, s2_token_held, s2_refill_is_swap, s2_kill,
     s2_load_words, s2_lines, s2_store_byte_en, s2_store_line_data,
     s2_victim_wb_pend, s2_victim_valid, s2_victim_dirty, s2_victim_shared, s2_victim_line_addr, s2_victim_vc_slot,
@@ -72,6 +72,8 @@ module l1d_bank_s1 #(
     output reg  [1:0]                  s2_kind;
     output reg  [SEAT_IDX_WIDTH-1:0]           s2_seat;
     output reg  [REQ_WIDTH-1:0]            s2_req;
+    output reg  [$clog2(`L1D_PF_PAGE_BYTES)-1:0] s2_addr_adder_n;
+    output reg  [OFFSET_WIDTH-1:0]         s2_addr_lane_n;
     output reg  [MSHR_ID_WIDTH-1:0]        s2_mshr_id;
     output reg  [LINE_ADDR_WIDTH-1:0]      s2_line_addr;
     output reg                         s2_snp_inv;
@@ -625,6 +627,8 @@ module l1d_bank_s1 #(
             s2_kind        <= s1_kind;
             s2_seat        <= s1_seat;
             s2_req         <= s1_req;
+            s2_addr_adder_n <= ~s1_req[REQ_ADDR_LSB +: $clog2(`L1D_PF_PAGE_BYTES)];
+            s2_addr_lane_n  <= ~s1_req[REQ_ADDR_LSB +: OFFSET_WIDTH];
             s2_mshr_id         <= s1_mshr_id;
             s2_line_addr        <= s1_line_addr;
             s2_snp_inv        <= s1_snp_inv;

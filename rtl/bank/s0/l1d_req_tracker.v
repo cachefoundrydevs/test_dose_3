@@ -785,21 +785,20 @@ module l1d_req_tracker #(
                         wake_up_now   ? ready_state : wait_state;
         for (state_entry_idx = 0; state_entry_idx < ENTRIES; state_entry_idx = state_entry_idx + 1) begin
             state_early = state_q[state_entry_idx];
-            if (allocate_en[state_entry_idx]) begin
-                if (fresh_issue && fresh_entry_onehot[state_entry_idx]) state_early = in_flight_state;
-                else if (book_entry_onehot[state_entry_idx])            state_early = booked_state;
-                else                                                    state_early = ready_state;
-            end else if (valid_q[state_entry_idx] && !s2_entry_onehot[state_entry_idx]) begin
+            if (valid_q[state_entry_idx] && !s2_entry_onehot[state_entry_idx]) begin
                 if (state_q[state_entry_idx][TRACKER_WAIT_BIT] &&
                     ((|(wait_mshr_q[state_entry_idx] & mshr_freed)) || (|(wait_vc_q[state_entry_idx] & vc_freed)) || (wait_nc_q[state_entry_idx] && nc_freed)))
                     state_early = ready_state;
                 if (issue_entry_onehot[state_entry_idx]) state_early = in_flight_state;
             end
-            booked_sel    = !allocate_en[state_entry_idx] && valid_q[state_entry_idx] && !s2_entry_onehot[state_entry_idx] &&
+            booked_sel    = valid_q[state_entry_idx] && !s2_entry_onehot[state_entry_idx] &&
                             !issue_entry_onehot[state_entry_idx] && state_q[state_entry_idx][TRACKER_READY_BIT] &&
                             book_ready_onehot[state_entry_idx];
-            s2_change_sel = !allocate_en[state_entry_idx] && valid_q[state_entry_idx] && s2_entry_onehot[state_entry_idx] && !s2_keep_state;
-            state_next[state_entry_idx] = s2_change_sel ? s2_new_state :
+            s2_change_sel = valid_q[state_entry_idx] && s2_entry_onehot[state_entry_idx] && !s2_keep_state;
+            state_next[state_entry_idx] = allocate_en[state_entry_idx] ?
+                                              ((fresh_issue && fresh_entry_onehot[state_entry_idx]) ? in_flight_state :
+                                               book_entry_onehot[state_entry_idx] ? booked_state : ready_state) :
+                                          s2_change_sel ? s2_new_state :
                                           booked_sel    ? booked_state : state_early;
         end
     end

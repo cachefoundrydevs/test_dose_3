@@ -45,6 +45,7 @@ rtl/bank/s2/l1d_resp_gen.v
 rtl/bank/s2/l1d_amo_alu.v
 rtl/bank/s1/l1d_bank_s1.v
 rtl/bank/s2/l1d_bank_s2.v
+rtl/bank/s3/l1d_amo_lane_sel.v
 rtl/bank/s3/l1d_bank_s3.v
 rtl/bank/arrays/l1d_tag_array.v
 rtl/bank/arrays/l1d_data_array.v

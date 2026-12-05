@@ -258,7 +258,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     wire [WAY_WIDTH-1:0]        s3_way;
     wire [LINE_WIDTH-1:0]       s3_old_line;
     wire [LINE_BYTES-1:0]   s3_amo_byte_en;
-    wire [OFFSET_WIDTH-1:0]     s3_amo_byte_offset;
+    wire [LINE_BYTES*(WRITE_DATA_WIDTH/8)-1:0] s3_amo_lane_sel;
     wire [WRITE_DATA_WIDTH-1:0] s3_amo_new_word;
     wire                    s2_train_sent;
     wire [LINE_WIDTH-1:0]       s3_merged_line;
@@ -515,7 +515,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .snp_action_valid (snp_action_valid), .snp_action_code (snp_action_code), .snp_action_wait_id (snp_action_wait_id),
         .vc_snp_hit (vc_snp_hit), .vc_insert (vc_insert), .vc_release (vc_release),
         .s3_amo_valid (s3_amo_valid), .s3_line_addr (s3_line_addr), .s3_way (s3_way), .s3_old_line (s3_old_line),
-        .s3_amo_byte_en (s3_amo_byte_en), .s3_amo_byte_offset (s3_amo_byte_offset), .s3_amo_new_word (s3_amo_new_word),
+        .s3_amo_byte_en (s3_amo_byte_en), .s3_amo_lane_sel (s3_amo_lane_sel), .s3_amo_new_word (s3_amo_new_word),
         .s2_train_sent (s2_train_sent), .train_valid (train_valid), .train_port (train_port), .train_pc (train_pc),
         .train_addr (train_addr), .train_triple_offset (train_triple_offset), .train_is_store (train_is_store), .train_miss (train_miss),
         .train_pf_hit (train_pf_hit), .train_no_train (train_no_train),
@@ -525,7 +525,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     );
     l1d_bank_s3 #(`L1D_PARAMS_PASS, .BANK_ID(BANK_ID)) u_bank_s3 (
         .clk (clk), .rst (rst),
-        .s3_old_line (s3_old_line), .s3_amo_byte_en (s3_amo_byte_en), .s3_amo_byte_offset (s3_amo_byte_offset), .s3_amo_new_word (s3_amo_new_word), .s3_merged_line (s3_merged_line),
+        .s3_old_line (s3_old_line), .s3_amo_byte_en (s3_amo_byte_en), .s3_amo_lane_sel (s3_amo_lane_sel), .s3_amo_new_word (s3_amo_new_word), .s3_merged_line (s3_merged_line),
         .s2_rsp_valid (s2_rsp_valid), .s2_rsp_packet (s2_rsp_packet), .s2_seat (s2_seat),
         .mshr_rsp_valid (mshr_rsp_valid), .mshr_rsp_packet (mshr_rsp_packet), .mshr_rsp_seat (mshr_rsp_seat), .mshr_rsp_taken (mshr_rsp_taken),
         .nc_rsp_valid (nc_rsp_valid), .nc_rsp_packet (nc_rsp_packet), .nc_rsp_seat (nc_rsp_seat), .nc_rsp_taken (nc_rsp_taken),

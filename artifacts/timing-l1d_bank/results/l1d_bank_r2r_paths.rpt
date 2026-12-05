@@ -1,0 +1,544 @@
+Startpoint: u_bank_s1.s2_req[67]$_DFFE_PN_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_s2.train_triple_offset[12]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s1.s2_req[67]$_DFFE_PN_/CLK (DFFHQNx1_ASAP7_75t_R)
+     1    0.577   11.996   29.987   29.987 v u_bank_s1.s2_req[67]$_DFFE_PN_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    6.177   18.313   22.160   52.146 v _230870_/Y (BUFx2_ASAP7_75t_R)
+     4    2.308   17.979   13.738   65.884 ^ _230871_/Y (INVx1_ASAP7_75t_R)
+    10    6.307   21.713   23.683   89.567 ^ _230872_/Y (BUFx2_ASAP7_75t_R)
+    10    6.460   22.240   24.763  114.330 ^ _230873_/Y (BUFx2_ASAP7_75t_R)
+    10    5.841   20.452   24.028  138.358 ^ _230874_/Y (BUFx2_ASAP7_75t_R)
+    10    7.700   25.818   26.192  164.550 ^ _230875_/Y (BUFx2_ASAP7_75t_R)
+    10    7.793   26.215   27.343  191.893 ^ _230876_/Y (BUFx2_ASAP7_75t_R)
+    12    8.607   28.588   28.519  220.412 ^ _230877_/Y (BUFx2_ASAP7_75t_R)
+     3    2.233   29.046   43.280  263.691 v _439061_/SN (HAxp5_ASAP7_75t_R)
+     2    1.724    9.218   22.321  286.013 v _286384_/Y (OA21x2_ASAP7_75t_R)
+     1    0.648    6.586   16.727  302.740 v _286385_/Y (OA21x2_ASAP7_75t_R)
+     2    1.724    9.217   17.820  320.560 v _286386_/Y (OA21x2_ASAP7_75t_R)
+     1    0.648    6.585   16.727  337.286 v _286387_/Y (OA21x2_ASAP7_75t_R)
+     2    1.724    9.218   17.820  355.106 v _286388_/Y (OA21x2_ASAP7_75t_R)
+     1    0.648    6.585   16.727  371.833 v _286389_/Y (OA21x2_ASAP7_75t_R)
+     2    1.724    9.218   17.820  389.653 v _286390_/Y (OA21x2_ASAP7_75t_R)
+     1    0.648    6.586   16.727  406.380 v _286391_/Y (OA21x2_ASAP7_75t_R)
+     1    0.918    6.820   16.439  422.820 v _286392_/Y (OA21x2_ASAP7_75t_R)
+     1    0.621    6.969   19.524  442.343 ^ _286393_/Y (XNOR2x2_ASAP7_75t_R)
+                   6.969    0.000  442.343 ^ u_bank_s2.train_triple_offset[12]$_DFF_P_/D (DFFHQNx1_ASAP7_75t_R)
+                                   442.343   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_s2.train_triple_offset[12]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+                          -15.100  174.900   library setup time
+                                   174.900   data required time
+---------------------------------------------------------------------------------
+                                   174.900   data required time
+                                  -442.343   data arrival time
+---------------------------------------------------------------------------------
+                                  -267.444   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[0].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    9.551   26.578   29.165   66.902 v _290191_/Y (BUFx2_ASAP7_75t_R)
+    10    8.838   25.012   29.520   96.422 v _290192_/Y (BUFx2_ASAP7_75t_R)
+     8    5.728   45.163   29.661  126.083 ^ _291286_/Y (NAND3x1_ASAP7_75t_R)
+    10    8.906   29.857   32.212  158.295 ^ _292371_/Y (BUFx2_ASAP7_75t_R)
+     7    3.162   25.430   18.531  176.826 v _292493_/Y (NOR2x1_ASAP7_75t_R)
+     1    0.648    8.559   26.853  203.679 v _297183_/Y (AO32x1_ASAP7_75t_R)
+     2    1.709    8.877   18.343  222.022 v _297185_/Y (OA21x2_ASAP7_75t_R)
+     2    2.152   11.102   26.321  248.343 ^ _307391_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.014    7.693   21.442  269.785 ^ _307393_/Y (XNOR2x2_ASAP7_75t_R)
+     2    2.157   10.379   26.498  296.283 v _307394_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.076    7.967   24.840  321.123 ^ _307395_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.014    7.685   20.750  341.873 ^ _307404_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.577    6.453   23.651  365.524 v _307405_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    5.522   13.152  378.676 v _307406_/Y (AND2x2_ASAP7_75t_R)
+     4    4.000   22.740   23.768  402.443 v _307407_/Y (AO21x1_ASAP7_75t_R)
+                  22.740    0.000  402.443 v u_bank_r.u_data_array.g_way[0].u_way_line_sram.g_data.u_macro/b_wdata[561] (l1d_macro_data_tdp)
+                                   402.443   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[0].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -402.443   data arrival time
+---------------------------------------------------------------------------------
+                                  -262.443   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[1].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    9.551   26.578   29.165   66.902 v _290191_/Y (BUFx2_ASAP7_75t_R)
+    10    8.838   25.012   29.520   96.422 v _290192_/Y (BUFx2_ASAP7_75t_R)
+     8    5.728   45.163   29.661  126.083 ^ _291286_/Y (NAND3x1_ASAP7_75t_R)
+    10    8.906   29.857   32.212  158.295 ^ _292371_/Y (BUFx2_ASAP7_75t_R)
+     7    3.162   25.430   18.531  176.826 v _292493_/Y (NOR2x1_ASAP7_75t_R)
+     1    0.648    8.559   26.853  203.679 v _297183_/Y (AO32x1_ASAP7_75t_R)
+     2    1.709    8.877   18.343  222.022 v _297185_/Y (OA21x2_ASAP7_75t_R)
+     2    2.152   11.102   26.321  248.343 ^ _307391_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.014    7.693   21.442  269.785 ^ _307393_/Y (XNOR2x2_ASAP7_75t_R)
+     2    2.157   10.379   26.498  296.283 v _307394_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.076    7.967   24.840  321.123 ^ _307395_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.014    7.685   20.750  341.873 ^ _307404_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.577    6.453   23.651  365.524 v _307405_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    5.522   13.152  378.676 v _307406_/Y (AND2x2_ASAP7_75t_R)
+     4    4.000   22.740   23.768  402.443 v _307407_/Y (AO21x1_ASAP7_75t_R)
+                  22.740    0.000  402.443 v u_bank_r.u_data_array.g_way[1].u_way_line_sram.g_data.u_macro/b_wdata[561] (l1d_macro_data_tdp)
+                                   402.443   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[1].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -402.443   data arrival time
+---------------------------------------------------------------------------------
+                                  -262.443   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[2].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    9.551   26.578   29.165   66.902 v _290191_/Y (BUFx2_ASAP7_75t_R)
+    10    8.838   25.012   29.520   96.422 v _290192_/Y (BUFx2_ASAP7_75t_R)
+     8    5.728   45.163   29.661  126.083 ^ _291286_/Y (NAND3x1_ASAP7_75t_R)
+    10    8.906   29.857   32.212  158.295 ^ _292371_/Y (BUFx2_ASAP7_75t_R)
+     7    3.162   25.430   18.531  176.826 v _292493_/Y (NOR2x1_ASAP7_75t_R)
+     1    0.648    8.559   26.853  203.679 v _297183_/Y (AO32x1_ASAP7_75t_R)
+     2    1.709    8.877   18.343  222.022 v _297185_/Y (OA21x2_ASAP7_75t_R)
+     2    2.152   11.102   26.321  248.343 ^ _307391_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.014    7.693   21.442  269.785 ^ _307393_/Y (XNOR2x2_ASAP7_75t_R)
+     2    2.157   10.379   26.498  296.283 v _307394_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.076    7.967   24.840  321.123 ^ _307395_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.014    7.685   20.750  341.873 ^ _307404_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.577    6.453   23.651  365.524 v _307405_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    5.522   13.152  378.676 v _307406_/Y (AND2x2_ASAP7_75t_R)
+     4    4.000   22.740   23.768  402.443 v _307407_/Y (AO21x1_ASAP7_75t_R)
+                  22.740    0.000  402.443 v u_bank_r.u_data_array.g_way[2].u_way_line_sram.g_data.u_macro/b_wdata[561] (l1d_macro_data_tdp)
+                                   402.443   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[2].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -402.443   data arrival time
+---------------------------------------------------------------------------------
+                                  -262.443   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[3].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    9.551   26.578   29.165   66.902 v _290191_/Y (BUFx2_ASAP7_75t_R)
+    10    8.838   25.012   29.520   96.422 v _290192_/Y (BUFx2_ASAP7_75t_R)
+     8    5.728   45.163   29.661  126.083 ^ _291286_/Y (NAND3x1_ASAP7_75t_R)
+    10    8.906   29.857   32.212  158.295 ^ _292371_/Y (BUFx2_ASAP7_75t_R)
+     7    3.162   25.430   18.531  176.826 v _292493_/Y (NOR2x1_ASAP7_75t_R)
+     1    0.648    8.559   26.853  203.679 v _297183_/Y (AO32x1_ASAP7_75t_R)
+     2    1.709    8.877   18.343  222.022 v _297185_/Y (OA21x2_ASAP7_75t_R)
+     2    2.152   11.102   26.321  248.343 ^ _307391_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.014    7.693   21.442  269.785 ^ _307393_/Y (XNOR2x2_ASAP7_75t_R)
+     2    2.157   10.379   26.498  296.283 v _307394_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.076    7.967   24.840  321.123 ^ _307395_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.014    7.685   20.750  341.873 ^ _307404_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.577    6.453   23.651  365.524 v _307405_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    5.522   13.152  378.676 v _307406_/Y (AND2x2_ASAP7_75t_R)
+     4    4.000   22.740   23.768  402.443 v _307407_/Y (AO21x1_ASAP7_75t_R)
+                  22.740    0.000  402.443 v u_bank_r.u_data_array.g_way[3].u_way_line_sram.g_data.u_macro/b_wdata[561] (l1d_macro_data_tdp)
+                                   402.443   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[3].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -402.443   data arrival time
+---------------------------------------------------------------------------------
+                                  -262.443   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[0].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    8.573   24.237   27.993   65.730 v _272665_/Y (BUFx2_ASAP7_75t_R)
+    10    8.153   23.305   28.104   93.834 v _290194_/Y (BUFx2_ASAP7_75t_R)
+    10    5.412   16.744   24.536  118.369 v _290421_/Y (BUFx2_ASAP7_75t_R)
+     1    0.634    9.219   23.277  141.646 v _291893_/Y (OA211x2_ASAP7_75t_R)
+     8    3.963   22.417   24.498  166.144 v _291894_/Y (AO21x1_ASAP7_75t_R)
+     7    3.360   13.031   24.999  191.144 v _292427_/Y (OA21x2_ASAP7_75t_R)
+     1    0.648    8.416   23.470  214.614 v _292429_/Y (AO32x1_ASAP7_75t_R)
+     3    2.548   11.008   19.731  234.344 v _292431_/Y (OA21x2_ASAP7_75t_R)
+     1    1.014    7.710   21.344  255.688 ^ _300589_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.075    7.689   24.554  280.242 v _300590_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.788   23.861  304.103 ^ _300591_/Y (XOR2x2_ASAP7_75t_R)
+     1    0.918    7.296   24.290  328.393 v _300592_/Y (XNOR2x2_ASAP7_75t_R)
+     2    2.152   10.987   22.076  350.469 ^ _300593_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    6.594   24.640  375.109 v _430157_/Y (XNOR2x2_ASAP7_75t_R)
+     4    4.000   22.615   22.581  397.690 v _430339_/Y (AO21x1_ASAP7_75t_R)
+                  22.615    0.000  397.690 v u_bank_r.u_data_array.g_way[0].u_way_line_sram.g_data.u_macro/b_wdata[527] (l1d_macro_data_tdp)
+                                   397.690   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[0].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -397.690   data arrival time
+---------------------------------------------------------------------------------
+                                  -257.690   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[1].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    8.573   24.237   27.993   65.730 v _272665_/Y (BUFx2_ASAP7_75t_R)
+    10    8.153   23.305   28.104   93.834 v _290194_/Y (BUFx2_ASAP7_75t_R)
+    10    5.412   16.744   24.536  118.369 v _290421_/Y (BUFx2_ASAP7_75t_R)
+     1    0.634    9.219   23.277  141.646 v _291893_/Y (OA211x2_ASAP7_75t_R)
+     8    3.963   22.417   24.498  166.144 v _291894_/Y (AO21x1_ASAP7_75t_R)
+     7    3.360   13.031   24.999  191.144 v _292427_/Y (OA21x2_ASAP7_75t_R)
+     1    0.648    8.416   23.470  214.614 v _292429_/Y (AO32x1_ASAP7_75t_R)
+     3    2.548   11.008   19.731  234.344 v _292431_/Y (OA21x2_ASAP7_75t_R)
+     1    1.014    7.710   21.344  255.688 ^ _300589_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.075    7.689   24.554  280.242 v _300590_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.788   23.861  304.103 ^ _300591_/Y (XOR2x2_ASAP7_75t_R)
+     1    0.918    7.296   24.290  328.393 v _300592_/Y (XNOR2x2_ASAP7_75t_R)
+     2    2.152   10.987   22.076  350.469 ^ _300593_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    6.594   24.640  375.109 v _430157_/Y (XNOR2x2_ASAP7_75t_R)
+     4    4.000   22.615   22.581  397.690 v _430339_/Y (AO21x1_ASAP7_75t_R)
+                  22.615    0.000  397.690 v u_bank_r.u_data_array.g_way[1].u_way_line_sram.g_data.u_macro/b_wdata[527] (l1d_macro_data_tdp)
+                                   397.690   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[1].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -397.690   data arrival time
+---------------------------------------------------------------------------------
+                                  -257.690   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[2].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    8.573   24.237   27.993   65.730 v _272665_/Y (BUFx2_ASAP7_75t_R)
+    10    8.153   23.305   28.104   93.834 v _290194_/Y (BUFx2_ASAP7_75t_R)
+    10    5.412   16.744   24.536  118.369 v _290421_/Y (BUFx2_ASAP7_75t_R)
+     1    0.634    9.219   23.277  141.646 v _291893_/Y (OA211x2_ASAP7_75t_R)
+     8    3.963   22.417   24.498  166.144 v _291894_/Y (AO21x1_ASAP7_75t_R)
+     7    3.360   13.031   24.999  191.144 v _292427_/Y (OA21x2_ASAP7_75t_R)
+     1    0.648    8.416   23.470  214.614 v _292429_/Y (AO32x1_ASAP7_75t_R)
+     3    2.548   11.008   19.731  234.344 v _292431_/Y (OA21x2_ASAP7_75t_R)
+     1    1.014    7.710   21.344  255.688 ^ _300589_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.075    7.689   24.554  280.242 v _300590_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.788   23.861  304.103 ^ _300591_/Y (XOR2x2_ASAP7_75t_R)
+     1    0.918    7.296   24.290  328.393 v _300592_/Y (XNOR2x2_ASAP7_75t_R)
+     2    2.152   10.987   22.076  350.469 ^ _300593_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    6.594   24.640  375.109 v _430157_/Y (XNOR2x2_ASAP7_75t_R)
+     4    4.000   22.615   22.581  397.690 v _430339_/Y (AO21x1_ASAP7_75t_R)
+                  22.615    0.000  397.690 v u_bank_r.u_data_array.g_way[2].u_way_line_sram.g_data.u_macro/b_wdata[527] (l1d_macro_data_tdp)
+                                   397.690   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[2].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -397.690   data arrival time
+---------------------------------------------------------------------------------
+                                  -257.690   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[3].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    8.573   24.237   27.993   65.730 v _272665_/Y (BUFx2_ASAP7_75t_R)
+    10    8.153   23.305   28.104   93.834 v _290194_/Y (BUFx2_ASAP7_75t_R)
+    10    5.412   16.744   24.536  118.369 v _290421_/Y (BUFx2_ASAP7_75t_R)
+     1    0.634    9.219   23.277  141.646 v _291893_/Y (OA211x2_ASAP7_75t_R)
+     8    3.963   22.417   24.498  166.144 v _291894_/Y (AO21x1_ASAP7_75t_R)
+     7    3.360   13.031   24.999  191.144 v _292427_/Y (OA21x2_ASAP7_75t_R)
+     1    0.648    8.416   23.470  214.614 v _292429_/Y (AO32x1_ASAP7_75t_R)
+     3    2.548   11.008   19.731  234.344 v _292431_/Y (OA21x2_ASAP7_75t_R)
+     1    1.014    7.710   21.344  255.688 ^ _300589_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.075    7.689   24.554  280.242 v _300590_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.788   23.861  304.103 ^ _300591_/Y (XOR2x2_ASAP7_75t_R)
+     1    0.918    7.296   24.290  328.393 v _300592_/Y (XNOR2x2_ASAP7_75t_R)
+     2    2.152   10.987   22.076  350.469 ^ _300593_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    6.594   24.640  375.109 v _430157_/Y (XNOR2x2_ASAP7_75t_R)
+     4    4.000   22.615   22.581  397.690 v _430339_/Y (AO21x1_ASAP7_75t_R)
+                  22.615    0.000  397.690 v u_bank_r.u_data_array.g_way[3].u_way_line_sram.g_data.u_macro/b_wdata[527] (l1d_macro_data_tdp)
+                                   397.690   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[3].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -397.690   data arrival time
+---------------------------------------------------------------------------------
+                                  -257.690   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[0].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    8.573   24.237   27.993   65.730 v _272665_/Y (BUFx2_ASAP7_75t_R)
+    10    8.153   23.305   28.104   93.834 v _290194_/Y (BUFx2_ASAP7_75t_R)
+    10    5.412   16.744   24.536  118.369 v _290421_/Y (BUFx2_ASAP7_75t_R)
+     2    1.187   10.623   24.347  142.716 v _291831_/Y (OA211x2_ASAP7_75t_R)
+     6    3.244   20.686   28.159  170.875 v _292373_/Y (OR3x1_ASAP7_75t_R)
+     2    0.980    6.422   19.274  190.149 v _293337_/Y (AND2x2_ASAP7_75t_R)
+     1    0.648    8.488   20.328  210.477 v _294288_/Y (AO32x1_ASAP7_75t_R)
+     2    1.709    8.926   18.323  228.801 v _294290_/Y (OA21x2_ASAP7_75t_R)
+     2    2.152   11.103   26.338  255.138 ^ _302766_/Y (XOR2x2_ASAP7_75t_R)
+     2    2.078   10.182   27.250  282.388 v _302768_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.788   24.231  306.620 ^ _302900_/Y (XOR2x2_ASAP7_75t_R)
+     1    0.918    7.296   24.290  330.910 v _302901_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.689   20.283  351.193 ^ _302902_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    6.591   23.755  374.948 v _302903_/Y (XNOR2x2_ASAP7_75t_R)
+     4    4.000   22.615   22.580  397.528 v _303102_/Y (AO21x1_ASAP7_75t_R)
+                  22.615    0.000  397.528 v u_bank_r.u_data_array.g_way[0].u_way_line_sram.g_data.u_macro/b_wdata[538] (l1d_macro_data_tdp)
+                                   397.528   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[0].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -397.528   data arrival time
+---------------------------------------------------------------------------------
+                                  -257.528   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[1].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    8.573   24.237   27.993   65.730 v _272665_/Y (BUFx2_ASAP7_75t_R)
+    10    8.153   23.305   28.104   93.834 v _290194_/Y (BUFx2_ASAP7_75t_R)
+    10    5.412   16.744   24.536  118.369 v _290421_/Y (BUFx2_ASAP7_75t_R)
+     2    1.187   10.623   24.347  142.716 v _291831_/Y (OA211x2_ASAP7_75t_R)
+     6    3.244   20.686   28.159  170.875 v _292373_/Y (OR3x1_ASAP7_75t_R)
+     2    0.980    6.422   19.274  190.149 v _293337_/Y (AND2x2_ASAP7_75t_R)
+     1    0.648    8.488   20.328  210.477 v _294288_/Y (AO32x1_ASAP7_75t_R)
+     2    1.709    8.926   18.323  228.801 v _294290_/Y (OA21x2_ASAP7_75t_R)
+     2    2.152   11.103   26.338  255.138 ^ _302766_/Y (XOR2x2_ASAP7_75t_R)
+     2    2.078   10.182   27.250  282.388 v _302768_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.788   24.231  306.620 ^ _302900_/Y (XOR2x2_ASAP7_75t_R)
+     1    0.918    7.296   24.290  330.910 v _302901_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.689   20.283  351.193 ^ _302902_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    6.591   23.755  374.948 v _302903_/Y (XNOR2x2_ASAP7_75t_R)
+     4    4.000   22.615   22.580  397.528 v _303102_/Y (AO21x1_ASAP7_75t_R)
+                  22.615    0.000  397.528 v u_bank_r.u_data_array.g_way[1].u_way_line_sram.g_data.u_macro/b_wdata[538] (l1d_macro_data_tdp)
+                                   397.528   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[1].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -397.528   data arrival time
+---------------------------------------------------------------------------------
+                                  -257.528   slack (VIOLATED)
+
+
+Startpoint: u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_bank_r.u_data_array.g_way[2].u_way_line_sram.g_data.u_macro
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                   0.000    0.000    0.000 ^ u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+     4    2.307   21.800   37.737   37.737 v u_bank_s2.s3_amo_byte_offset[1]$_DFF_P_/QN (DFFHQNx1_ASAP7_75t_R)
+    10    8.573   24.237   27.993   65.730 v _272665_/Y (BUFx2_ASAP7_75t_R)
+    10    8.153   23.305   28.104   93.834 v _290194_/Y (BUFx2_ASAP7_75t_R)
+    10    5.412   16.744   24.536  118.369 v _290421_/Y (BUFx2_ASAP7_75t_R)
+     2    1.187   10.623   24.347  142.716 v _291831_/Y (OA211x2_ASAP7_75t_R)
+     6    3.244   20.686   28.159  170.875 v _292373_/Y (OR3x1_ASAP7_75t_R)
+     2    0.980    6.422   19.274  190.149 v _293337_/Y (AND2x2_ASAP7_75t_R)
+     1    0.648    8.488   20.328  210.477 v _294288_/Y (AO32x1_ASAP7_75t_R)
+     2    1.709    8.926   18.323  228.801 v _294290_/Y (OA21x2_ASAP7_75t_R)
+     2    2.152   11.103   26.338  255.138 ^ _302766_/Y (XOR2x2_ASAP7_75t_R)
+     2    2.078   10.182   27.250  282.388 v _302768_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.788   24.231  306.620 ^ _302900_/Y (XOR2x2_ASAP7_75t_R)
+     1    0.918    7.296   24.290  330.910 v _302901_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.014    7.689   20.283  351.193 ^ _302902_/Y (XNOR2x2_ASAP7_75t_R)
+     1    0.634    6.591   23.755  374.948 v _302903_/Y (XNOR2x2_ASAP7_75t_R)
+     4    4.000   22.615   22.580  397.528 v _303102_/Y (AO21x1_ASAP7_75t_R)
+                  22.615    0.000  397.528 v u_bank_r.u_data_array.g_way[2].u_way_line_sram.g_data.u_macro/b_wdata[538] (l1d_macro_data_tdp)
+                                   397.528   data arrival time
+
+                   0.000  200.000  200.000   clock clk (rise edge)
+                            0.000  200.000   clock network delay (ideal)
+                          -10.000  190.000   clock uncertainty
+                            0.000  190.000   clock reconvergence pessimism
+                                   190.000 ^ u_bank_r.u_data_array.g_way[2].u_way_line_sram.g_data.u_macro/clk (l1d_macro_data_tdp)
+                          -50.000  140.000   library setup time
+                                   140.000   data required time
+---------------------------------------------------------------------------------
+                                   140.000   data required time
+                                  -397.528   data arrival time
+---------------------------------------------------------------------------------
+                                  -257.528   slack (VIOLATED)
+
+

@@ -45,16 +45,12 @@ module l1d_pf3_stream #(
     localparam CONFIDENCE_WIDTH     = $clog2(CONFIDENCE_MAX + 1);
     localparam NUM_VICTIM_CLASSES       = CONFIDENCE_MAX + 2;
     localparam BANK_WIDTH     = $clog2(BANKS);
-    localparam WIDE_LINE_WIDTH     = LINE_IN_PAGE_WIDTH + 2;
     localparam [LINE_IN_PAGE_WIDTH-1:0] LINE_TWO = 2;
     localparam NUM_EVENT_COPIES       = 4;
     localparam NUM_OFFER_COPIES       = BANKS + 7;
     localparam NUM_SCAN_GO_COPIES       = 5;
     localparam CARDS_PER_COPY        = NUM_CARDS / NUM_EVENT_COPIES;
-    localparam EVENT_COPY_WIDTH       = 5 * LINE_IN_PAGE_WIDTH + 4;
-    localparam [WIDE_LINE_WIDTH-1:0] LEAD_DEPTH_WIDE = LEAD_DEPTH;
-    localparam [LINE_IN_PAGE_WIDTH-1:0]  LEAD_DEPTH_LINE  = LEAD_DEPTH;
-    localparam [WIDE_LINE_WIDTH-1:0] LAST_LINE_WIDE  = (1 << LINE_IN_PAGE_WIDTH) - 1;
+    localparam EVENT_COPY_WIDTH       = 3 * LINE_IN_PAGE_WIDTH + 4;
     localparam [LINE_IN_PAGE_WIDTH-1:0]  LAST_LINE  = (1 << LINE_IN_PAGE_WIDTH) - 1;
     localparam [LINE_IN_PAGE_WIDTH-1:0]  LINE_ONE    = 1;
     reg  [BANKS-1:0]            lane_pick_onehot;
@@ -64,17 +60,10 @@ module l1d_pf3_stream #(
     wire [BANKS-1:0]                     push_valid_on;
     wire [BANKS*LINE_IN_PAGE_WIDTH-1:0]      lane_line;
     wire [BANKS*(LINE_IN_PAGE_WIDTH+1)-1:0]  lane_line_plus_one;
-    reg  [BANKS*LINE_IN_PAGE_WIDTH-1:0]      lane_target_up;
-    reg  [BANKS*LINE_IN_PAGE_WIDTH-1:0]      lane_target_down;
-    reg  [WIDE_LINE_WIDTH-1:0]        line_wide;
-    reg  [WIDE_LINE_WIDTH-1:0]        target_up_sum;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]         target_down_difference;
     reg                      event_picked;
     reg  [PAGE_TAG_WIDTH-1:0]         pick_page_tag;
     reg  [PAGE_NUMBER_WIDTH-1:0]    pick_page;
     reg  [LINE_IN_PAGE_WIDTH-1:0]         pick_line;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]         pick_target_up;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]         pick_target_down;
     wire [LINE_IN_PAGE_WIDTH:0]           pick_line_plus_one_sum;
     wire [LINE_IN_PAGE_WIDTH:0]           pick_line_plus_two_sum;
     reg                      pick_miss_or_pf_hit;
@@ -95,8 +84,8 @@ module l1d_pf3_stream #(
     reg  [LINE_IN_PAGE_WIDTH-1:0]         event_line_minus_two_q;
     reg                      event_line_is_last_q;
     reg                      event_line_is_first_q;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]         event_target_down_q;
     wire [NUM_EVENT_COPIES*EVENT_COPY_WIDTH-1:0]     event_copy_word;
+    wire [NUM_EVENT_COPIES*EVENT_COPY_WIDTH-1:0]     event_copy_true;
     wire [NUM_CARDS:0]              offer_flags;
     wire [NUM_EVENT_COPIES-1:0]          candidate_valid_copies;
     wire [NUM_OFFER_COPIES-1:0]          offer_valid_copies;
@@ -186,7 +175,6 @@ module l1d_pf3_stream #(
     reg  [PAGE_NUMBER_WIDTH-1:0]    prev_page_q;
     reg  [LINE_IN_PAGE_WIDTH-1:0]         prev_line_q;
     reg  [LINE_IN_PAGE_WIDTH:0]           prev_line_plus_one_wide_q;
-    reg  [LINE_IN_PAGE_WIDTH-1:0]         prev_target_down_q;
     reg                      prev_store_q;
     reg                      scan_duplicate_q;
     wire                     scan_offer;
@@ -221,15 +209,6 @@ module l1d_pf3_stream #(
                     lane_page_tag[lane_idx*PAGE_TAG_WIDTH + (bit_idx % PAGE_TAG_WIDTH)]
                     ^ train_addr[lane_idx*ADDR_WIDTH + PAGE_OFFSET_WIDTH + bit_idx];
             end
-            line_wide = {{(WIDE_LINE_WIDTH-LINE_IN_PAGE_WIDTH){1'b0}},
-                         lane_line[lane_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]};
-            target_up_sum    = line_wide + LEAD_DEPTH_WIDE;
-            lane_target_up[lane_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] =
-                (target_up_sum > LAST_LINE_WIDE) ? LAST_LINE : target_up_sum[LINE_IN_PAGE_WIDTH-1:0];
-            target_down_difference   = lane_line[lane_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] - LEAD_DEPTH_LINE;
-            lane_target_down[lane_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH] =
-                (line_wide >= LEAD_DEPTH_WIDE) ? target_down_difference
-                                          : {LINE_IN_PAGE_WIDTH{1'b0}};
         end
     end
     always @* begin : push_tag_proc
@@ -258,8 +237,6 @@ module l1d_pf3_stream #(
         pick_page_tag      = {PAGE_TAG_WIDTH{1'b0}};
         pick_page     = {PAGE_NUMBER_WIDTH{1'b0}};
         pick_line     = {LINE_IN_PAGE_WIDTH{1'b0}};
-        pick_target_up   = {LINE_IN_PAGE_WIDTH{1'b0}};
-        pick_target_down   = {LINE_IN_PAGE_WIDTH{1'b0}};
         pick_miss_or_pf_hit     = 1'b0;
         pick_miss     = 1'b0;
         pick_store    = 1'b0;
@@ -275,10 +252,6 @@ module l1d_pf3_stream #(
                           & train_addr[lane_idx*ADDR_WIDTH + PAGE_OFFSET_WIDTH +: PAGE_NUMBER_WIDTH]);
             pick_line   = pick_line | ({LINE_IN_PAGE_WIDTH{lane_pick_onehot[lane_idx]}}
                           & lane_line[lane_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]);
-            pick_target_up = pick_target_up | ({LINE_IN_PAGE_WIDTH{lane_pick_onehot[lane_idx]}}
-                          & lane_target_up[lane_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]);
-            pick_target_down = pick_target_down | ({LINE_IN_PAGE_WIDTH{lane_pick_onehot[lane_idx]}}
-                          & lane_target_down[lane_idx*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]);
             pick_miss_or_pf_hit   = pick_miss_or_pf_hit | (lane_pick_onehot[lane_idx]
                           & (train_miss[lane_idx] | train_pf_hit[lane_idx])
                           & (FRONT_TRAIN == 0));
@@ -316,7 +289,6 @@ module l1d_pf3_stream #(
         event_line_minus_two_q  <= pick_line - LINE_TWO;
         event_line_is_last_q      <= (pick_line == LAST_LINE);
         event_line_is_first_q      <= (pick_line == {LINE_IN_PAGE_WIDTH{1'b0}});
-        event_target_down_q   <= pick_target_down;
         event_miss_or_pf_hit_q     <= pick_miss_or_pf_hit;
         event_miss_q     <= pick_miss;
         event_store_q    <= pick_store;
@@ -351,13 +323,16 @@ module l1d_pf3_stream #(
             assign offer_slot_go_copies[event_copy_idx] = ~candidate_valid_copies[event_copy_idx] & ~offer_held & pf_enable;
             l1d_pf3_rep #(.WIDTH (EVENT_COPY_WIDTH), .HAS_RESET (0), .HAS_LOAD_EN (0)) u_event_copy_reg (
                 .clk (clk), .rst (1'b0), .load_en (1'b1),
-                .stage_value   ({pick_same_tag, pick_same_line, pick_line_up, pick_line_down,
+                .stage_value   ({EVENT_COPY_WIDTH{event_copy_idx % 2 == 1}}
+                       ^ {pick_same_tag, pick_same_line, pick_line_up, pick_line_down,
                        pick_line,
                        pick_line_plus_one_sum[LINE_IN_PAGE_WIDTH-1:0],
-                       pick_line - LINE_ONE,
-                       pick_target_up, pick_target_down}),
+                       pick_line - LINE_ONE}),
                 .copy_q   (event_copy_word[event_copy_idx*EVENT_COPY_WIDTH +: EVENT_COPY_WIDTH])
             );
+            assign event_copy_true[event_copy_idx*EVENT_COPY_WIDTH +: EVENT_COPY_WIDTH] =
+                {EVENT_COPY_WIDTH{event_copy_idx % 2 == 1}}
+                ^ event_copy_word[event_copy_idx*EVENT_COPY_WIDTH +: EVENT_COPY_WIDTH];
         end
     endgenerate
     genvar stream_card_idx;
@@ -387,25 +362,22 @@ module l1d_pf3_stream #(
                 .push_page_tag  (push_page_tag),
                 .event_vld        (event_vld_q),
                 .event_page       (event_page_q),
-                .event_line       (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 4*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]),
-                .event_line_plus_one    (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 3*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]),
-                .event_line_minus_one    (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 2*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]),
+                .event_line       (event_copy_true[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 2*LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]),
+                .event_line_plus_one    (event_copy_true[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]),
+                .event_line_minus_one    (event_copy_true[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH +: LINE_IN_PAGE_WIDTH]),
                 .event_line_is_last        (event_line_is_last_q),
                 .event_line_is_first        (event_line_is_first_q),
-                .event_target_up     (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + LINE_IN_PAGE_WIDTH +: LINE_IN_PAGE_WIDTH]),
-                .event_target_down     (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH +: LINE_IN_PAGE_WIDTH]),
                 .event_miss_or_pf_hit       (event_miss_or_pf_hit_q),
                 .prev_wrote_card     (prev_wrote_card[stream_card_idx]),
-                .same_tag_as_prev (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 5*LINE_IN_PAGE_WIDTH + 3]),
-                .same_line_as_prev     (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 5*LINE_IN_PAGE_WIDTH + 2]),
-                .line_up_from_prev       (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 5*LINE_IN_PAGE_WIDTH + 1]),
-                .line_down_from_prev       (event_copy_word[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 5*LINE_IN_PAGE_WIDTH]),
+                .same_tag_as_prev (event_copy_true[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 3*LINE_IN_PAGE_WIDTH + 3]),
+                .same_line_as_prev     (event_copy_true[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 3*LINE_IN_PAGE_WIDTH + 2]),
+                .line_up_from_prev       (event_copy_true[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 3*LINE_IN_PAGE_WIDTH + 1]),
+                .line_down_from_prev       (event_copy_true[(stream_card_idx/CARDS_PER_COPY)*EVENT_COPY_WIDTH + 3*LINE_IN_PAGE_WIDTH]),
                 .allocate_en      (card_allocate[stream_card_idx]),
                 .prev_tag         (prev_tag_q),
                 .prev_page        (prev_page_q),
                 .prev_line        (prev_line_q),
                 .prev_line_plus_one_wide    (prev_line_plus_one_wide_q),
-                .prev_target_down      (prev_target_down_q),
                 .prev_store       (prev_store_q),
                 .scan_idle     (~scan_sel_vld_q),
                 .scan_sel      (scan_sel_onehot_q[stream_card_idx]),
@@ -580,7 +552,6 @@ module l1d_pf3_stream #(
         prev_page_q   <= event_page_q;
         prev_line_q   <= event_line_q;
         prev_line_plus_one_wide_q <= event_line_plus_one_wide_q;
-        prev_target_down_q <= event_target_down_q;
         prev_store_q  <= event_store_q;
         scan_line_q  <= scan_line;
         scan_page_q  <= scan_page;

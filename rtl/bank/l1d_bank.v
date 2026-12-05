@@ -307,6 +307,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     wire [VC_ID_WIDTH-1:0]      vc_hit_slot;
     wire [2:0]              vc_hit_slot_state;
     wire [LINE_WIDTH-1:0]       vc_hit_line_data;
+    wire [WRITE_DATA_WIDTH-1:0] vc_load_data;
     wire                    vc_has_free_slot;
     wire [VC_ID_WIDTH-1:0]      vc_free_slot;
     wire                    vc_wr_valid;
@@ -496,7 +497,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_install_line_data (s2_install_line_data),
         .mshr_hit (mshr_hit), .mshr_hit_entry_id (mshr_hit_entry_id), .mshr_hit_has_data (mshr_hit_has_data), .mshr_can_allocate (mshr_can_allocate), .mshr_allocate_entry_id (mshr_allocate_entry_id),
         .prefetch_can_allocate (prefetch_can_allocate),
-        .vc_hit (vc_hit), .vc_hit_slot (vc_hit_slot), .vc_hit_slot_state (vc_hit_slot_state), .vc_hit_line_data (vc_hit_line_data), .vc_hit_dirty (vc_hit_dirty),
+        .vc_hit (vc_hit), .vc_hit_slot (vc_hit_slot), .vc_hit_slot_state (vc_hit_slot_state), .vc_hit_line_data (vc_hit_line_data), .vc_load_data (vc_load_data), .vc_hit_dirty (vc_hit_dirty),
         .nc_can_allocate (nc_can_allocate),
         .s2_refill_install (s2_refill_install), .s2_maintenance_valid (s2_maintenance_valid), .s2_line_wr (s2_line_wr), .s2_tag_scrub_wr (s2_tag_scrub_wr),
         .s2_write_way (s2_write_way), .s2_write_way_onehot (s2_write_way_onehot),
@@ -687,6 +688,9 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .lookup_line_data            (vc_hit_line_data),
         .lookup_dirty                (vc_hit_dirty),
         .lookup_shared               (vc_hit_shared),
+        .lookup_byte_offset_next     (s1_req[REQ_ADDR_LSB +: OFFSET_WIDTH]),
+        .lookup_access_size_next     (s1_req[REQ_SIZE_LSB +: ACCESS_SIZE_WIDTH]),
+        .lookup_load_data            (vc_load_data),
         .victim_slot_available       (vc_has_free_slot),
         .victim_slot_index           (vc_free_slot),
         .insert_valid                (vc_insert),

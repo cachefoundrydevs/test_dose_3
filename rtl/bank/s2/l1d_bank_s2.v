@@ -18,7 +18,7 @@ module l1d_bank_s2 #(
     s2_seat_trained, s2_seat_pc,
     s2_install_line_data,
     mshr_hit, mshr_hit_entry_id, mshr_hit_has_data, mshr_can_allocate, mshr_allocate_entry_id, prefetch_can_allocate,
-    vc_hit, vc_hit_slot, vc_hit_slot_state, vc_hit_line_data, vc_hit_dirty,
+    vc_hit, vc_hit_slot, vc_hit_slot_state, vc_hit_line_data, vc_load_data, vc_hit_dirty,
     nc_can_allocate,
     s2_refill_install, s2_maintenance_valid, s2_line_wr, s2_tag_scrub_wr, s2_write_way, s2_write_way_onehot,
     s2_store_or_refill_line, s2_store_or_refill_check, s2_scrub_line, s2_scrub_check, s2_scrub_granule_mask, s2_write_tag, s2_write_tag_check,
@@ -145,6 +145,7 @@ module l1d_bank_s2 #(
     input  wire [VC_ID_WIDTH-1:0]          vc_hit_slot;
     input  wire [2:0]                  vc_hit_slot_state;
     input  wire [LINE_WIDTH-1:0]           vc_hit_line_data;
+    input  wire [WRITE_DATA_WIDTH-1:0]     vc_load_data;
     input  wire                        vc_hit_dirty;
     input  wire                        nc_can_allocate;
     output wire                        s2_refill_install;
@@ -413,7 +414,6 @@ module l1d_bank_s2 #(
             assign s2_scrub_check = {SCRUB_CHECK_WIDTH{1'b0}};
         end
     endgenerate
-    wire [WRITE_DATA_WIDTH-1:0] vc_load_data;
     reg  [WRITE_DATA_WIDTH-1:0] hit_load_data;
     integer load_way_idx;
     always @* begin
@@ -422,10 +422,6 @@ module l1d_bank_s2 #(
             hit_load_data = hit_load_data | ({WRITE_DATA_WIDTH{s2_way_onehot_copy[WAY_COPY_LOAD_WORD*WAYS + load_way_idx]}} &
                                    s2_load_words[load_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH]);
     end
-    l1d_resp_gen #(.BLOCK_BYTES(LINE_BYTES), .WRITE_DATA_WIDTH(WRITE_DATA_WIDTH),
-                   .ACCESS_SIZE_WIDTH(ACCESS_SIZE_WIDTH), .OFFSET_WIDTH(OFFSET_WIDTH)) u_vc_load_rsp_gen (
-        .source_block (vc_hit_line_data), .byte_offset (s2_byte_offset), .access_size (s2_access_size), .load_data (vc_load_data)
-    );
     reg  rsp_from_vc;
     reg  rsp_sc_fail;
     reg  rsp_zero;

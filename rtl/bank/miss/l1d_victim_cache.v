@@ -3,6 +3,7 @@
 module l1d_victim_cache #(`L1D_PARAMS) (
     clk, rst,
     lookup_line_addr_next, lookup_line_addr, lookup_hit, lookup_slot, lookup_slot_state, lookup_line_data, lookup_dirty, lookup_shared,
+    lookup_byte_offset_next, lookup_access_size_next, lookup_load_data,
     victim_slot_available, victim_slot_index,
     insert_valid, insert_slot, insert_line_addr, insert_line_data, insert_dirty, insert_shared, insert_as_writeback_pending,
     swap_start_valid, swap_start_slot,
@@ -28,6 +29,9 @@ module l1d_victim_cache #(`L1D_PARAMS) (
     output wire [LINE_WIDTH-1:0]      lookup_line_data;
     output wire                   lookup_dirty;
     output wire                   lookup_shared;
+    input  wire [OFFSET_WIDTH-1:0]      lookup_byte_offset_next;
+    input  wire [ACCESS_SIZE_WIDTH-1:0] lookup_access_size_next;
+    output wire [WRITE_DATA_WIDTH-1:0]  lookup_load_data;
     output wire                   victim_slot_available;
     output wire [VC_ID_WIDTH-1:0]     victim_slot_index;
     input  wire                   insert_valid;
@@ -258,6 +262,88 @@ module l1d_victim_cache #(`L1D_PARAMS) (
                 end else begin
                     lookup_copy_match_q[copy_idx] <= lookup_match_next |
                                                      ({SLOTS{lookup_none_next}} & ({{(SLOTS-1){1'b0}}, 1'b1} << (copy_idx % SLOTS)));
+                end
+            end
+        end
+    endgenerate
+    localparam LOAD_WORDS          = LINE_WIDTH / WRITE_DATA_WIDTH;
+    localparam LOAD_WORD_BYTES     = WRITE_DATA_WIDTH / 8;
+    localparam LOAD_BYTE_IDX_WIDTH = $clog2(LOAD_WORD_BYTES);
+    localparam LOAD_WINDOW_BYTES   = 2 * LOAD_WORD_BYTES - 1;
+    localparam LOAD_COPIES         = 2;
+    localparam LOAD_PART_WIDTH     = WRITE_DATA_WIDTH / LOAD_COPIES;
+    reg  [LOAD_WORDS-1:0]                      load_word_onehot_next;
+    reg  [LOAD_WORD_BYTES*LOAD_WORD_BYTES-1:0] load_byte_sel_next;
+    integer load_word_idx, load_out_byte_idx, load_in_byte_idx;
+    always @* begin
+        for (load_word_idx = 0; load_word_idx < LOAD_WORDS; load_word_idx = load_word_idx + 1)
+            load_word_onehot_next[load_word_idx] = (lookup_byte_offset_next[OFFSET_WIDTH-1:LOAD_BYTE_IDX_WIDTH] == load_word_idx[OFFSET_WIDTH-LOAD_BYTE_IDX_WIDTH-1:0]);
+        for (load_out_byte_idx = 0; load_out_byte_idx < LOAD_WORD_BYTES; load_out_byte_idx = load_out_byte_idx + 1)
+            for (load_in_byte_idx = 0; load_in_byte_idx < LOAD_WORD_BYTES; load_in_byte_idx = load_in_byte_idx + 1)
+                load_byte_sel_next[load_out_byte_idx*LOAD_WORD_BYTES + load_in_byte_idx] =
+                    (lookup_byte_offset_next[LOAD_BYTE_IDX_WIDTH-1:0] == load_in_byte_idx[LOAD_BYTE_IDX_WIDTH-1:0]) &&
+                    (load_out_byte_idx < (1 << lookup_access_size_next));
+    end
+    reg  [LOAD_WORDS-1:0]                      load_word_sel_q [0:SLOTS-1];
+    reg  [LOAD_WORD_BYTES*LOAD_WORD_BYTES-1:0] load_byte_sel_q;
+    integer load_flop_slot_idx;
+    always @(posedge clk) begin
+        load_byte_sel_q <= load_byte_sel_next;
+        for (load_flop_slot_idx = 0; load_flop_slot_idx < SLOTS; load_flop_slot_idx = load_flop_slot_idx + 1)
+            load_word_sel_q[load_flop_slot_idx] <= load_word_onehot_next & {LOAD_WORDS{lookup_line_match_next[load_flop_slot_idx]}};
+    end
+    wire [SLOTS*WRITE_DATA_WIDTH-1:0] slot_load_flat;
+    genvar load_slot_idx;
+    generate
+        for (load_slot_idx = 0; load_slot_idx < SLOTS; load_slot_idx = load_slot_idx + 1) begin : g_load_slot
+            reg [LOAD_WINDOW_BYTES*8-1:0] slot_window;
+            reg [WRITE_DATA_WIDTH-1:0]    slot_load;
+            integer window_byte_idx, window_word_idx, out_byte_idx, in_byte_idx;
+            always @* begin
+                slot_window = {(LOAD_WINDOW_BYTES*8){1'b0}};
+                for (window_word_idx = 0; window_word_idx < LOAD_WORDS; window_word_idx = window_word_idx + 1)
+                    for (window_byte_idx = 0; window_byte_idx < LOAD_WINDOW_BYTES; window_byte_idx = window_byte_idx + 1)
+                        if (window_word_idx*LOAD_WORD_BYTES + window_byte_idx < LINE_WIDTH/8)
+                            slot_window[window_byte_idx*8 +: 8] = slot_window[window_byte_idx*8 +: 8] |
+                                ({8{load_word_sel_q[load_slot_idx][window_word_idx]}} &
+                                 slot_line_data[load_slot_idx][(window_word_idx*LOAD_WORD_BYTES + window_byte_idx)*8 +: 8]);
+                slot_load = {WRITE_DATA_WIDTH{1'b0}};
+                for (out_byte_idx = 0; out_byte_idx < LOAD_WORD_BYTES; out_byte_idx = out_byte_idx + 1)
+                    for (in_byte_idx = 0; in_byte_idx < LOAD_WORD_BYTES; in_byte_idx = in_byte_idx + 1)
+                        slot_load[out_byte_idx*8 +: 8] = slot_load[out_byte_idx*8 +: 8] |
+                            ({8{load_byte_sel_q[out_byte_idx*LOAD_WORD_BYTES + in_byte_idx]}} & slot_window[(in_byte_idx + out_byte_idx)*8 +: 8]);
+            end
+            assign slot_load_flat[load_slot_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH] = slot_load;
+        end
+    endgenerate
+    reg [SLOTS-1:0] load_copy_match_q [0:LOAD_COPIES-1];
+    genvar load_copy_idx;
+    generate
+        for (load_copy_idx = 0; load_copy_idx < LOAD_COPIES; load_copy_idx = load_copy_idx + 1) begin : g_load_copy
+            wire [SLOTS-1:0]           copy_match = load_copy_match_q[load_copy_idx];
+            wire [LOAD_PART_WIDTH-1:0] tree_value [0:2*SLOTS-2];
+            wire                       tree_any_match [0:2*SLOTS-2];
+            genvar leaf_idx, level_idx, node_idx;
+            for (leaf_idx = 0; leaf_idx < SLOTS; leaf_idx = leaf_idx + 1) begin : g_leaf
+                assign tree_value[leaf_idx] = slot_load_flat[leaf_idx*WRITE_DATA_WIDTH + load_copy_idx*LOAD_PART_WIDTH +: LOAD_PART_WIDTH];
+                assign tree_any_match[leaf_idx] = copy_match[leaf_idx];
+            end
+            for (level_idx = 1; level_idx <= VC_ID_WIDTH; level_idx = level_idx + 1) begin : g_level
+                for (node_idx = 0; node_idx < (SLOTS >> level_idx); node_idx = node_idx + 1) begin : g_node
+                    wire select_lower = tree_any_match[2*SLOTS - ((2*SLOTS) >> (level_idx - 1)) + 2*node_idx] | ~tree_any_match[2*SLOTS - ((2*SLOTS) >> (level_idx - 1)) + 2*node_idx + 1];
+                    assign tree_value[2*SLOTS - ((2*SLOTS) >> level_idx) + node_idx] = select_lower ? tree_value[2*SLOTS - ((2*SLOTS) >> (level_idx - 1)) + 2*node_idx]
+                                                                                                    : tree_value[2*SLOTS - ((2*SLOTS) >> (level_idx - 1)) + 2*node_idx + 1];
+                    assign tree_any_match[2*SLOTS - ((2*SLOTS) >> level_idx) + node_idx] = tree_any_match[2*SLOTS - ((2*SLOTS) >> (level_idx - 1)) + 2*node_idx]
+                                                                                         | tree_any_match[2*SLOTS - ((2*SLOTS) >> (level_idx - 1)) + 2*node_idx + 1];
+                end
+            end
+            assign lookup_load_data[load_copy_idx*LOAD_PART_WIDTH +: LOAD_PART_WIDTH] = tree_value[2*SLOTS-2];
+            always @(posedge clk) begin
+                if (rst) begin
+                    load_copy_match_q[load_copy_idx] <= {SLOTS{1'b0}};
+                end else begin
+                    load_copy_match_q[load_copy_idx] <= lookup_match_next |
+                        ({SLOTS{lookup_none_next}} & ({{(SLOTS-1){1'b0}}, 1'b1} << ((LOOKUP_COPIES + load_copy_idx) % SLOTS)));
                 end
             end
         end

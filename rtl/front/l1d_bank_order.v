@@ -57,32 +57,19 @@ module l1d_bank_order #(
                 if (step_cnt == step_idx[JOIN_CNT_WIDTH-1:0]) rotate_by_count = rotate_left(pointer_onehot, step_idx);
         end
     endfunction
-    reg     [PORT_IDX_WIDTH-1:0] oldest_port;
+    reg  [LSU_PORTS-1:0]   head_port_hit;
     integer              read_place_idx;
+    integer              head_hit_port_idx;
     always @* begin
-        oldest_port = {PORT_IDX_WIDTH{1'b0}};
-        for (read_place_idx = 0; read_place_idx < ORDER_DEPTH; read_place_idx = read_place_idx + 1)
-            oldest_port = oldest_port | ({PORT_IDX_WIDTH{order_read_onehot[read_place_idx]}} & order_port[read_place_idx]);
+        head_port_hit = {LSU_PORTS{1'b0}};
+        for (head_hit_port_idx = 0; head_hit_port_idx < LSU_PORTS; head_hit_port_idx = head_hit_port_idx + 1)
+            for (read_place_idx = 0; read_place_idx < ORDER_DEPTH; read_place_idx = read_place_idx + 1)
+                head_port_hit[head_hit_port_idx] = head_port_hit[head_hit_port_idx] |
+                    (order_read_onehot[read_place_idx] & (order_port[read_place_idx] == head_hit_port_idx[PORT_IDX_WIDTH-1:0]));
     end
-    wire [(1 << PORT_IDX_WIDTH)-1:0] ready_by_index;
     wire                     pop_from_head;
-    genvar ready_port_idx;
-    generate
-        for (ready_port_idx = 0; ready_port_idx < (1 << PORT_IDX_WIDTH); ready_port_idx = ready_port_idx + 1) begin : g_ready_by_index
-            if (ready_port_idx < LSU_PORTS) begin : g_ready_port
-                assign ready_by_index[ready_port_idx] = drain_ready_port[ready_port_idx];
-            end else begin : g_ready_pad
-                assign ready_by_index[ready_port_idx] = 1'b0;
-            end
-        end
-    endgenerate
-    assign pop_from_head  = !ring_empty_q && ready_by_index[oldest_port];
-    genvar head_port_idx;
-    generate
-        for (head_port_idx = 0; head_port_idx < LSU_PORTS; head_port_idx = head_port_idx + 1) begin : g_head
-            assign head_port_onehot[head_port_idx] = !ring_empty_q && (oldest_port == head_port_idx);
-        end
-    endgenerate
+    assign pop_from_head  = |(head_port_onehot & drain_ready_port);
+    assign head_port_onehot = head_port_hit & {LSU_PORTS{!ring_empty_q}};
     reg  [JOIN_CNT_WIDTH-1:0]  rank_3;
     reg  [ORDER_DEPTH-1:0] place_write_en;
     reg  [ORDER_DEPTH*PORT_IDX_WIDTH-1:0] place_write_port;

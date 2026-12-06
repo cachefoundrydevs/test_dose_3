@@ -10,8 +10,9 @@ module l1d_bank_order #(
     clk, rst,
     join_0, join_1, join_2, join_3,
     join_prefix_at_least,
+    pin_for_bank_now,
     pop, drain_ready_port,
-    head_port_onehot, ring_empty_q
+    head_port_onehot, ring_empty_q, ring_not_empty_q
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
@@ -26,10 +27,12 @@ module l1d_bank_order #(
     input  wire                 join_2;
     input  wire                 join_3;
     input  wire [LSU_PORTS*LSU_PORTS-1:0] join_prefix_at_least;
+    input  wire [LSU_PORTS-1:0] pin_for_bank_now;
     input  wire                 pop;
     input  wire [LSU_PORTS-1:0] drain_ready_port;
     output wire [LSU_PORTS-1:0] head_port_onehot;
     output reg                  ring_empty_q;
+    output reg                  ring_not_empty_q;
     reg  [PORT_IDX_WIDTH-1:0]      order_port [0:ORDER_DEPTH-1];
     reg  [ORDER_DEPTH-1:0] order_read_onehot;
     reg  [ORDER_DEPTH-1:0] order_write_onehot;
@@ -57,32 +60,44 @@ module l1d_bank_order #(
                 if (step_cnt == step_idx[JOIN_CNT_WIDTH-1:0]) rotate_by_count = rotate_left(pointer_onehot, step_idx);
         end
     endfunction
-    reg     [PORT_IDX_WIDTH-1:0] oldest_port;
-    integer              read_place_idx;
+    reg  [LSU_PORTS-1:0]   head_port_q;
+    reg  [LSU_PORTS-1:0]   next_place_port_onehot;
+    reg  [LSU_PORTS-1:0]   lowest_pin_onehot;
+    reg  [LSU_PORTS-1:0]   lowest_join_onehot;
+    reg  [LSU_PORTS-1:0]   head_if_pop;
+    reg  [LSU_PORTS-1:0]   head_if_no_pop;
+    reg                    one_waiting;
+    reg                    lower_pin_seen;
+    reg                    lower_join_seen;
+    integer                read_place_idx;
+    integer                head_bit_idx;
     always @* begin
-        oldest_port = {PORT_IDX_WIDTH{1'b0}};
+        next_place_port_onehot = {LSU_PORTS{1'b0}};
         for (read_place_idx = 0; read_place_idx < ORDER_DEPTH; read_place_idx = read_place_idx + 1)
-            oldest_port = oldest_port | ({PORT_IDX_WIDTH{order_read_onehot[read_place_idx]}} & order_port[read_place_idx]);
+            for (head_bit_idx = 0; head_bit_idx < LSU_PORTS; head_bit_idx = head_bit_idx + 1)
+                next_place_port_onehot[head_bit_idx] = next_place_port_onehot[head_bit_idx] |
+                    (order_read_onehot[read_place_idx] & (order_port[(read_place_idx + 1) % ORDER_DEPTH] == head_bit_idx));
+        lower_pin_seen  = 1'b0;
+        lower_join_seen = 1'b0;
+        for (head_bit_idx = 0; head_bit_idx < LSU_PORTS; head_bit_idx = head_bit_idx + 1) begin
+            lowest_pin_onehot[head_bit_idx]  = pin_for_bank_now[head_bit_idx] & !lower_pin_seen;
+            lowest_join_onehot[head_bit_idx] = join_now[head_bit_idx] & !lower_join_seen;
+            lower_pin_seen  = lower_pin_seen  | pin_for_bank_now[head_bit_idx];
+            lower_join_seen = lower_join_seen | join_now[head_bit_idx];
+        end
+        one_waiting    = (order_count == {{(ORDER_CNT_WIDTH-1){1'b0}}, 1'b1});
+        head_if_pop    = one_waiting  ? lowest_pin_onehot  : next_place_port_onehot;
+        head_if_no_pop = ring_empty_q ? lowest_join_onehot : head_port_q;
     end
-    wire [(1 << PORT_IDX_WIDTH)-1:0] ready_by_index;
     wire                     pop_from_head;
-    genvar ready_port_idx;
-    generate
-        for (ready_port_idx = 0; ready_port_idx < (1 << PORT_IDX_WIDTH); ready_port_idx = ready_port_idx + 1) begin : g_ready_by_index
-            if (ready_port_idx < LSU_PORTS) begin : g_ready_port
-                assign ready_by_index[ready_port_idx] = drain_ready_port[ready_port_idx];
-            end else begin : g_ready_pad
-                assign ready_by_index[ready_port_idx] = 1'b0;
-            end
-        end
-    endgenerate
-    assign pop_from_head  = !ring_empty_q && ready_by_index[oldest_port];
-    genvar head_port_idx;
-    generate
-        for (head_port_idx = 0; head_port_idx < LSU_PORTS; head_port_idx = head_port_idx + 1) begin : g_head
-            assign head_port_onehot[head_port_idx] = !ring_empty_q && (oldest_port == head_port_idx);
-        end
-    endgenerate
+    assign pop_from_head    = |(head_port_q & drain_ready_port);
+    assign head_port_onehot = head_port_q;
+    always @(posedge clk) begin : head_proc
+        if (rst)
+            head_port_q <= {LSU_PORTS{1'b0}};
+        else
+            head_port_q <= pop_from_head ? head_if_pop : head_if_no_pop;
+    end
     reg  [JOIN_CNT_WIDTH-1:0]  rank_3;
     reg  [ORDER_DEPTH-1:0] place_write_en;
     reg  [ORDER_DEPTH*PORT_IDX_WIDTH-1:0] place_write_port;
@@ -220,6 +235,7 @@ module l1d_bank_order #(
         end
         order_count  <= order_count_next;
         ring_empty_q <= ring_empty_next;
+        ring_not_empty_q <= !ring_empty_next;
     end
 endmodule
 `default_nettype wire

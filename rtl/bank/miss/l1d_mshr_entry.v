@@ -299,14 +299,25 @@ module l1d_mshr_entry #(`L1D_PARAMS,
         else if (!busy_q && allocate_valid)   beat_onehot_q <= {{(AXI_BEATS-1){1'b0}}, 1'b1};
         else if (in_collect_q && axi_read_beat_valid) beat_onehot_q <= (beat_onehot_q << 1) | (beat_onehot_q >> (AXI_BEATS - 1));
     end
+    reg buffer_idle_q;
+    reg merge_store_q;
+    always @(posedge clk) begin : buffer_select_proc
+        if (rst) begin
+            buffer_idle_q <= 1'b1;
+            merge_store_q <= 1'b0;
+        end else begin
+            buffer_idle_q <= !busy_next;
+            merge_store_q <= last_beat && (primary_is_write == OPERATION_WRITE);
+        end
+    end
     integer buffer_beat_idx;
     always @(posedge clk) begin
-        if (!busy_q) begin
+        if (buffer_idle_q) begin
             line_buffer_q <= allocate_swap_line_data;
         end else if (in_collect_q && axi_read_beat_valid) begin
             for (buffer_beat_idx = 0; buffer_beat_idx < AXI_BEATS; buffer_beat_idx = buffer_beat_idx + 1)
                 if (beat_onehot_q[buffer_beat_idx]) line_buffer_q[buffer_beat_idx*AXI_DATA_WIDTH +: AXI_DATA_WIDTH] <= axi_read_beat_data;
-        end else if (in_merge_q && (primary_is_write == OPERATION_WRITE)) begin
+        end else if (merge_store_q) begin
             line_buffer_q <= merged_line;
         end
     end

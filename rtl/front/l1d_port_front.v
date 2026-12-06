@@ -80,7 +80,7 @@ module l1d_port_front #(
             wire [SKID_WIDTH-1:0] skid_push_data;
             assign skid_push_data = {port_pc[skid_port_idx*PC_WIDTH +: PC_WIDTH], port_packet[skid_port_idx*REQ_WIDTH +: REQ_WIDTH]};
             l1d_fifo #(.WIDTH(SKID_WIDTH), .DEPTH(PORT_QUEUE_DEPTH), .CNT_WIDTH(SKID_CNT_WIDTH), .POP_LAST(SKID_POP_LAST)) u_skid_fifo (
-                .clk (clk), .rst (rst), .push (skid_push[skid_port_idx]), .push_data (skid_push_data), .data_write (skid_push[skid_port_idx]), .pop (skid_pop[skid_port_idx]),
+                .clk (clk), .rst (rst), .push (skid_push[skid_port_idx]), .push_data (skid_push_data), .data_write (port_valid[skid_port_idx]), .pop (skid_pop[skid_port_idx]),
                 .front_data (skid_head[skid_port_idx*SKID_WIDTH +: SKID_WIDTH]), .empty (skid_empty[skid_port_idx]), .full (skid_full[skid_port_idx]),
                 .used_slots (skid_used_cnt[skid_port_idx*SKID_CNT_WIDTH +: SKID_CNT_WIDTH]), .free_slots (), .free_slots_next ()
             );
@@ -114,6 +114,7 @@ module l1d_port_front #(
     wire [BANKS*PORTS-1:0] allocate_predicted;
     wire [BANKS*PORTS-1:0] head_port_flat;
     wire [BANKS-1:0]    ring_empty;
+    wire [BANKS-1:0]    ring_not_empty;
     wire [BANKS-1:0]    drain_allocate_predicted;
     wire [BANKS*PORTS-1:0] drain_port_ready;
     wire [BANKS*PORTS-1:0] drain_allocate_port;
@@ -224,10 +225,12 @@ module l1d_port_front #(
                 .join_2           (join_here[2]),
                 .join_3           (join_here[3]),
                 .join_prefix_at_least (join_prefix_at_least),
+                .pin_for_bank_now (pin_for_bank[bank_idx*PORTS +: PORTS]),
                 .pop              (drain_allocate_predicted[bank_idx]),
                 .drain_ready_port (drain_port_ready[bank_idx*PORTS +: PORTS]),
                 .head_port_onehot (bank_head_port_onehot),
-                .ring_empty_q     (ring_empty[bank_idx])
+                .ring_empty_q     (ring_empty[bank_idx]),
+                .ring_not_empty_q (ring_not_empty[bank_idx])
             );
             reg  [SKID_WIDTH-1:0] drain_entry;
             reg               drain_head_ok;
@@ -244,7 +247,7 @@ module l1d_port_front #(
             assign drain_allocate_predicted[bank_idx]   = |drain_allocate_port[bank_idx*PORTS +: PORTS];
             assign bank_drain_packet[bank_idx*REQ_WIDTH +: REQ_WIDTH] = drain_entry[0 +: REQ_WIDTH];
             assign bank_drain_pc[bank_idx*PC_WIDTH +: PC_WIDTH]       = drain_entry[REQ_WIDTH +: PC_WIDTH];
-            assign bank_arrival_line_data[bank_idx*LINE_WIDTH +: LINE_WIDTH] = ring_empty[bank_idx] ? port_request_line_3 : skid_head_line_3;
+            assign bank_arrival_line_data[bank_idx*LINE_WIDTH +: LINE_WIDTH] = ring_not_empty[bank_idx] ? skid_head_line_3 : port_request_line_3;
         end
     endgenerate
     genvar out_bank_idx;

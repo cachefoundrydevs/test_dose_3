@@ -178,6 +178,9 @@ module l1d_l2_port #(
     wire [L2_ID_QUADS-1:0]        l2_id_quad_two_free;
     wire [L2_ID_QUADS-1:0]        l2_id_quad_clear;
     wire [L2_ID_QUADS-1:0]        l2_id_quad_free_next;
+    reg                           l2_id_any_free_q;
+    wire                          l2_id_two_quads_free;
+    wire                          l2_id_any_free_next;
     wire [NUM_L2_IDS-1:0]         l2_id_in_quad_first;
     wire [L2_ID_QUADS*L2_ID_DIGIT_WIDTH-1:0]  l2_id_quad_place;
     wire [L2_ID_QUADS-1:0]        l2_id_quad_first_in_block;
@@ -285,7 +288,7 @@ module l1d_l2_port #(
     assign any_req    = bank_read_req_valid | bank_write_req_valid;
     assign pick_write = bank_write_req_valid & (~bank_read_req_valid | ~last_was_write_q);
     assign req_take   = take_if_requested & any_req;
-    assign take_if_requested  = ~req_valid_q & (|l2_id_block_free);
+    assign take_if_requested  = ~req_valid_q & l2_id_any_free_q;
     assign take_if_l2_id_free = ~req_valid_q & any_req;
     assign read_turn          = ~bank_write_req_valid | last_was_write_q;
     assign write_turn         = ~bank_read_req_valid | ~last_was_write_q;
@@ -374,7 +377,7 @@ module l1d_l2_port #(
     end
     always @(posedge clk) begin : route_write_proc
         for (route_entry_idx = 0; route_entry_idx < NUM_L2_IDS; route_entry_idx = route_entry_idx + 1) begin
-            if (l2_id_take_onehot[route_entry_idx]) begin
+            if (l2_id_free[route_entry_idx] && !req_valid_q) begin
                 route_table[route_entry_idx] <= sel_route;
             end
         end
@@ -392,6 +395,15 @@ module l1d_l2_port #(
             l2_id_quad_free_q <= {L2_ID_QUADS{1'b1}};
         end else begin
             l2_id_quad_free_q <= l2_id_quad_free_next;
+        end
+    end
+    assign l2_id_two_quads_free = |(l2_id_quad_free_q & l2_id_quads_below_free) | (|(l2_id_block_free & l2_id_blocks_below_free));
+    assign l2_id_any_free_next  = rsp_take | (|l2_id_quad_two_free) | l2_id_two_quads_free | (l2_id_any_free_q & ~req_take);
+    always @(posedge clk) begin : l2_id_any_free_proc
+        if (rst) begin
+            l2_id_any_free_q <= 1'b1;
+        end else begin
+            l2_id_any_free_q <= l2_id_any_free_next;
         end
     end
     assign l1_dcache_req_valid = req_valid_q;

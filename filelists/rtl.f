@@ -17,6 +17,7 @@ rtl/Prefetch/l1d_pf3_mux2.v
 rtl/Prefetch/l1d_pf3_mux4oh.v
 rtl/Prefetch/l1d_pf3_ffs.v
 rtl/Prefetch/l1d_pf3_ks_add.v
+rtl/Prefetch/l1d_pf3_pg_add.v
 rtl/Prefetch/l1d_pf3_stride_anew.v
 rtl/Prefetch/l1d_pf3_stride_entry.v
 rtl/Prefetch/l1d_pf3_stride.v

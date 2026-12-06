@@ -228,6 +228,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     wire [LINE_BYTES-1:0]       s2_new_byte_sel;
     wire [LINE_BYTES-1:0]       s2_keep_byte_sel;
     wire [GRANULES*WAYS-1:0]    s2_keep_way_sel;
+    wire [LINE_BYTES-1:0]       s2_keep_check_byte_sel;
     wire [GRANULES*WAYS-1:0]    s2_scrub_way_sel;
     wire [LINE_WIDTH-1:0]       s2_scrub_line;
     wire [SCRUB_CHECK_WIDTH-1:0] s2_scrub_check;
@@ -476,7 +477,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_way_onehot_copy (s2_way_onehot_copy), .s2_mshr_id_onehot_copy (s2_mshr_id_onehot_copy),
         .s2_kind_onehot_copy (s2_kind_onehot_copy), .s2_live_copy (s2_live_copy),
         .s2_new_byte_sel (s2_new_byte_sel), .s2_keep_byte_sel (s2_keep_byte_sel), .s2_keep_way_sel (s2_keep_way_sel),
-        .s2_scrub_way_sel (s2_scrub_way_sel)
+        .s2_scrub_way_sel (s2_scrub_way_sel), .s2_keep_check_byte_sel (s2_keep_check_byte_sel)
     );
     l1d_bank_s2 #(`L1D_PARAMS_PASS, .BANK_ID(BANK_ID)) u_bank_s2 (
         .clk (clk), .rst (rst),
@@ -487,7 +488,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .s2_way_onehot_copy (s2_way_onehot_copy),
         .s2_kind_onehot_copy (s2_kind_onehot_copy), .s2_live_copy (s2_live_copy),
         .s2_new_byte_sel (s2_new_byte_sel), .s2_keep_byte_sel (s2_keep_byte_sel), .s2_keep_way_sel (s2_keep_way_sel),
-        .s2_scrub_way_sel (s2_scrub_way_sel),
+        .s2_scrub_way_sel (s2_scrub_way_sel), .s2_keep_check_byte_sel (s2_keep_check_byte_sel),
         .s2_load_words (s2_load_words), .s2_lines (s2_lines), .s2_tags (s2_tags), .s2_store_byte_en (s2_store_byte_en), .s2_store_line_data (s2_store_line_data),
         .s2_victim_wb_pend (s2_victim_wb_pend), .s2_victim_valid (s2_victim_valid), .s2_victim_dirty (s2_victim_dirty), .s2_victim_shared (s2_victim_shared),
         .s2_victim_line_addr (s2_victim_line_addr), .s2_victim_vc_slot (s2_victim_vc_slot),

@@ -9,7 +9,7 @@ module l1d_bank_s2 #(
     clk, rst,
     s2_valid, s2_kind, s2_seat, s2_req, s2_addr_adder_n, s2_addr_lane_n, s2_mshr_id, s2_line_addr, s2_snp_inv,
     s2_hit, s2_sc_fail, s2_snp_hit, s2_snp_hands_data, s2_way, s2_way_onehot_copy, s2_token_held, s2_refill_is_swap, s2_kill,
-    s2_kind_onehot_copy, s2_live_copy, s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel, s2_scrub_way_sel,
+    s2_kind_onehot_copy, s2_live_copy, s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel, s2_scrub_way_sel, s2_keep_check_byte_sel,
     s2_load_words, s2_lines, s2_tags, s2_store_byte_en, s2_store_line_data,
     s2_victim_wb_pend, s2_victim_valid, s2_victim_dirty, s2_victim_shared, s2_victim_line_addr, s2_victim_vc_slot,
     s2_tag_hit, s2_pf_hit, s2_tag_blocked,
@@ -105,6 +105,7 @@ module l1d_bank_s2 #(
     input  wire [LINE_BYTES-1:0]       s2_new_byte_sel;
     input  wire [LINE_BYTES-1:0]       s2_keep_byte_sel;
     input  wire [GRANULES*WAYS-1:0]    s2_keep_way_sel;
+    input  wire [LINE_BYTES-1:0]       s2_keep_check_byte_sel;
     input  wire [GRANULES*WAYS-1:0]    s2_scrub_way_sel;
     input  wire                        s2_token_held;
     input  wire                        s2_refill_is_swap;
@@ -609,7 +610,7 @@ module l1d_bank_s2 #(
                     wire [GRANULE_DATA_WIDTH-1:0] keep_granule;
                     genvar keep_byte_idx;
                     for (keep_byte_idx = 0; keep_byte_idx < WRITE_DATA_BYTES; keep_byte_idx = keep_byte_idx + 1) begin : g_keep_byte
-                        assign keep_granule[keep_byte_idx*8 +: 8] = {8{s2_keep_byte_sel[check_granule_idx*WRITE_DATA_BYTES + keep_byte_idx]}} &
+                        assign keep_granule[keep_byte_idx*8 +: 8] = {8{s2_keep_check_byte_sel[check_granule_idx*WRITE_DATA_BYTES + keep_byte_idx]}} &
                                s2_lines[check_way_idx*LINE_WIDTH + (check_granule_idx*WRITE_DATA_BYTES + keep_byte_idx)*8 +: 8];
                     end
                     l1d_ecc_enc #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_keep_ecc_enc (
@@ -617,17 +618,20 @@ module l1d_bank_s2 #(
                         .check_bits (keep_check[check_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1])
                     );
                 end
-                wire [(WAYS+1)*(DATA_HAMMING_WIDTH+1)-1:0] keep_check_chain;
-                assign keep_check_chain[0 +: DATA_HAMMING_WIDTH+1] = {(DATA_HAMMING_WIDTH+1){1'b0}};
-                for (check_way_idx = 0; check_way_idx < WAYS; check_way_idx = check_way_idx + 1) begin : g_keep_pick
-                    assign keep_check_chain[(check_way_idx+1)*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1] =
-                           keep_check_chain[check_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1] ^
-                           ({(DATA_HAMMING_WIDTH+1){s2_keep_way_sel[check_granule_idx*WAYS + check_way_idx]}} &
-                            keep_check[check_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1]);
+                reg  [DATA_HAMMING_WIDTH:0]     keep_check_or;
+                wire [DATA_HAMMING_WIDTH:0]     early_check;
+                integer keep_pick_way_idx;
+                always @* begin : keep_check_pick_proc
+                    keep_check_or = {(DATA_HAMMING_WIDTH+1){1'b0}};
+                    for (keep_pick_way_idx = 0; keep_pick_way_idx < WAYS; keep_pick_way_idx = keep_pick_way_idx + 1)
+                        keep_check_or = keep_check_or |
+                            ({(DATA_HAMMING_WIDTH+1){s2_keep_way_sel[check_granule_idx*WAYS + keep_pick_way_idx]}} &
+                             keep_check[keep_pick_way_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1]);
                 end
-                assign keep_check_picked = keep_check_chain[WAYS*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1];
+                assign keep_check_picked = keep_check_or;
+                assign early_check       = new_check ^ ({(DATA_HAMMING_WIDTH+1){~s2_live_copy[check_granule_idx]}} & install_check);
                 assign s2_store_or_refill_check[check_granule_idx*(DATA_HAMMING_WIDTH+1) +: DATA_HAMMING_WIDTH+1] =
-                       new_check ^ ({(DATA_HAMMING_WIDTH+1){~s2_live_copy[check_granule_idx]}} & install_check) ^ keep_check_picked;
+                       early_check ^ keep_check_picked;
             end
         end else begin : g_no_store_or_refill_ecc
             assign s2_store_or_refill_check = {SCRUB_CHECK_WIDTH{1'b0}};

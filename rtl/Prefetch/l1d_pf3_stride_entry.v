@@ -20,7 +20,6 @@ module l1d_pf3_stride_entry #(
     input  wire [PAGE_OFFSET_WIDTH-1:0]                    s1_event_offset,
     input  wire [PAGE_OFFSET_WIDTH+1:0]                    s1_event_triple_offset,
     input  wire [LANES-1:0]                        event_lane_onehot,
-    input  wire [LANES-1:0]                        lane_prev_prev_key_match,
     input  wire [LANES*PAGE_HASH_WIDTH-1:0]                   s1_lane_page_hash,
     input  wire [LANES-1:0]                        lane_event_page_match,
     input  wire [LANES-1:0]                        lane_prev_page_match,
@@ -56,25 +55,29 @@ module l1d_pf3_stride_entry #(
     localparam TARGET_WIDTH    = PAGE_OFFSET_WIDTH + 3;
     localparam TRIPLE_OFFSET_WIDTH    = PAGE_OFFSET_WIDTH + 2;
     localparam LINE_IN_PAGE_WIDTH    = PAGE_OFFSET_WIDTH - OFFSET_WIDTH;
-    localparam OWN_HIT_COPIES     = 6;
-    localparam SELECT_GROUPS    = OWN_HIT_COPIES - 2;
+    localparam SELECT_GROUPS    = 4;
     localparam ALLOCATE_COPIES     = 5;
     localparam [1:0] TRUST_INITIAL   = 2'd0;
     localparam [1:0] TRUST_TRANSIENT  = 2'd1;
     localparam [1:0] TRUST_STEADY = 2'd2;
     localparam [1:0] TRUST_NO_PREDICTION = 2'd3;
     reg                  valid_q;
-    reg  [LANES-1:0]        lane_key_match_q;
-    reg                  key_written_q;
     reg  [LANES-1:0]        lane_key_match;
-    wire [LANES-1:0]        key_match_terms;
     reg  [LANES-1:0]        lane_page_match_q;
     reg  [LANES-1:0]        lane_page_match;
     reg                  page_hash_from_event_q;
     reg                  page_hash_from_prev_q;
     wire [LANES-1:0]        page_match_terms;
-    wire [OWN_HIT_COPIES-1:0]      key_match_copies;
-    wire [OWN_HIT_COPIES-1:0]      own_hit_copies;
+    wire                 key_hit_next;
+    wire                 card_live_next;
+    reg                  own_hit_q;
+    reg                  own_hit_n_q;
+    reg                  data_hit_low_q;
+    reg                  data_hit_low_n_q;
+    reg                  data_hit_high_q;
+    reg                  data_hit_high_n_q;
+    wire [SELECT_GROUPS-1:0]      group_hit;
+    wire [SELECT_GROUPS-1:0]      group_no_hit;
     reg                  is_store_q;
     reg  [PC_TAG_WIDTH-1:0]     pc_tag_q;
     reg  [1:0]           trust_state_q;
@@ -87,6 +90,11 @@ module l1d_pf3_stride_entry #(
     reg  [TRIPLE_OFFSET_WIDTH-1:0]     triple_offset_q;
     reg  [PAGE_HASH_WIDTH-1:0]      page_hash_q;
     wire [ALLOCATE_COPIES-1:0]      allocate_copies;
+    reg                  allocate_exact_n_q;
+    reg                  allocate_offset_q;
+    reg                  allocate_data_n_q;
+    reg                  allocate_exact_q;
+    reg                  allocate_kept_q;
     wire                 allocate_clear;
     wire                 view_valid;
     wire [1:0]           view_state;
@@ -112,6 +120,14 @@ module l1d_pf3_stride_entry #(
     wire                 fire;
     wire [STRIDE_WIDTH-1:0]  offset_padded;
     reg  [PAGE_OFFSET_WIDTH-1:0]    hit_event_offset_q;
+    wire [PAGE_OFFSET_WIDTH-1:0] kept_triple_stride_s1;
+    wire [PAGE_OFFSET_WIDTH-1:0] kept_stride_s1;
+    reg  [PAGE_OFFSET_WIDTH-1:0] kept_target_propagate_q;
+    reg  [PAGE_OFFSET_WIDTH-1:0] kept_expected_propagate_q;
+    wire [TARGET_WIDTH-1:0]     kept_target_propagate;
+    wire [TARGET_WIDTH-1:0]     kept_target_generate;
+    wire [STRIDE_WIDTH-1:0]     kept_expected_propagate;
+    wire [STRIDE_WIDTH-1:0]     kept_expected_generate;
     reg  [PAGE_OFFSET_WIDTH+1:0]    hit_event_triple_offset_q;
     wire                 may_hit_next;
     wire [STRIDE_WIDTH-1:0]  event_offset_padded;
@@ -134,32 +150,49 @@ module l1d_pf3_stride_entry #(
     wire [SELECT_GROUPS-1:0]     sel_hold;
     wire                 sel_allocated;
     assign allocate_clear = rst | clear;
-    genvar allocate_copy_idx;
-    generate
-        for (allocate_copy_idx = 0; allocate_copy_idx < ALLOCATE_COPIES; allocate_copy_idx = allocate_copy_idx + 1) begin : g_allocate_copy
-            l1d_pf3_rep #(.WIDTH (1), .HAS_RESET (1), .HAS_LOAD_EN (0)) u_allocate_copy_reg (
-                .clk (clk), .rst (allocate_clear), .load_en (1'b1),
-                .stage_value   (allocate_en), .copy_q (allocate_copies[allocate_copy_idx])
-            );
+    always @(posedge clk) begin : allocate_proc
+        if (allocate_clear) begin
+            allocate_exact_n_q <= 1'b1;
+            allocate_exact_q   <= 1'b0;
         end
-    endgenerate
+        else begin
+            allocate_exact_n_q <= ~allocate_en;
+            allocate_exact_q   <= allocate_en;
+        end
+        if (rst) begin
+            allocate_offset_q <= 1'b0;
+            allocate_data_n_q <= 1'b1;
+        end
+        else begin
+            allocate_offset_q <= allocate_en;
+            allocate_data_n_q <= ~allocate_en;
+        end
+        if (clear) begin
+            allocate_kept_q <= 1'b0;
+        end
+        else begin
+            allocate_kept_q <= allocate_en;
+        end
+    end
+    assign allocate_copies = {allocate_exact_q, ~allocate_data_n_q, ~allocate_data_n_q, allocate_offset_q, ~allocate_exact_n_q};
     assign view_valid  = valid_q | allocate_copies[0];
     assign view_target_line = allocate_copies[2] ? prev_offset[PAGE_OFFSET_WIDTH-1:OFFSET_WIDTH]
                                    : target_q[PAGE_OFFSET_WIDTH-1:OFFSET_WIDTH];
     assign view_state  = allocate_copies[4] ? TRUST_INITIAL : trust_state_q;
     assign fresh_hit     = event_set_on & fresh_key_match;
-    assign key_match_terms  = event_lane_onehot & (key_written_q ? lane_prev_prev_key_match : lane_key_match_q);
-    genvar own_copy_idx;
-    generate
-        for (own_copy_idx = 0; own_copy_idx < OWN_HIT_COPIES; own_copy_idx = own_copy_idx + 1) begin : g_own_hit_copy
-            l1d_pf3_or_rows #(.ROW_WIDTH (1), .ROWS (LANES)) u_key_match_or (
-                .rows   (key_match_terms),
-                .rows_or (key_match_copies[own_copy_idx])
-            );
-            assign own_hit_copies[own_copy_idx] = event_set_on & valid_q & key_match_copies[own_copy_idx];
-        end
-    endgenerate
-    assign own_hit   = own_hit_copies[OWN_HIT_COPIES-1];
+    assign key_hit_next   = |(s1_event_lane_onehot & (allocate_copies[4] ? s1_lane_prev_prev_key_match : lane_key_match));
+    assign card_live_next = valid_q | allocate_copies[0];
+    always @(posedge clk) begin : own_hit_proc
+        own_hit_q         <= ~allocate_clear & card_live_next & key_hit_next;
+        own_hit_n_q       <= ~(~allocate_clear & card_live_next & key_hit_next);
+        data_hit_low_q    <= ~allocate_clear & key_hit_next;
+        data_hit_low_n_q  <= ~(~allocate_clear & key_hit_next);
+        data_hit_high_q   <= card_live_next & key_hit_next;
+        data_hit_high_n_q <= ~(card_live_next & key_hit_next);
+    end
+    assign own_hit      = own_hit_q;
+    assign group_hit    = {data_hit_high_q, data_hit_high_q, data_hit_low_q, data_hit_low_q};
+    assign group_no_hit = {data_hit_high_n_q, data_hit_high_n_q, data_hit_low_n_q, data_hit_low_n_q};
     assign hit       = allocate_copies[0] ? fresh_hit : own_hit;
     assign page_match_terms   = event_lane_onehot & (page_hash_from_event_q ? lane_event_page_match
                                           : (page_hash_from_prev_q ? lane_prev_page_match : lane_page_match_q));
@@ -196,11 +229,18 @@ module l1d_pf3_stride_entry #(
     assign event_triple_offset_long   = {1'b0, hit_event_triple_offset_q};
     assign triple_offset_long      = {1'b0, triple_offset_q};
     assign stride_nonzero_if_new     = (hit_event_offset_q != offset_q);
-    l1d_pf3_ks_add #(.WIDTH(STRIDE_WIDTH), .SUBTRACT(0)) u_expected_if_kept_add (
-        .operand_a (event_offset_padded), .operand_b (stride_q), .sum (expected_if_kept)
+    assign kept_expected_propagate = {stride_q[STRIDE_WIDTH-1], kept_expected_propagate_q};
+    assign kept_expected_generate  = {1'b0, stride_q[PAGE_OFFSET_WIDTH-1:0] & ~kept_expected_propagate_q};
+    assign kept_target_propagate   = {triple_stride_q[TARGET_WIDTH-1:PAGE_OFFSET_WIDTH], kept_target_propagate_q};
+    assign kept_target_generate    = {{(TARGET_WIDTH-PAGE_OFFSET_WIDTH){1'b0}},
+                                      triple_stride_q[PAGE_OFFSET_WIDTH-1:0] & ~kept_target_propagate_q};
+    l1d_pf3_pg_add #(.WIDTH(STRIDE_WIDTH)) u_expected_if_kept_add (
+        .propagate (kept_expected_propagate), .generate_bits (kept_expected_generate), .carry_in (1'b0),
+        .sum (expected_if_kept)
     );
-    l1d_pf3_ks_add #(.WIDTH(TARGET_WIDTH), .SUBTRACT(0)) u_target_if_kept_add (
-        .operand_a (event_offset_long), .operand_b (triple_stride_q), .sum (target_if_kept)
+    l1d_pf3_pg_add #(.WIDTH(TARGET_WIDTH)) u_target_if_kept_add (
+        .propagate (kept_target_propagate), .generate_bits (kept_target_generate), .carry_in (1'b0),
+        .sum (target_if_kept)
     );
     l1d_pf3_ks_add #(.WIDTH(STRIDE_WIDTH), .SUBTRACT(1)) u_offset_delta_add (
         .operand_a (event_offset_padded), .operand_b (offset_padded), .sum (offset_delta)
@@ -238,12 +278,12 @@ module l1d_pf3_stride_entry #(
         end
     end
     assign sel_allocated = allocate_copies[3];
-    assign sel_hold  = {SELECT_GROUPS{~allocate_copies[3]}} & ~own_hit_copies[SELECT_GROUPS-1:0];
-    assign sel_kept_stride  = {SELECT_GROUPS{~allocate_copies[3] & steady}} & own_hit_copies[SELECT_GROUPS-1:0];
+    assign sel_hold  = {SELECT_GROUPS{~allocate_copies[3]}} & group_no_hit;
+    assign sel_kept_stride  = {SELECT_GROUPS{~allocate_copies[3] & steady}} & group_hit;
     assign sel_new_stride   = {SELECT_GROUPS{~allocate_copies[3] & ~steady & same_page}}
-                       & own_hit_copies[SELECT_GROUPS-1:0];
+                       & group_hit;
     assign sel_restart  = {SELECT_GROUPS{~allocate_copies[3] & ~steady & ~same_page}}
-                       & own_hit_copies[SELECT_GROUPS-1:0];
+                       & group_hit;
     always @(posedge clk) begin : card_control_proc
         if (rst || clear) begin
             valid_q <= 1'b0;
@@ -254,7 +294,7 @@ module l1d_pf3_stride_entry #(
             if (allocate_copies[4]) begin
                 trust_state_q <= fresh_hit ? fresh_state : TRUST_INITIAL;
             end
-            else if (own_hit_copies[4]) begin
+            else if (~own_hit_n_q) begin
                 trust_state_q <= trust_state_next;
             end
         end
@@ -284,7 +324,7 @@ module l1d_pf3_stride_entry #(
             triple_offset_q <= fresh_hit ? event_triple_offset : prev_triple_offset;
             page_hash_q  <= fresh_hit ? event_page_hash  : prev_page_hash;
         end
-        else if (own_hit_copies[4]) begin
+        else if (~own_hit_n_q) begin
             offset_q  <= event_offset;
             triple_offset_q <= event_triple_offset;
             page_hash_q  <= event_page_hash;
@@ -293,7 +333,6 @@ module l1d_pf3_stride_entry #(
             is_store_q  <= prev_is_store;
             pc_tag_q <= prev_pc_tag;
         end
-        lane_key_match_q <= lane_key_match;
     end
     always @* begin : s1_page_match_proc
         integer lane_idx;
@@ -307,7 +346,7 @@ module l1d_pf3_stride_entry #(
             page_hash_from_prev_q  <= 1'b0;
         end
         else begin
-            page_hash_from_event_q <= allocate_copies[1] ? fresh_hit : own_hit_copies[4];
+            page_hash_from_event_q <= allocate_copies[1] ? fresh_hit : ~own_hit_n_q;
             page_hash_from_prev_q  <= allocate_copies[1] & ~fresh_hit;
         end
         lane_page_match_q <= lane_page_match;
@@ -320,17 +359,15 @@ module l1d_pf3_stride_entry #(
         end
     end
     assign may_hit_next = |(s1_event_lane_onehot & (lane_key_match | s1_lane_prev_prev_key_match));
+    assign kept_stride_s1        = allocate_kept_q ? {PAGE_OFFSET_WIDTH{1'b0}} : stride_q[PAGE_OFFSET_WIDTH-1:0];
+    assign kept_triple_stride_s1 = allocate_kept_q ? {PAGE_OFFSET_WIDTH{1'b0}} : triple_stride_q[PAGE_OFFSET_WIDTH-1:0];
+    always @(posedge clk) begin : kept_propagate_proc
+        kept_expected_propagate_q <= s1_event_offset ^ kept_stride_s1;
+        kept_target_propagate_q   <= s1_event_offset ^ kept_triple_stride_s1;
+    end
     always @(posedge clk) begin : hit_event_proc
         hit_event_offset_q        <= s1_event_offset        & {PAGE_OFFSET_WIDTH{may_hit_next}};
         hit_event_triple_offset_q <= s1_event_triple_offset & {(PAGE_OFFSET_WIDTH+2){may_hit_next}};
-    end
-    always @(posedge clk) begin : key_written_proc
-        if (rst) begin
-            key_written_q <= 1'b0;
-        end
-        else begin
-            key_written_q <= allocate_copies[4];
-        end
     end
     always @* begin : class_proc
         if (!view_valid) begin

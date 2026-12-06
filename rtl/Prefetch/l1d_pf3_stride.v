@@ -59,6 +59,7 @@ module l1d_pf3_stride #(
     localparam SETS_PER_FOLD_COPY      = NUM_SETS / FOLD_COPIES;
     localparam EVENT_WIDTH     = PC_TAG_WIDTH + 1 + PAGE_OFFSET_WIDTH + TRIPLE_OFFSET_WIDTH + PAGE_HASH_WIDTH;
     localparam FILTER_LINE_WIDTH     = FILTER_DEPTH * LINE_IN_PAGE_WIDTH;
+    localparam FRESH_PROPAGATE_WIDTH = 2 * (PAGE_OFFSET_WIDTH + 1) + 2 * (PAGE_OFFSET_WIDTH + 3);
     reg  [BANKS-1:0]        lane_pick_onehot;
     reg                  lower_lane_seen;
     reg  [BANKS*PC_TAG_WIDTH-1:0]  lane_pc_tag;
@@ -89,7 +90,8 @@ module l1d_pf3_stride #(
     wire [EVENT_COPIES*EVENT_WIDTH-1:0] copy_event_word_next;
     wire [EVENT_COPIES*BANKS-1:0]  copy_lane_onehot_next;
     wire [EVENT_COPIES*BANKS-1:0]  copy_lane_prev_prev_next;
-    wire [EVENT_COPIES*BANKS-1:0]  copy_lane_prev_prev_key_match;
+    wire [EVENT_COPIES*FRESH_PROPAGATE_WIDTH-1:0] copy_fresh_propagate_next;
+    wire [EVENT_COPIES*FRESH_PROPAGATE_WIDTH-1:0] copy_fresh_propagate;
     wire [EVENT_COPIES*BANKS-1:0]  copy_lane_event_page_match;
     wire [EVENT_COPIES*BANKS-1:0]  copy_lane_prev_page_match;
     reg  [BANKS-1:0]            lane_prev_prev_key_match;
@@ -259,14 +261,30 @@ module l1d_pf3_stride #(
                 .stage_value   (copy_event_word_next[event_copy_idx*EVENT_WIDTH +: EVENT_WIDTH]),
                 .copy_q   (copy_event_word[event_copy_idx*EVENT_WIDTH +: EVENT_WIDTH])
             );
-            l1d_pf3_rep #(.WIDTH(4*BANKS), .HAS_RESET(0), .HAS_LOAD_EN(0)) u_lane_compare_reg (
+            l1d_pf3_rep #(.WIDTH(3*BANKS), .HAS_RESET(0), .HAS_LOAD_EN(0)) u_lane_compare_reg (
                 .clk (clk),
                 .rst (1'b0),
                 .load_en  (1'b1),
-                .stage_value   ({lane_pick_onehot, lane_prev_prev_key_match, lane_event_page_match, lane_prev_page_match}
-                                & {(4*BANKS){copy_set_picked}}),
-                .copy_q   ({copy_event_lane_onehot[event_copy_idx*BANKS +: BANKS], copy_lane_prev_prev_key_match[event_copy_idx*BANKS +: BANKS],
+                .stage_value   ({lane_pick_onehot, lane_event_page_match, lane_prev_page_match}
+                                & {(3*BANKS){copy_set_picked}}),
+                .copy_q   ({copy_event_lane_onehot[event_copy_idx*BANKS +: BANKS],
                        copy_lane_event_page_match[event_copy_idx*BANKS +: BANKS], copy_lane_prev_page_match[event_copy_idx*BANKS +: BANKS]})
+            );
+            assign copy_fresh_propagate_next[event_copy_idx*FRESH_PROPAGATE_WIDTH +: FRESH_PROPAGATE_WIDTH] = {
+                {1'b0, copy_event_word_next[event_copy_idx*EVENT_WIDTH + TRIPLE_OFFSET_WIDTH + PAGE_HASH_WIDTH +: PAGE_OFFSET_WIDTH]}
+                ^ ~{1'b0, copy_event_word[event_copy_idx*EVENT_WIDTH + TRIPLE_OFFSET_WIDTH + PAGE_HASH_WIDTH +: PAGE_OFFSET_WIDTH]},
+                {copy_event_word_next[event_copy_idx*EVENT_WIDTH + TRIPLE_OFFSET_WIDTH + PAGE_HASH_WIDTH +: PAGE_OFFSET_WIDTH], 1'b0}
+                ^ ~{1'b0, copy_event_word[event_copy_idx*EVENT_WIDTH + TRIPLE_OFFSET_WIDTH + PAGE_HASH_WIDTH +: PAGE_OFFSET_WIDTH]},
+                {1'b0, copy_event_word_next[event_copy_idx*EVENT_WIDTH + PAGE_HASH_WIDTH +: TRIPLE_OFFSET_WIDTH]}
+                ^ ~{1'b0, copy_event_word[event_copy_idx*EVENT_WIDTH + PAGE_HASH_WIDTH +: TRIPLE_OFFSET_WIDTH]},
+                {1'b0, copy_event_word_next[event_copy_idx*EVENT_WIDTH + TRIPLE_OFFSET_WIDTH + PAGE_HASH_WIDTH +: PAGE_OFFSET_WIDTH], 2'b00}
+                ^ ~{1'b0, copy_event_word[event_copy_idx*EVENT_WIDTH + PAGE_HASH_WIDTH +: TRIPLE_OFFSET_WIDTH]}};
+            l1d_pf3_rep #(.WIDTH(FRESH_PROPAGATE_WIDTH), .HAS_RESET(0), .HAS_LOAD_EN(0)) u_fresh_propagate_reg (
+                .clk (clk),
+                .rst (1'b0),
+                .load_en  (1'b1),
+                .stage_value   (copy_fresh_propagate_next[event_copy_idx*FRESH_PROPAGATE_WIDTH +: FRESH_PROPAGATE_WIDTH]),
+                .copy_q   (copy_fresh_propagate[event_copy_idx*FRESH_PROPAGATE_WIDTH +: FRESH_PROPAGATE_WIDTH])
             );
             l1d_pf3_rep #(.WIDTH(EVENT_WIDTH), .HAS_RESET(0), .HAS_LOAD_EN(0)) u_prev_event_reg (
                 .clk (clk),
@@ -288,7 +306,10 @@ module l1d_pf3_stride #(
                 .prev_pc_tag     (copy_prev_event_word[event_copy_idx*EVENT_WIDTH + EVENT_WIDTH-1 -: PC_TAG_WIDTH]),
                 .prev_is_store      (copy_prev_event_word[event_copy_idx*EVENT_WIDTH + EVENT_WIDTH-1-PC_TAG_WIDTH]),
                 .prev_offset      (copy_prev_event_word[event_copy_idx*EVENT_WIDTH + TRIPLE_OFFSET_WIDTH+PAGE_HASH_WIDTH +: PAGE_OFFSET_WIDTH]),
-                .prev_triple_offset     (copy_prev_event_word[event_copy_idx*EVENT_WIDTH + PAGE_HASH_WIDTH +: TRIPLE_OFFSET_WIDTH]),
+                .delta_propagate    (copy_fresh_propagate[event_copy_idx*FRESH_PROPAGATE_WIDTH + 2*(PAGE_OFFSET_WIDTH+3) + (PAGE_OFFSET_WIDTH+1) +: PAGE_OFFSET_WIDTH+1]),
+                .expected_propagate (copy_fresh_propagate[event_copy_idx*FRESH_PROPAGATE_WIDTH + 2*(PAGE_OFFSET_WIDTH+3) +: PAGE_OFFSET_WIDTH+1]),
+                .triple_propagate   (copy_fresh_propagate[event_copy_idx*FRESH_PROPAGATE_WIDTH + (PAGE_OFFSET_WIDTH+3) +: PAGE_OFFSET_WIDTH+3]),
+                .target_propagate   (copy_fresh_propagate[event_copy_idx*FRESH_PROPAGATE_WIDTH +: PAGE_OFFSET_WIDTH+3]),
                 .prev_page_hash      (copy_prev_event_word[event_copy_idx*EVENT_WIDTH +: PAGE_HASH_WIDTH]),
                 .fresh_key_match     (copy_fresh_key_match[event_copy_idx]),
                 .fresh_correct (copy_fresh_correct[event_copy_idx]),
@@ -373,7 +394,6 @@ module l1d_pf3_stride #(
                     .s1_event_offset       (s1_event_offset),
                     .s1_event_triple_offset (s1_event_triple_offset),
                     .event_lane_onehot    (copy_event_lane_onehot[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),
-                    .lane_prev_prev_key_match  (copy_lane_prev_prev_key_match[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),
                     .s1_lane_page_hash      (s1_page_hash_copies[(table_set_idx/SETS_PER_FOLD_COPY)*BANKS*PAGE_HASH_WIDTH +: BANKS*PAGE_HASH_WIDTH]),
                     .lane_event_page_match   (copy_lane_event_page_match[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),
                     .lane_prev_page_match    (copy_lane_prev_page_match[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),

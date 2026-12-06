@@ -115,7 +115,7 @@ module l1d_req_tracker #(
     localparam [TRACKER_FREE_CNT_WIDTH-1:0] ENTRIES_COUNT = ENTRIES;
     localparam [REQ_WIDTH-1:0] VECTOR_SLOT_MASK = {{(REQ_WIDTH-VECTOR_SLOT_IDX_WIDTH){1'b0}}, {VECTOR_SLOT_IDX_WIDTH{1'b1}}} << REQ_DATA_LSB;
     reg  [ENTRIES-1:0]           valid_q;
-    reg  [ENTRIES-1:0]           valid_copy_q;
+    reg  [ENTRIES-1:0]           entry_free_q;
     reg  [TRACKER_STATE_WIDTH-1:0]  state_q [0:ENTRIES-1];
     reg  [REQ_WIDTH-1:0]        packet_q [0:ENTRIES-1];
     reg  [PC_WIDTH-1:0]         pc_q [0:ENTRIES-1];
@@ -650,7 +650,7 @@ module l1d_req_tracker #(
     generate
         for (prefix_entry = 0; prefix_entry < ENTRIES; prefix_entry = prefix_entry + 1) begin : g_prefix_step0
             assign prefix_at_least_flat[prefix_entry*AT_LEAST_WIDTH +: AT_LEAST_WIDTH] =
-                {{(AT_LEAST_WIDTH-2){1'b0}}, !valid_copy_q[prefix_entry], 1'b1};
+                {{(AT_LEAST_WIDTH-2){1'b0}}, entry_free_q[prefix_entry], 1'b1};
         end
         for (prefix_step = 1; prefix_step <= PREFIX_STEPS; prefix_step = prefix_step + 1) begin : g_prefix_step
             for (prefix_entry = 0; prefix_entry < ENTRIES; prefix_entry = prefix_entry + 1) begin : g_entry
@@ -669,7 +669,7 @@ module l1d_req_tracker #(
             free_below_at_least[at_least_entry_idx] = (at_least_entry_idx == 0) ? {{(AT_LEAST_WIDTH-1){1'b0}}, 1'b1} :
                                 prefix_at_least_flat[(PREFIX_STEPS*ENTRIES + ((at_least_entry_idx > 0) ? at_least_entry_idx - 1 : 0))*AT_LEAST_WIDTH +: AT_LEAST_WIDTH];
             for (free_rank_idx = 0; free_rank_idx < 2 * ALLOCATE_MAX; free_rank_idx = free_rank_idx + 1)
-                free_rank[free_rank_idx*ENTRIES + at_least_entry_idx] = !valid_copy_q[at_least_entry_idx] && free_below_at_least[at_least_entry_idx][free_rank_idx] &&
+                free_rank[free_rank_idx*ENTRIES + at_least_entry_idx] = entry_free_q[at_least_entry_idx] && free_below_at_least[at_least_entry_idx][free_rank_idx] &&
                                                    !free_below_at_least[at_least_entry_idx][free_rank_idx+1];
         end
         s2_freeable_onehot = s2_entry_onehot & valid_q;
@@ -713,7 +713,7 @@ module l1d_req_tracker #(
     always @(posedge clk) begin : tracker_proc
         if (rst) begin
             valid_q      <= {ENTRIES{1'b0}};
-            valid_copy_q  <= {ENTRIES{1'b0}};
+            entry_free_q  <= {ENTRIES{1'b1}};
             write_q      <= {ENTRIES{1'b0}};
             wait_nc_q    <= {ENTRIES{1'b0}};
             trained_q    <= {ENTRIES{1'b0}};
@@ -726,7 +726,7 @@ module l1d_req_tracker #(
             end
         end else begin
             free_count_q <= free_count_next;
-            valid_copy_q  <= valid_q;
+            entry_free_q  <= ~valid_q;
             for (update_entry_idx = 0; update_entry_idx < ENTRIES; update_entry_idx = update_entry_idx + 1) begin
                 if (!valid_q[update_entry_idx]) begin
                     packet_q[update_entry_idx] <= load_packet[update_entry_idx];
@@ -736,7 +736,7 @@ module l1d_req_tracker #(
                 end
                 if (allocate_en[update_entry_idx]) begin
                     valid_q[update_entry_idx]     <= 1'b1;
-                    valid_copy_q[update_entry_idx] <= 1'b1;
+                    entry_free_q[update_entry_idx] <= 1'b0;
                     trained_q[update_entry_idx]   <= 1'b0;
                     wait_nc_q[update_entry_idx]   <= 1'b0;
                     wait_mshr_q[update_entry_idx] <= {MSHR_ENTRIES{1'b0}};
@@ -754,7 +754,7 @@ module l1d_req_tracker #(
                     if (s2_entry_onehot[update_entry_idx]) begin
                         if (s2_free_entry) begin
                             valid_q[update_entry_idx] <= 1'b0;
-                            valid_copy_q[update_entry_idx] <= 1'b0;
+                            entry_free_q[update_entry_idx] <= 1'b1;
                             state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};
                         end else if (s2_to_ready) begin
                             state_q[update_entry_idx] <= {TRACKER_STATE_WIDTH{1'b0}};

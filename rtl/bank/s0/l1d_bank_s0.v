@@ -447,6 +447,7 @@ module l1d_bank_s0 #(
     wire [BOOK_KIND_WIDTH-1:0] book_kind_onehot;
     wire book_now_snoop, book_now_refill, book_now_maintenance;
     wire book_now_entry, book_now_prefetch;
+    wire cpu_work_go;
     wire book_now_arrival;
     wire book_now_prefetch_no_arrival;
     wire amo_issued_now;
@@ -483,10 +484,19 @@ module l1d_bank_s0 #(
         .book_now_arrival     (book_now_arrival),
         .book_now_prefetch    (book_now_prefetch),
         .book_now_prefetch_no_arrival (book_now_prefetch_no_arrival),
-        .book_arrival_allowed         (book_arrival_allowed)
+        .book_arrival_allowed         (book_arrival_allowed),
+        .cpu_work_go                  (cpu_work_go)
     );
     assign book_ready_onehot = {SEATS{book_now_entry}} & oldest_ready_onehot;
-    assign book_entry_onehot = book_ready_onehot | arrival_booked_entry_onehot;
+    wire                   entry_bookable;
+    wire                   arrival_bookable;
+    wire                   prefetch_offered;
+    assign entry_bookable   = oldest_ready_credit_ok;
+    assign arrival_bookable = arrival_book_credit_ok;
+    assign prefetch_offered = pf_valid_q && !pf_booked_q;
+    assign book_entry_onehot = {SEATS{cpu_work_go}} &
+                               (entry_bookable   ? oldest_ready_onehot :
+                                arrival_bookable ? arrival_book_entry_onehot : {SEATS{1'b0}});
     wire [LINE_ADDR_WIDTH-1:0] maintenance_token_line_addr;
     assign maintenance_token_line_addr = {{TAG_WIDTH{1'b0}}, maintenance_token_set, BANK_FIELD};
     reg  [LINE_ADDR_WIDTH-1:0] snoop_line_candidate_q;
@@ -510,19 +520,21 @@ module l1d_bank_s0 #(
     wire [PORT_IDX_WIDTH-1:0]      book_port_no_arrival;
     wire                   book_is_write_no_arrival;
     wire                   book_is_amo_no_arrival;
-    assign book_set_next = arrival_booked_line[LINE_ADDR_SET_LSB +: INDEX_WIDTH] |
+    wire [INDEX_WIDTH-1:0] book_set_cpu_work;
+    assign book_set_cpu_work = entry_bookable   ? oldest_ready_set :
+                               arrival_bookable ? arrival_book_set :
+                               prefetch_offered ? pf_line_q[LINE_ADDR_SET_LSB +: INDEX_WIDTH] : {INDEX_WIDTH{1'b0}};
+    assign book_set_next = ({INDEX_WIDTH{cpu_work_go}}          & book_set_cpu_work) |
                            ({INDEX_WIDTH{book_now_snoop}}    & snp_offer_line_addr[LINE_ADDR_SET_LSB +: INDEX_WIDTH]) |
                            ({INDEX_WIDTH{book_now_refill}}   & refill_token_line_addr[LINE_ADDR_SET_LSB +: INDEX_WIDTH]) |
-                           ({INDEX_WIDTH{book_now_maintenance}}    & maintenance_token_line_addr[LINE_ADDR_SET_LSB +: INDEX_WIDTH]) |
-                           ({INDEX_WIDTH{book_now_prefetch}} & pf_line_q[LINE_ADDR_SET_LSB +: INDEX_WIDTH]) |
-                           ({INDEX_WIDTH{book_now_entry}}    & oldest_ready_line[LINE_ADDR_SET_LSB +: INDEX_WIDTH]);
-    assign book_port_no_arrival     = {PORT_IDX_WIDTH{book_now_entry}} & oldest_ready_port;
-    assign book_is_write_no_arrival = book_now_entry & oldest_ready_is_write;
-    assign book_is_amo_no_arrival   = book_now_entry & oldest_ready_is_amo;
+                           ({INDEX_WIDTH{book_now_maintenance}}    & maintenance_token_line_addr[LINE_ADDR_SET_LSB +: INDEX_WIDTH]);
+    assign book_port_no_arrival     = entry_bookable ? oldest_ready_port     : arrival_bookable ? arrival_book_port     : {PORT_IDX_WIDTH{1'b0}};
+    assign book_is_write_no_arrival = entry_bookable ? oldest_ready_is_write : arrival_bookable && arrival_book_is_write;
+    assign book_is_amo_no_arrival   = entry_bookable ? oldest_ready_is_amo   : arrival_bookable && arrival_book_is_amo;
     always @* begin : book_fields_next_proc
-        book_port_next     = arrival_booked_port     | book_port_no_arrival;
-        book_is_write_next = arrival_booked_is_write | book_is_write_no_arrival;
-        book_is_amo_next   = arrival_booked_is_amo   | book_is_amo_no_arrival;
+        book_port_next     = {PORT_IDX_WIDTH{cpu_work_go}} & book_port_no_arrival;
+        book_is_write_next = cpu_work_go & book_is_write_no_arrival;
+        book_is_amo_next   = cpu_work_go & book_is_amo_no_arrival;
     end
     always @(posedge clk) begin : book_candidate_proc
         snoop_line_candidate_q    <= snp_offer_line_addr;

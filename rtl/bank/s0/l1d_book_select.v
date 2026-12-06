@@ -31,7 +31,8 @@ module l1d_book_select #(
     output wire                   book_now_arrival,
     output wire                   book_now_prefetch,
     output wire                   book_now_prefetch_no_arrival,
-    output wire                   book_arrival_allowed
+    output wire                   book_arrival_allowed,
+    output wire                   cpu_work_go
 );
     localparam SKIP_CNT_WIDTH   = (REFILL_SKIP_CYCLES > 0) ? $clog2(REFILL_SKIP_CYCLES + 1) : 1;
     localparam STARVE_CNT_WIDTH = $clog2(REFILL_SNP_LOSS_MAX + 1);
@@ -66,6 +67,7 @@ module l1d_book_select #(
     assign book_now_maintenance    = door_open_next && maintenance_ok;
     assign book_now_entry    = cpu_go && entry_ready_valid && entry_credit_ok;
     assign book_arrival_allowed = cpu_go && !book_now_entry;
+    assign cpu_work_go          = cpu_go;
     assign book_now_arrival  = book_arrival_allowed && arrival_ready_valid && arrival_credit_ok;
     assign book_now_prefetch_no_arrival = cpu_go && !book_now_entry && prefetch_valid;
     wire entry_offer_bookable;

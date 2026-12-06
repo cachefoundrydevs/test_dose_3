@@ -89,7 +89,8 @@ module l1d_pf3_stride #(
     wire [EVENT_COPIES*BANKS-1:0]  copy_event_lane_onehot;
     wire [EVENT_COPIES*EVENT_WIDTH-1:0] copy_event_word_next;
     wire [EVENT_COPIES*BANKS-1:0]  copy_lane_onehot_next;
-    wire [EVENT_COPIES*BANKS-1:0]  copy_lane_prev_prev_next;
+    wire [EVENT_COPIES-1:0]        copy_prev_prev_hit_next;
+    wire                           pick_prev_prev_key_match;
     wire [EVENT_COPIES*FRESH_PROPAGATE_WIDTH-1:0] copy_fresh_propagate_next;
     wire [EVENT_COPIES*FRESH_PROPAGATE_WIDTH-1:0] copy_fresh_propagate;
     wire [EVENT_COPIES*BANKS-1:0]  copy_lane_event_page_match;
@@ -238,6 +239,7 @@ module l1d_pf3_stride #(
         s2_event_page_number_q <= pick_page_number;
         s2_event_pc_tag_q <= pick_event_word_copies[EVENT_WIDTH-1 -: PC_TAG_WIDTH];
     end
+    assign pick_prev_prev_key_match = |(lane_pick_onehot & lane_prev_prev_key_match);
     genvar event_copy_idx;
     generate
         for (event_copy_idx = 0; event_copy_idx < EVENT_COPIES; event_copy_idx = event_copy_idx + 1) begin : g_event_copy
@@ -246,7 +248,7 @@ module l1d_pf3_stride #(
             assign copy_event_word_next[event_copy_idx*EVENT_WIDTH +: EVENT_WIDTH] =
                    pick_event_word_copies[(event_copy_idx/EVENTS_PER_PICK_COPY)*EVENT_WIDTH +: EVENT_WIDTH] & {EVENT_WIDTH{copy_set_picked}};
             assign copy_lane_onehot_next[event_copy_idx*BANKS +: BANKS]    = lane_pick_onehot         & {BANKS{copy_set_picked}};
-            assign copy_lane_prev_prev_next[event_copy_idx*BANKS +: BANKS] = lane_prev_prev_key_match & {BANKS{copy_set_picked}};
+            assign copy_prev_prev_hit_next[event_copy_idx] = pick_prev_prev_key_match & copy_set_picked;
             l1d_pf3_rep #(.WIDTH(SETS_PER_EVENT_COPY), .HAS_RESET(1), .HAS_LOAD_EN(0)) u_set_onehot_reg (
                 .clk (clk),
                 .rst (rst),
@@ -390,7 +392,7 @@ module l1d_pf3_stride #(
                     .s1_lane_pc_tag     (s1_pc_tag_copies[(table_set_idx/SETS_PER_FOLD_COPY)*BANKS*PC_TAG_WIDTH +: BANKS*PC_TAG_WIDTH]),
                     .s1_lane_is_store      (train_is_store),
                     .s1_event_lane_onehot  (copy_lane_onehot_next[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),
-                    .s1_lane_prev_prev_key_match (copy_lane_prev_prev_next[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),
+                    .s1_event_prev_prev_hit (copy_prev_prev_hit_next[(table_set_idx / SETS_PER_EVENT_COPY)]),
                     .s1_event_offset       (s1_event_offset),
                     .s1_event_triple_offset (s1_event_triple_offset),
                     .event_lane_onehot    (copy_event_lane_onehot[(table_set_idx / SETS_PER_EVENT_COPY)*BANKS +: BANKS]),

@@ -114,27 +114,28 @@ module l1d_resp_merge #(
                 | ({RSP_FREE_CNT_WIDTH{!granted}} & free_if_no_grant);
         end
     endgenerate
-    wire                   load_packet = !rst && output_load;
-    wire                   hold_packet = !rst && !(output_load && gnt_any);
-    reg [PACKET_WIDTH-1:0] next_packet;
+    reg [PACKET_WIDTH-1:0] gnt_packet;
     integer          select_bank_idx;
     reg              pick_new;
     reg              pick_old;
     always @* begin
-        next_packet = {PACKET_WIDTH{hold_packet}} & merged_response_packet;
+        gnt_packet = {PACKET_WIDTH{1'b0}};
         for (select_bank_idx = 0; select_bank_idx < NUM_BANKS; select_bank_idx = select_bank_idx + 1) begin
-            pick_new = load_packet && bank_response_valid[select_bank_idx] && fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
-            pick_old = load_packet && !fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
-            next_packet = next_packet | ({PACKET_WIDTH{pick_new}} & bank_response_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH])
-                                      | ({PACKET_WIDTH{pick_old}} & fifo_head_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH]);
+            pick_new = bank_response_valid[select_bank_idx] && fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
+            pick_old = !fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
+            gnt_packet = gnt_packet | ({PACKET_WIDTH{pick_new}} & bank_response_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH])
+                                | ({PACKET_WIDTH{pick_old}} & fifo_head_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH]);
         end
     end
     always @(posedge clk) begin
-        merged_response_packet <= next_packet;
-        if (rst)
+        if (rst) begin
             merged_response_valid <= 1'b0;
-        else if (output_load)
+            merged_response_packet  <= {PACKET_WIDTH{1'b0}};
+        end else if (output_load) begin
             merged_response_valid <= gnt_any;
+            if (gnt_any)
+                merged_response_packet <= gnt_packet;
+        end
     end
 endmodule
 `default_nettype wire

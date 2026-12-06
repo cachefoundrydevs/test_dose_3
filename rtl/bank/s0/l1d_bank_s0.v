@@ -494,9 +494,7 @@ module l1d_bank_s0 #(
     assign entry_bookable   = oldest_ready_credit_ok;
     assign arrival_bookable = arrival_book_credit_ok;
     assign prefetch_offered = pf_valid_q && !pf_booked_q;
-    assign book_entry_onehot = {SEATS{cpu_work_go}} &
-                               (entry_bookable   ? oldest_ready_onehot :
-                                arrival_bookable ? arrival_book_entry_onehot : {SEATS{1'b0}});
+    assign book_entry_onehot = book_ready_onehot | arrival_booked_entry_onehot;
     wire [LINE_ADDR_WIDTH-1:0] maintenance_token_line_addr;
     assign maintenance_token_line_addr = {{TAG_WIDTH{1'b0}}, maintenance_token_set, BANK_FIELD};
     reg  [LINE_ADDR_WIDTH-1:0] snoop_line_candidate_q;

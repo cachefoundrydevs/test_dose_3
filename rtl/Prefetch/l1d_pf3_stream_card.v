@@ -86,8 +86,31 @@ module l1d_pf3_stream_card #(
     localparam signed [LEAD_WIDTH-1:0] LEAD_TARGET_DOWN   = -LEAD_DEPTH;
     localparam signed [LEAD_WIDTH-1:0] LEAD_STEP_UP       = LEAD_DEPTH + 1;
     localparam signed [LEAD_WIDTH-1:0] LEAD_STEP_DOWN     = -(LEAD_DEPTH + 1);
-    localparam LEAD_STATE_WIDTH = LEAD_WIDTH + 2;
-    localparam [LEAD_STATE_WIDTH-1:0] LEAD_STATE_ALLOCATED = {1'b1, 1'b1, LEAD_ZERO};
+    localparam LEAD_FLAGS_WIDTH = 4;
+    localparam AHEAD_FLAGS_WIDTH = 2;
+    localparam [LINE_IN_PAGE_WIDTH-1:0] LINE_LAST = {LINE_IN_PAGE_WIDTH{1'b1}};
+    localparam LEAD_STATE_WIDTH = LEAD_FLAGS_WIDTH + LEAD_WIDTH + 2;
+    localparam [LEAD_FLAGS_WIDTH-1:0] LEAD_FLAGS_OF_ZERO = {($signed(LEAD_ZERO) >= LEAD_STEP_UP),
+                                                       ($signed(LEAD_ZERO) <= LEAD_STEP_DOWN),
+                                                       ($signed(LEAD_ZERO) >= LEAD_TARGET_UP),
+                                                       ($signed(LEAD_ZERO) <= LEAD_TARGET_DOWN)};
+    localparam [LEAD_STATE_WIDTH-1:0] LEAD_STATE_ALLOCATED = {LEAD_FLAGS_OF_ZERO, 1'b1, 1'b1, LEAD_ZERO};
+    function [LEAD_FLAGS_WIDTH-1:0] lead_flags_of;
+        input [LEAD_WIDTH-1:0] lead_value;
+        begin
+            lead_flags_of = {($signed(lead_value) >= LEAD_STEP_UP),
+                             ($signed(lead_value) <= LEAD_STEP_DOWN),
+                             ($signed(lead_value) >= LEAD_TARGET_UP),
+                             ($signed(lead_value) <= LEAD_TARGET_DOWN)};
+        end
+    endfunction
+    function [AHEAD_FLAGS_WIDTH-1:0] ahead_flags_of;
+        input [LINE_IN_PAGE_WIDTH-1:0] line_value;
+        begin
+            ahead_flags_of = {(line_value == LINE_LAST),
+                              (line_value == {LINE_IN_PAGE_WIDTH{1'b0}})};
+        end
+    endfunction
     reg                   valid_q;
     reg  [PAGE_TAG_WIDTH-1:0]      tag_q;
     reg  [PAGE_NUMBER_WIDTH-1:0] page_q;
@@ -106,6 +129,8 @@ module l1d_pf3_stream_card #(
     reg  [LEAD_WIDTH-1:0]     lead_q;
     reg                   behind_up_q;
     reg                   behind_down_q;
+    reg  [AHEAD_FLAGS_WIDTH-1:0] ahead_flags_q;
+    reg  [LEAD_FLAGS_WIDTH-1:0]  lead_flags_q;
     reg                   allocate_view_q;
     reg                   allocate_view_n_q;
     wire                  allocate_data_view;
@@ -167,6 +192,18 @@ module l1d_pf3_stream_card #(
     wire                  make_from_kept;
     wire                  direct_make;
     wire [LINE_IN_PAGE_WIDTH:0]        pend_ahead_next;
+    wire [AHEAD_FLAGS_WIDTH-1:0] ahead_flags_now;
+    wire [AHEAD_FLAGS_WIDTH-1:0] ahead_flags_plus_one;
+    wire [AHEAD_FLAGS_WIDTH-1:0] ahead_flags_minus_one;
+    wire [AHEAD_FLAGS_WIDTH-1:0] view_ahead_flags;
+    wire [AHEAD_FLAGS_WIDTH-1:0] event_next_flags;
+    wire [AHEAD_FLAGS_WIDTH-1:0] event_line_flags;
+    wire [AHEAD_FLAGS_WIDTH-1:0] kept_next_flags;
+    wire [AHEAD_FLAGS_WIDTH-1:0] scan_next_flags;
+    wire [AHEAD_FLAGS_WIDTH-1:0] ahead_flags_next_event;
+    wire [AHEAD_FLAGS_WIDTH-1:0] ahead_flags_if_go;
+    wire [AHEAD_FLAGS_WIDTH-1:0] ahead_flags_next_other;
+    wire [AHEAD_FLAGS_WIDTH-1:0] ahead_flags_next;
     wire                  event_path_hit;
     wire [LINE_IN_PAGE_WIDTH-1:0]      ahead_next_event;
     wire                  pend_next_event;
@@ -179,7 +216,6 @@ module l1d_pf3_stream_card #(
     wire                  scan_done;
     wire [LINE_IN_PAGE_WIDTH-1:0]      ahead_next_line;
     wire                  use_event_line;
-    wire signed [LEAD_WIDTH-1:0] lead_signed;
     wire                  ahead_is_last;
     wire                  ahead_is_first;
     wire                  ahead_reached_up;
@@ -321,11 +357,10 @@ module l1d_pf3_stream_card #(
         end
     end
     assign use_event_line = ~same_line & (~step_in_direction | (view_confidence < CONFIDENCE_START_VALUE) | ahead_passed);
-    assign lead_signed       = lead_q;
-    assign ahead_is_last     = &ahead_line_q;
-    assign ahead_is_first    = ~|ahead_line_q;
-    assign kept_done_up   = ahead_is_last  | (lead_signed >= LEAD_STEP_UP);
-    assign kept_done_down = ahead_is_first | (lead_signed <= LEAD_STEP_DOWN);
+    assign ahead_is_last     = ahead_flags_q[1];
+    assign ahead_is_first    = ahead_flags_q[0];
+    assign kept_done_up   = ahead_is_last  | lead_flags_q[3];
+    assign kept_done_down = ahead_is_first | lead_flags_q[2];
     assign event_next_line = line_up ? event_line_plus_one : event_line_minus_one;
     assign event_leaves_page = line_up ? event_line_is_last : event_line_is_first;
     assign event_next_duplicate  = line_up ? event_line_plus_one_duplicate : event_line_minus_one_duplicate;
@@ -347,8 +382,8 @@ module l1d_pf3_stream_card #(
     assign direct_kept_line_minus_one = kept_next_minus_one;
     assign direct_duplicate   = use_event_line ? event_next_duplicate  : kept_next_duplicate;
     assign direct_store = view_store;
-    assign ahead_reached_up   = ahead_is_last  | (lead_signed >= LEAD_TARGET_UP);
-    assign ahead_reached_down = ahead_is_first | (lead_signed <= LEAD_TARGET_DOWN);
+    assign ahead_reached_up   = ahead_is_last  | lead_flags_q[1];
+    assign ahead_reached_down = ahead_is_first | lead_flags_q[0];
     assign ahead_at_target = direction_up_q ? ahead_reached_up : ahead_reached_down;
     assign ahead_next_line = direction_up_q ? ahead_plus_one : ahead_minus_one;
     always @* scan_line_duplicate = direction_up_q ? own_ahead_plus_one_duplicate : own_ahead_minus_one_duplicate;
@@ -374,6 +409,25 @@ module l1d_pf3_stream_card #(
         .value_if_not_sel ({pend_next_other, ahead_next_other}),
         .selected_value (pend_ahead_next)
     );
+    assign ahead_flags_now       = ahead_flags_q;
+    assign ahead_flags_plus_one  = ahead_flags_of(ahead_plus_one);
+    assign ahead_flags_minus_one = ahead_flags_of(ahead_minus_one);
+    assign view_ahead_flags      = allocate_data_view ? ahead_flags_of(prev_line) : ahead_flags_now;
+    assign event_line_flags      = {event_line_is_last, event_line_is_first};
+    assign event_next_flags      = line_up ? ahead_flags_of(event_line_plus_one)
+                                           : ahead_flags_of(event_line_minus_one);
+    assign kept_next_flags       = kept_direction_up ? ahead_flags_plus_one : ahead_flags_minus_one;
+    assign scan_next_flags       = direction_up_q ? ahead_flags_plus_one : ahead_flags_minus_one;
+    assign ahead_flags_next_event = (offer_slot_go & make_from_event) ? event_next_flags : event_line_flags;
+    assign ahead_flags_if_go     = event_hit ? (make_from_kept ? kept_next_flags : view_ahead_flags)
+                                             : (scan_go ? scan_next_flags : view_ahead_flags);
+    assign ahead_flags_next_other = offer_slot_go ? ahead_flags_if_go : view_ahead_flags;
+    l1d_pf3_mux2 #(.WIDTH (AHEAD_FLAGS_WIDTH)) u_ahead_flags_mux (
+        .sel (event_path_hit),
+        .value_if_sel (ahead_flags_next_event),
+        .value_if_not_sel (ahead_flags_next_other),
+        .selected_value (ahead_flags_next)
+    );
     assign lead_view         = lead_q;
     assign lead_plus_one_sum = {1'b0, lead_view}
                                + {{LEAD_WIDTH{1'b0}}, 1'b1};
@@ -383,13 +437,16 @@ module l1d_pf3_stream_card #(
     assign lead_is_zero      = (lead_view == LEAD_ZERO);
     assign lead_is_one       = (lead_view == LEAD_ONE);
     assign lead_is_minus_one = (lead_view == LEAD_MINUS_ONE);
-    assign lead_state_same = {lead_negative | lead_is_zero,
+    assign lead_state_same = {lead_flags_q,
+                              lead_negative | lead_is_zero,
                               ~lead_negative,
                               lead_view};
-    assign lead_state_up   = {lead_negative,
+    assign lead_state_up   = {lead_flags_of(lead_plus_one),
+                              lead_negative,
                               ~lead_negative | lead_is_minus_one,
                               lead_plus_one};
-    assign lead_state_down = {lead_negative | lead_is_zero | lead_is_one,
+    assign lead_state_down = {lead_flags_of(lead_minus_one),
+                              lead_negative | lead_is_zero | lead_is_one,
                               ~lead_negative & ~lead_is_zero,
                               lead_minus_one};
     assign lead_state_ahead = direction_up_q ? lead_state_up : lead_state_down;
@@ -407,9 +464,9 @@ module l1d_pf3_stream_card #(
     assign lead_state_if_other  = offer_slot_go ? lead_state_if_go
                                           : lead_state_if_stop;
     assign lead_state_if_event  = (offer_slot_go & make_from_event)
-                                  ? (line_up ? {1'b0, 1'b1, LEAD_ONE}
-                                          : {1'b1, 1'b0, LEAD_MINUS_ONE})
-                                  : {1'b1, 1'b1, LEAD_ZERO};
+                                  ? (line_up ? {lead_flags_of(LEAD_ONE), 1'b0, 1'b1, LEAD_ONE}
+                                          : {lead_flags_of(LEAD_MINUS_ONE), 1'b1, 1'b0, LEAD_MINUS_ONE})
+                                  : {LEAD_FLAGS_OF_ZERO, 1'b1, 1'b1, LEAD_ZERO};
     l1d_pf3_mux2 #(.WIDTH (LEAD_STATE_WIDTH)) u_lead_state_mux (
         .sel (event_path_hit),
         .value_if_sel (lead_state_if_event),
@@ -476,6 +533,8 @@ module l1d_pf3_stream_card #(
         lead_q      <= lead_state_write[LEAD_WIDTH-1:0];
         behind_down_q <= lead_state_write[LEAD_WIDTH];
         behind_up_q <= lead_state_write[LEAD_WIDTH+1];
+        lead_flags_q  <= lead_state_write[LEAD_STATE_WIDTH-1 -: LEAD_FLAGS_WIDTH];
+        ahead_flags_q <= ahead_flags_next;
     end
     assign pend_out  = view_pend;
     assign victim_class_out = victim_class_q;

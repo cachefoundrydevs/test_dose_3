@@ -223,18 +223,17 @@ module l1d_pf3_sms_core #(
     wire [ACCUMULATION_TABLE_ENTRIES-1:0]    accumulation_free_onehot;
     wire                     filter_free_seen;
     wire                     accumulation_free_seen;
+    wire [FILTER_TABLE_ENTRIES-1:0]    filter_free_slots;
+    wire [ACCUMULATION_TABLE_ENTRIES-1:0]    accumulation_free_slots;
+    wire                     training_event;
+    wire [FILTER_IDX_WIDTH-1:0]   filter_ring_ptr_moved;
+    wire [ACCUMULATION_IDX_WIDTH-1:0]   accumulation_ring_ptr_moved;
     wire [FILTER_TABLE_ENTRIES-1:0]    filter_free_if_trigger;
     wire [FILTER_TABLE_ENTRIES-1:0]    filter_free_if_clear;
     wire [FILTER_TABLE_ENTRIES-1:0]    filter_free_if_none;
-    wire                     filter_seen_if_trigger;
-    wire                     filter_seen_if_clear;
-    wire                     filter_seen_if_none;
     wire [ACCUMULATION_TABLE_ENTRIES-1:0]    accumulation_free_if_promote;
     wire [ACCUMULATION_TABLE_ENTRIES-1:0]    accumulation_free_if_end;
     wire [ACCUMULATION_TABLE_ENTRIES-1:0]    accumulation_free_if_none;
-    wire                     accumulation_seen_if_promote;
-    wire                     accumulation_seen_if_end;
-    wire                     accumulation_seen_if_none;
     wire                     do_promote;
     wire                     do_trigger;
     wire                     do_end_generation;
@@ -717,38 +716,45 @@ module l1d_pf3_sms_core #(
     end
     l1d_pf3_ffs #(.WIDTH (FILTER_TABLE_ENTRIES)) u_filter_free_if_trigger (
         .in_bits (~(filter_vld | filter_victim_q)), .lowest_onehot (filter_free_if_trigger), .second_lowest_onehot (),
-        .any_set (filter_seen_if_trigger), .two_or_more_set ()
+        .any_set (), .two_or_more_set ()
     );
     l1d_pf3_ffs #(.WIDTH (FILTER_TABLE_ENTRIES)) u_filter_free_if_clear (
         .in_bits (~(filter_vld & ~filter_hit_q)), .lowest_onehot (filter_free_if_clear), .second_lowest_onehot (),
-        .any_set (filter_seen_if_clear), .two_or_more_set ()
+        .any_set (), .two_or_more_set ()
     );
     l1d_pf3_ffs #(.WIDTH (FILTER_TABLE_ENTRIES)) u_filter_free_if_none (
         .in_bits (~filter_vld), .lowest_onehot (filter_free_if_none), .second_lowest_onehot (),
-        .any_set (filter_seen_if_none), .two_or_more_set ()
+        .any_set (), .two_or_more_set ()
     );
     l1d_pf3_ffs #(.WIDTH (ACCUMULATION_TABLE_ENTRIES)) u_accumulation_free_if_promote (
         .in_bits (~(accumulation_vld | accumulation_victim_q)), .lowest_onehot (accumulation_free_if_promote), .second_lowest_onehot (),
-        .any_set (accumulation_seen_if_promote), .two_or_more_set ()
+        .any_set (), .two_or_more_set ()
     );
     l1d_pf3_ffs #(.WIDTH (ACCUMULATION_TABLE_ENTRIES)) u_accumulation_free_if_end (
         .in_bits (~(accumulation_vld & ~accumulation_hit_q)), .lowest_onehot (accumulation_free_if_end), .second_lowest_onehot (),
-        .any_set (accumulation_seen_if_end), .two_or_more_set ()
+        .any_set (), .two_or_more_set ()
     );
     l1d_pf3_ffs #(.WIDTH (ACCUMULATION_TABLE_ENTRIES)) u_accumulation_free_if_none (
         .in_bits (~accumulation_vld), .lowest_onehot (accumulation_free_if_none), .second_lowest_onehot (),
-        .any_set (accumulation_seen_if_none), .two_or_more_set ()
+        .any_set (), .two_or_more_set ()
     );
     assign filter_free_onehot  = (filter_free_if_trigger & {FILTER_TABLE_ENTRIES{decided_trigger_q}})
                         | (filter_free_if_clear & {FILTER_TABLE_ENTRIES{decided_filter_clear_q}})
                         | (filter_free_if_none & {FILTER_TABLE_ENTRIES{decided_filter_none_q}});
-    assign filter_free_seen = (decided_trigger_q & filter_seen_if_trigger) | (decided_filter_clear_q & filter_seen_if_clear)
-                        | (decided_filter_none_q & filter_seen_if_none);
+    assign filter_free_slots = (~(filter_vld | filter_victim_q) & {FILTER_TABLE_ENTRIES{decided_trigger_q}})
+                        | (~(filter_vld & ~filter_hit_q) & {FILTER_TABLE_ENTRIES{decided_filter_clear_q}})
+                        | (~filter_vld & {FILTER_TABLE_ENTRIES{decided_filter_none_q}});
+    assign filter_free_seen = |filter_free_slots;
     assign accumulation_free_onehot  = (accumulation_free_if_promote & {ACCUMULATION_TABLE_ENTRIES{decided_promote_q}})
                         | (accumulation_free_if_end & {ACCUMULATION_TABLE_ENTRIES{decided_end_q}})
                         | (accumulation_free_if_none & {ACCUMULATION_TABLE_ENTRIES{decided_accumulation_keep_q}});
-    assign accumulation_free_seen = (decided_promote_q & accumulation_seen_if_promote) | (decided_end_q & accumulation_seen_if_end)
-                        | (decided_accumulation_keep_q & accumulation_seen_if_none);
+    assign accumulation_free_slots = (~(accumulation_vld | accumulation_victim_q) & {ACCUMULATION_TABLE_ENTRIES{decided_promote_q}})
+                        | (~(accumulation_vld & ~accumulation_hit_q) & {ACCUMULATION_TABLE_ENTRIES{decided_end_q}})
+                        | (~accumulation_vld & {ACCUMULATION_TABLE_ENTRIES{decided_accumulation_keep_q}});
+    assign accumulation_free_seen = |accumulation_free_slots;
+    assign training_event = event_vld_q & ~event_is_evict_q;
+    assign filter_ring_ptr_moved = training_event ? (filter_ring_ptr + 1'b1) : filter_ring_ptr;
+    assign accumulation_ring_ptr_moved = training_event ? (accumulation_ring_ptr + 1'b1) : accumulation_ring_ptr;
     always @* begin : s2_victim_proc
         filter_victim = filter_free_onehot;
         accumulation_victim = accumulation_free_onehot;
@@ -817,11 +823,11 @@ module l1d_pf3_sms_core #(
             write_vld_q   <= 1'b0;
         end
         else begin
-            if (event_vld_q && !event_is_evict_q && !filter_free_seen) begin
-                filter_ring_ptr <= filter_ring_ptr + 1'b1;
+            if (!filter_free_seen) begin
+                filter_ring_ptr <= filter_ring_ptr_moved;
             end
-            if (event_vld_q && !event_is_evict_q && !accumulation_free_seen) begin
-                accumulation_ring_ptr <= accumulation_ring_ptr + 1'b1;
+            if (!accumulation_free_seen) begin
+                accumulation_ring_ptr <= accumulation_ring_ptr_moved;
             end
             decided_trigger_q <= do_trigger;
             decided_trigger_load_q <= do_trigger;

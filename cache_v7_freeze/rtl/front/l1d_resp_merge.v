@@ -77,7 +77,7 @@ module l1d_resp_merge #(
                 .clk        (clk),
                 .rst        (rst),
                 .push       (fifo_push[bank_idx]),
-                .data_write (bank_response_valid[bank_idx]),
+                .data_write (1'b1),
                 .push_data  (bank_response_packet[bank_idx*PACKET_WIDTH +: PACKET_WIDTH]),
                 .pop        (fifo_pop[bank_idx]),
                 .front_data (fifo_head_packet[bank_idx*PACKET_WIDTH +: PACKET_WIDTH]),
@@ -99,12 +99,19 @@ module l1d_resp_merge #(
             wire [RSP_FREE_CNT_WIDTH-1:0] free_now  = bank_response_fifo_free[credit_bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH];
             wire [RSP_FREE_CNT_WIDTH-1:0] free_less = free_now - {{(RSP_FREE_CNT_WIDTH-1){1'b0}}, 1'b1};
             wire [RSP_FREE_CNT_WIDTH-1:0] free_more = free_now + {{(RSP_FREE_CNT_WIDTH-1){1'b0}}, 1'b1};
-            wire              store_one = fifo_push[credit_bank_idx] && !fifo_full[credit_bank_idx];
-            wire              take_one  = fifo_pop[credit_bank_idx];
+            wire              fifo_has_answer = !fifo_empty[credit_bank_idx];
+            wire              room_for_push   = !fifo_full[credit_bank_idx];
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_grant_no_new  = (output_load && fifo_has_answer) ? free_more : free_now;
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_grant_new     = !room_for_push ? free_if_grant_no_new
+                                                                : (output_load ? free_now : free_less);
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_no_grant_new  = !room_for_push ? free_now : free_less;
+            wire              new_answer = bank_response_valid[credit_bank_idx];
+            wire              granted    = wins_if_asking[credit_bank_idx];
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_grant    = new_answer ? free_if_grant_new    : free_if_grant_no_new;
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_no_grant = new_answer ? free_if_no_grant_new : free_now;
             assign bank_response_fifo_free_next[credit_bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH] =
-                  ({RSP_FREE_CNT_WIDTH{ store_one && !take_one}} & free_less)
-                | ({RSP_FREE_CNT_WIDTH{!store_one &&  take_one}} & free_more)
-                | ({RSP_FREE_CNT_WIDTH{ store_one ==  take_one}} & free_now);
+                  ({RSP_FREE_CNT_WIDTH{ granted}} & free_if_grant)
+                | ({RSP_FREE_CNT_WIDTH{!granted}} & free_if_no_grant);
         end
     endgenerate
     reg [PACKET_WIDTH-1:0] gnt_packet;

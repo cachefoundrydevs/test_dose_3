@@ -77,7 +77,7 @@ module l1d_resp_merge #(
                 .clk        (clk),
                 .rst        (rst),
                 .push       (fifo_push[bank_idx]),
-                .data_write (bank_response_valid[bank_idx]),
+                .data_write (1'b1),
                 .push_data  (bank_response_packet[bank_idx*PACKET_WIDTH +: PACKET_WIDTH]),
                 .pop        (fifo_pop[bank_idx]),
                 .front_data (fifo_head_packet[bank_idx*PACKET_WIDTH +: PACKET_WIDTH]),
@@ -99,36 +99,42 @@ module l1d_resp_merge #(
             wire [RSP_FREE_CNT_WIDTH-1:0] free_now  = bank_response_fifo_free[credit_bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH];
             wire [RSP_FREE_CNT_WIDTH-1:0] free_less = free_now - {{(RSP_FREE_CNT_WIDTH-1){1'b0}}, 1'b1};
             wire [RSP_FREE_CNT_WIDTH-1:0] free_more = free_now + {{(RSP_FREE_CNT_WIDTH-1){1'b0}}, 1'b1};
-            wire              store_one = fifo_push[credit_bank_idx] && !fifo_full[credit_bank_idx];
-            wire              take_one  = fifo_pop[credit_bank_idx];
+            wire              fifo_has_answer = !fifo_empty[credit_bank_idx];
+            wire              room_for_push   = !fifo_full[credit_bank_idx];
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_grant_no_new  = (output_load && fifo_has_answer) ? free_more : free_now;
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_grant_new     = !room_for_push ? free_if_grant_no_new
+                                                                : (output_load ? free_now : free_less);
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_no_grant_new  = !room_for_push ? free_now : free_less;
+            wire              new_answer = bank_response_valid[credit_bank_idx];
+            wire              granted    = wins_if_asking[credit_bank_idx];
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_grant    = new_answer ? free_if_grant_new    : free_if_grant_no_new;
+            wire [RSP_FREE_CNT_WIDTH-1:0] free_if_no_grant = new_answer ? free_if_no_grant_new : free_now;
             assign bank_response_fifo_free_next[credit_bank_idx*RSP_FREE_CNT_WIDTH +: RSP_FREE_CNT_WIDTH] =
-                  ({RSP_FREE_CNT_WIDTH{ store_one && !take_one}} & free_less)
-                | ({RSP_FREE_CNT_WIDTH{!store_one &&  take_one}} & free_more)
-                | ({RSP_FREE_CNT_WIDTH{ store_one ==  take_one}} & free_now);
+                  ({RSP_FREE_CNT_WIDTH{ granted}} & free_if_grant)
+                | ({RSP_FREE_CNT_WIDTH{!granted}} & free_if_no_grant);
         end
     endgenerate
-    reg [PACKET_WIDTH-1:0] gnt_packet;
+    wire                   load_packet = !rst && output_load;
+    wire                   hold_packet = !rst && !(output_load && gnt_any);
+    reg [PACKET_WIDTH-1:0] next_packet;
     integer          select_bank_idx;
     reg              pick_new;
     reg              pick_old;
     always @* begin
-        gnt_packet = {PACKET_WIDTH{1'b0}};
+        next_packet = {PACKET_WIDTH{hold_packet}} & merged_response_packet;
         for (select_bank_idx = 0; select_bank_idx < NUM_BANKS; select_bank_idx = select_bank_idx + 1) begin
-            pick_new = bank_response_valid[select_bank_idx] && fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
-            pick_old = !fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
-            gnt_packet = gnt_packet | ({PACKET_WIDTH{pick_new}} & bank_response_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH])
-                                | ({PACKET_WIDTH{pick_old}} & fifo_head_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH]);
+            pick_new = load_packet && bank_response_valid[select_bank_idx] && fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
+            pick_old = load_packet && !fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
+            next_packet = next_packet | ({PACKET_WIDTH{pick_new}} & bank_response_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH])
+                                      | ({PACKET_WIDTH{pick_old}} & fifo_head_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH]);
         end
     end
     always @(posedge clk) begin
-        if (rst) begin
+        merged_response_packet <= next_packet;
+        if (rst)
             merged_response_valid <= 1'b0;
-            merged_response_packet  <= {PACKET_WIDTH{1'b0}};
-        end else if (output_load) begin
+        else if (output_load)
             merged_response_valid <= gnt_any;
-            if (gnt_any)
-                merged_response_packet <= gnt_packet;
-        end
     end
 endmodule
 `default_nettype wire

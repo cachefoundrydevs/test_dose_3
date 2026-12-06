@@ -109,7 +109,7 @@ module l1d_bank_s1 #(
     output reg  [WAYS-1:0]             s2_tag_uncorrectable;
     output reg                         s2_tag_blocked;
     output reg  [WAYS*TAG_WIDTH-1:0]       s2_tags;
-    output reg  [S2_WAY_COPIES*WAYS-1:0] s2_way_onehot_copy;
+    output wire [S2_WAY_COPIES*WAYS-1:0] s2_way_onehot_copy;
     output reg  [GRANULES*MSHR_ENTRIES-1:0] s2_mshr_id_onehot_copy;
     output reg [KIND_SNOOP:KIND_LSU] s2_kind_onehot_copy;
     output reg [S2_LIVE_COPIES-1:0] s2_live_copy;
@@ -594,9 +594,30 @@ module l1d_bank_s1 #(
                    s1_way_onehot & {WAYS{~&s1_store_byte_en[keep_granule_idx*WRITE_DATA_BYTES +: WRITE_DATA_BYTES]}};
         end
     endgenerate
+    localparam WAY_COPY_PAIRS = (S2_WAY_COPIES + 1) / 2;
+    wire [WAY_COPY_PAIRS*WAYS-1:0] way_copy_next;
+    reg  [WAY_COPY_PAIRS*WAYS-1:0] way_copy_true_q;
+    reg  [WAY_COPY_PAIRS*WAYS-1:0] way_copy_inverted_q;
+    genvar copy_pair_idx;
+    generate
+        for (copy_pair_idx = 0; copy_pair_idx < WAY_COPY_PAIRS; copy_pair_idx = copy_pair_idx + 1) begin : g_way_copy_pair
+            if (copy_pair_idx == 0) begin : g_first
+                assign way_copy_next[0 +: WAYS] = rst ? s2_way_decoded : s1_way_onehot;
+            end else begin : g_next
+                assign way_copy_next[copy_pair_idx*WAYS +: WAYS] = rst ? way_copy_true_q[(copy_pair_idx-1)*WAYS +: WAYS] : s1_way_onehot;
+            end
+            assign s2_way_onehot_copy[(2*copy_pair_idx)*WAYS +: WAYS] = way_copy_true_q[copy_pair_idx*WAYS +: WAYS];
+            if (2*copy_pair_idx + 1 < S2_WAY_COPIES) begin : g_odd
+                assign s2_way_onehot_copy[(2*copy_pair_idx+1)*WAYS +: WAYS] = ~way_copy_inverted_q[copy_pair_idx*WAYS +: WAYS];
+            end
+        end
+    endgenerate
+    always @(posedge clk) begin : way_copy_proc
+        way_copy_true_q     <= way_copy_next;
+        way_copy_inverted_q <= ~way_copy_next;
+    end
     always @(posedge clk) begin : onehot_copy_proc
         if (rst) begin
-            s2_way_onehot_copy <= {S2_WAY_COPIES{s2_way_decoded}};
             s2_mshr_id_onehot_copy <= {GRANULES{s2_mshr_id_decoded}};
             s2_kind_onehot_copy[KIND_LSU]    <= 1'b0;
             s2_kind_onehot_copy[KIND_REFILL] <= 1'b0;
@@ -607,7 +628,6 @@ module l1d_bank_s1 #(
             s2_keep_byte_sel              <= {LINE_BYTES{1'b0}};
             s2_keep_way_sel               <= {(GRANULES*WAYS){1'b0}};
         end else begin
-            s2_way_onehot_copy <= {S2_WAY_COPIES{s1_way_onehot}};
             s2_mshr_id_onehot_copy <= {GRANULES{s1_mshr_id_onehot}};
             s2_kind_onehot_copy[KIND_LSU]    <= s1_lsu;
             s2_kind_onehot_copy[KIND_REFILL] <= s1_refill;

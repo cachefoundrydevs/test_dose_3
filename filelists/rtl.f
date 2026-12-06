@@ -42,6 +42,8 @@ rtl/bank/s1/l1d_s1_lookup.v
 rtl/bank/s1/l1d_mesi_next.v
 rtl/bank/s1/l1d_reservation_unit.v
 rtl/bank/s2/l1d_resp_gen.v
+rtl/bank/s1/l1d_vc_load_sel.v
+rtl/bank/s2/l1d_vc_load_pick.v
 rtl/bank/s2/l1d_amo_alu.v
 rtl/bank/s1/l1d_bank_s1.v
 rtl/bank/s2/l1d_bank_s2.v

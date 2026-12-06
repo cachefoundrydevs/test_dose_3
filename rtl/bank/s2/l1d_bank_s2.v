@@ -10,6 +10,7 @@ module l1d_bank_s2 #(
     s2_valid, s2_kind, s2_seat, s2_req, s2_addr_adder_n, s2_addr_lane_n, s2_mshr_id, s2_line_addr, s2_snp_inv,
     s2_hit, s2_sc_fail, s2_snp_hit, s2_snp_hands_data, s2_way, s2_way_onehot_copy, s2_token_held, s2_refill_is_swap, s2_kill,
     s2_kind_onehot_copy, s2_live_copy, s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel,
+    s2_vc_load_byte_sel,
     s2_load_words, s2_lines, s2_tags, s2_store_byte_en, s2_store_line_data,
     s2_victim_wb_pend, s2_victim_valid, s2_victim_dirty, s2_victim_shared, s2_victim_line_addr, s2_victim_vc_slot,
     s2_tag_hit, s2_pf_hit, s2_tag_blocked,
@@ -105,6 +106,7 @@ module l1d_bank_s2 #(
     input  wire [LINE_BYTES-1:0]       s2_new_byte_sel;
     input  wire [LINE_BYTES-1:0]       s2_keep_byte_sel;
     input  wire [GRANULES*WAYS-1:0]    s2_keep_way_sel;
+    input  wire [WRITE_DATA_BYTES*LINE_BYTES-1:0] s2_vc_load_byte_sel;
     input  wire                        s2_token_held;
     input  wire                        s2_refill_is_swap;
     input  wire                        s2_kill;
@@ -230,7 +232,6 @@ module l1d_bank_s2 #(
     wire               s2_is_lr;
     wire               s2_is_sc;
     wire [ADDR_WIDTH-1:0]  s2_addr;
-    wire [OFFSET_WIDTH-1:0]         s2_byte_offset;
     wire [ACCESS_SIZE_WIDTH-1:0]    s2_access_size;
     wire [MASTER_ID_WIDTH-1:0]   s2_master_id;
     wire [ROB_IDX_WIDTH-1:0]         s2_rob_idx;
@@ -257,7 +258,6 @@ module l1d_bank_s2 #(
         .operand_b ({1'b0, ~s2_addr_adder_n, 1'b0}),
         .sum       (s2_triple_offset)
     );
-    assign s2_byte_offset     = s2_addr[OFFSET_WIDTH-1:0];
     assign s2_access_size    = s2_req[REQ_SIZE_LSB +: ACCESS_SIZE_WIDTH];
     assign s2_master_id   = s2_req[REQ_MASTER_ID_LSB +: MASTER_ID_WIDTH];
     assign s2_rob_idx     = s2_req[REQ_ROB_IDX_LSB +: ROB_IDX_WIDTH];
@@ -422,9 +422,8 @@ module l1d_bank_s2 #(
             hit_load_data = hit_load_data | ({WRITE_DATA_WIDTH{s2_way_onehot_copy[WAY_COPY_LOAD_WORD*WAYS + load_way_idx]}} &
                                    s2_load_words[load_way_idx*WRITE_DATA_WIDTH +: WRITE_DATA_WIDTH]);
     end
-    l1d_resp_gen #(.BLOCK_BYTES(LINE_BYTES), .WRITE_DATA_WIDTH(WRITE_DATA_WIDTH),
-                   .ACCESS_SIZE_WIDTH(ACCESS_SIZE_WIDTH), .OFFSET_WIDTH(OFFSET_WIDTH)) u_vc_load_rsp_gen (
-        .source_block (vc_hit_line_data), .byte_offset (s2_byte_offset), .access_size (s2_access_size), .load_data (vc_load_data)
+    l1d_vc_load_pick #(.BLOCK_BYTES(LINE_BYTES), .WRITE_DATA_WIDTH(WRITE_DATA_WIDTH)) u_vc_load_pick (
+        .source_block (vc_hit_line_data), .byte_sel (s2_vc_load_byte_sel), .load_data (vc_load_data)
     );
     reg  rsp_from_vc;
     reg  rsp_sc_fail;

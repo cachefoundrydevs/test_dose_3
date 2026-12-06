@@ -23,7 +23,8 @@ module l1d_bank_s1 #(
     s2_tag_syndrome, s2_tag_correctable_raw, s2_tag_correctable, s2_tag_uncorrectable, s2_tag_blocked,
     s2_tags, s2_way_onehot_copy, s2_mshr_id_onehot_copy,
     s2_kind_onehot_copy, s2_live_copy,
-    s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel
+    s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel,
+    s2_vc_load_byte_sel
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
@@ -116,6 +117,7 @@ module l1d_bank_s1 #(
     output reg [LINE_BYTES-1:0]     s2_new_byte_sel;
     output reg [LINE_BYTES-1:0]     s2_keep_byte_sel;
     output reg [GRANULES*WAYS-1:0]  s2_keep_way_sel;
+    output reg [WRITE_DATA_BYTES*LINE_BYTES-1:0] s2_vc_load_byte_sel;
     wire [WAYS*TAG_WIDTH-1:0]    s1_tags;
     wire [WAYS*LINE_WIDTH-1:0]   s1_lines;
     genvar split_way_idx;
@@ -619,6 +621,13 @@ module l1d_bank_s1 #(
             s2_keep_way_sel               <= keep_way_sel_next;
         end
     end
+    wire [WRITE_DATA_BYTES*LINE_BYTES-1:0] vc_load_byte_sel_next;
+    l1d_vc_load_sel #(.BLOCK_BYTES(LINE_BYTES), .WRITE_DATA_WIDTH(WRITE_DATA_WIDTH), .ACCESS_SIZE_WIDTH(ACCESS_SIZE_WIDTH),
+                      .OFFSET_WIDTH(OFFSET_WIDTH)) u_vc_load_sel (
+        .byte_offset (s1_req[REQ_ADDR_LSB +: OFFSET_WIDTH]),
+        .access_size (s1_req[REQ_SIZE_LSB +: ACCESS_SIZE_WIDTH]),
+        .byte_sel    (vc_load_byte_sel_next)
+    );
     always @(posedge clk) begin : s1_to_s2_proc
         if (rst) begin
             s2_valid <= 1'b0;
@@ -672,6 +681,7 @@ module l1d_bank_s1 #(
                 s2_victim_line_addr   <= victim_line_addr;
                 s2_victim_vc_slot    <= refill_vc_slot;
             end
+            s2_vc_load_byte_sel <= vc_load_byte_sel_next;
         end
     end
 endmodule

@@ -234,7 +234,9 @@ module l1d_victim_cache #(`L1D_PARAMS) (
     genvar copy_idx;
     generate
         for (copy_idx = 0; copy_idx < LOOKUP_COPIES; copy_idx = copy_idx + 1) begin : g_lookup_copy
-            wire [SLOTS-1:0] copy_match = lookup_copy_match_q[copy_idx];
+            wire [SLOTS-1:0] copy_invert_mask = {SLOTS{copy_idx % 2 == 1}};
+            wire [SLOTS-1:0] copy_reset_value = {SLOTS{(copy_idx / 2) % 2 == 1}} ^ copy_invert_mask;
+            wire [SLOTS-1:0] copy_match = lookup_copy_match_q[copy_idx] ^ copy_invert_mask;
             wire [LOOKUP_PART_WIDTH-1:0] tree_value [0:2*SLOTS-2];
             wire             tree_any_match [0:2*SLOTS-2];
             genvar leaf_idx, level_idx, node_idx;
@@ -254,10 +256,10 @@ module l1d_victim_cache #(`L1D_PARAMS) (
             assign lookup_line_data[copy_idx*LOOKUP_PART_WIDTH +: LOOKUP_PART_WIDTH] = tree_value[2*SLOTS-2];
             always @(posedge clk) begin
                 if (rst) begin
-                    lookup_copy_match_q[copy_idx] <= {SLOTS{1'b0}};
+                    lookup_copy_match_q[copy_idx] <= copy_reset_value;
                 end else begin
-                    lookup_copy_match_q[copy_idx] <= lookup_match_next |
-                                                     ({SLOTS{lookup_none_next}} & ({{(SLOTS-1){1'b0}}, 1'b1} << (copy_idx % SLOTS)));
+                    lookup_copy_match_q[copy_idx] <= copy_invert_mask ^ (lookup_match_next |
+                                                     ({SLOTS{lookup_none_next}} & ({{(SLOTS-1){1'b0}}, 1'b1} << (copy_idx % SLOTS))));
                 end
             end
         end

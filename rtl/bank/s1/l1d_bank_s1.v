@@ -23,7 +23,7 @@ module l1d_bank_s1 #(
     s2_tag_syndrome, s2_tag_correctable_raw, s2_tag_correctable, s2_tag_uncorrectable, s2_tag_blocked,
     s2_tags, s2_way_onehot_copy, s2_mshr_id_onehot_copy,
     s2_kind_onehot_copy, s2_live_copy,
-    s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel
+    s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel, s2_scrub_way_sel
 );
     `include "l1d_encodings.vh"
     `include "l1d_fields.vh"
@@ -116,6 +116,7 @@ module l1d_bank_s1 #(
     output reg [LINE_BYTES-1:0]     s2_new_byte_sel;
     output reg [LINE_BYTES-1:0]     s2_keep_byte_sel;
     output reg [GRANULES*WAYS-1:0]  s2_keep_way_sel;
+    output reg [GRANULES*WAYS-1:0]  s2_scrub_way_sel;
     wire [WAYS*TAG_WIDTH-1:0]    s1_tags;
     wire [WAYS*LINE_WIDTH-1:0]   s1_lines;
     genvar split_way_idx;
@@ -586,12 +587,15 @@ module l1d_bank_s1 #(
     endgenerate
     wire                     s1_store_live;
     wire [GRANULES*WAYS-1:0] keep_way_sel_next;
+    wire [GRANULES*WAYS-1:0] scrub_way_sel_next;
     assign s1_store_live = s1_lsu && !s1_pf && !s1_kill;
     genvar keep_granule_idx;
     generate
         for (keep_granule_idx = 0; keep_granule_idx < GRANULES; keep_granule_idx = keep_granule_idx + 1) begin : g_keep_way_sel
             assign keep_way_sel_next[keep_granule_idx*WAYS +: WAYS] =
                    s1_way_onehot & {WAYS{~&s1_store_byte_en[keep_granule_idx*WRITE_DATA_BYTES +: WRITE_DATA_BYTES]}};
+            assign scrub_way_sel_next[keep_granule_idx*WAYS +: WAYS] =
+                   s1_way_onehot & {WAYS{s1_store_live | s1_store_byte_en[keep_granule_idx*WRITE_DATA_BYTES]}};
         end
     endgenerate
     always @(posedge clk) begin : onehot_copy_proc
@@ -606,6 +610,7 @@ module l1d_bank_s1 #(
             s2_new_byte_sel               <= {LINE_BYTES{1'b0}};
             s2_keep_byte_sel              <= {LINE_BYTES{1'b0}};
             s2_keep_way_sel               <= {(GRANULES*WAYS){1'b0}};
+            s2_scrub_way_sel              <= {(GRANULES*WAYS){1'b0}};
         end else begin
             s2_way_onehot_copy <= {S2_WAY_COPIES{s1_way_onehot}};
             s2_mshr_id_onehot_copy <= {GRANULES{s1_mshr_id_onehot}};
@@ -617,6 +622,7 @@ module l1d_bank_s1 #(
             s2_new_byte_sel               <= {LINE_BYTES{s1_store_live}} &  s1_store_byte_en;
             s2_keep_byte_sel              <= {LINE_BYTES{s1_store_live}} & ~s1_store_byte_en;
             s2_keep_way_sel               <= keep_way_sel_next;
+            s2_scrub_way_sel              <= scrub_way_sel_next;
         end
     end
     always @(posedge clk) begin : s1_to_s2_proc

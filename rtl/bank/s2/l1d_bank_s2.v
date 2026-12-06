@@ -9,7 +9,7 @@ module l1d_bank_s2 #(
     clk, rst,
     s2_valid, s2_kind, s2_seat, s2_req, s2_addr_adder_n, s2_addr_lane_n, s2_mshr_id, s2_line_addr, s2_snp_inv,
     s2_hit, s2_sc_fail, s2_snp_hit, s2_snp_hands_data, s2_way, s2_way_onehot_copy, s2_token_held, s2_refill_is_swap, s2_kill,
-    s2_kind_onehot_copy, s2_live_copy, s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel,
+    s2_kind_onehot_copy, s2_live_copy, s2_new_byte_sel, s2_keep_byte_sel, s2_keep_way_sel, s2_scrub_way_sel,
     s2_load_words, s2_lines, s2_tags, s2_store_byte_en, s2_store_line_data,
     s2_victim_wb_pend, s2_victim_valid, s2_victim_dirty, s2_victim_shared, s2_victim_line_addr, s2_victim_vc_slot,
     s2_tag_hit, s2_pf_hit, s2_tag_blocked,
@@ -105,6 +105,7 @@ module l1d_bank_s2 #(
     input  wire [LINE_BYTES-1:0]       s2_new_byte_sel;
     input  wire [LINE_BYTES-1:0]       s2_keep_byte_sel;
     input  wire [GRANULES*WAYS-1:0]    s2_keep_way_sel;
+    input  wire [GRANULES*WAYS-1:0]    s2_scrub_way_sel;
     input  wire                        s2_token_held;
     input  wire                        s2_refill_is_swap;
     input  wire                        s2_kill;
@@ -290,23 +291,13 @@ module l1d_bank_s2 #(
             assign hit_way_onehot[hit_way_idx] = s2_way_onehot_copy[WAY_COPY_AMO*WAYS + hit_way_idx];
         end
     endgenerate
-    reg  [HIT_WAY_SYNDROME_WIDTH-1:0] hit_syndromes;
-    reg  [GRANULES-1:0] hit_fixable;
     reg                hit_data_correctable;
     reg                hit_data_uncorrectable;
-    reg  [SCRUB_CHECK_WIDTH-1:0] hit_stored_check;
     integer ecc_way_idx;
     always @* begin
-        hit_syndromes    = {HIT_WAY_SYNDROME_WIDTH{1'b0}};
-        hit_fixable     = {GRANULES{1'b0}};
         hit_data_correctable = 1'b0;
         hit_data_uncorrectable = 1'b0;
-        hit_stored_check = {SCRUB_CHECK_WIDTH{1'b0}};
         for (ecc_way_idx = 0; ecc_way_idx < WAYS; ecc_way_idx = ecc_way_idx + 1) begin
-            hit_syndromes    = hit_syndromes    | ({HIT_WAY_SYNDROME_WIDTH{s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx]}}  & s2_data_syndrome[ecc_way_idx*HIT_WAY_SYNDROME_WIDTH +: HIT_WAY_SYNDROME_WIDTH]);
-            hit_stored_check = hit_stored_check | ({SCRUB_CHECK_WIDTH{s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx]}} &
-                                                   s2_stored_check[ecc_way_idx*SCRUB_CHECK_WIDTH +: SCRUB_CHECK_WIDTH]);
-            hit_fixable     = hit_fixable     | ({GRANULES{s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx]}} & s2_data_granule_correctable[ecc_way_idx*GRANULES +: GRANULES]);
             hit_data_correctable = hit_data_correctable | (s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx] & s2_data_way_correctable[ecc_way_idx]);
             hit_data_uncorrectable = hit_data_uncorrectable | (s2_way_onehot_copy[WAY_COPY_ECC*WAYS + ecc_way_idx] & s2_data_way_uncorrectable[ecc_way_idx]);
         end
@@ -354,22 +345,46 @@ module l1d_bank_s2 #(
     generate
         if (HAS_ECC != 0) begin : g_ecc_fix
             genvar fix_granule_idx;
+            genvar fix_way_idx_data;
             for (fix_granule_idx = 0; fix_granule_idx < GRANULES; fix_granule_idx = fix_granule_idx + 1) begin : g_fix_granule
-                l1d_ecc_fix #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_granule_ecc_fix (
-                    .data       (s2_used_way_line[fix_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]),
-                    .syndrome   (hit_syndromes[fix_granule_idx*DATA_HAMMING_WIDTH +: DATA_HAMMING_WIDTH]),
-                    .fix_enable (hit_fixable[fix_granule_idx]),
-                    .fixed_data      (s2_scrub_line[fix_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH])
-                );
-                wire [DATA_HAMMING_WIDTH-1:0] granule_syndrome;
-                wire                  granule_flips_data;
-                wire [DATA_ECC_WIDTH-1:0] granule_check_delta;
-                assign granule_syndrome    = hit_syndromes[fix_granule_idx*DATA_HAMMING_WIDTH +: DATA_HAMMING_WIDTH];
-                assign granule_flips_data  = hit_fixable[fix_granule_idx] & DATA_POSITION_MASK[granule_syndrome];
-                assign granule_check_delta = {hit_fixable[fix_granule_idx] ^ (^granule_syndrome), granule_syndrome};
-                assign s2_scrub_check[fix_granule_idx*DATA_ECC_WIDTH +: DATA_ECC_WIDTH] =
-                       hit_stored_check[fix_granule_idx*DATA_ECC_WIDTH +: DATA_ECC_WIDTH] ^
-                       ({DATA_ECC_WIDTH{~granule_flips_data}} & granule_check_delta);
+                wire [WAYS*GRANULE_DATA_WIDTH-1:0] way_fixed_granule;
+                wire [WAYS*DATA_ECC_WIDTH-1:0]     way_fixed_check;
+                reg  [GRANULE_DATA_WIDTH-1:0]      picked_fixed_granule;
+                reg  [DATA_ECC_WIDTH-1:0]          picked_fixed_check;
+                for (fix_way_idx_data = 0; fix_way_idx_data < WAYS; fix_way_idx_data = fix_way_idx_data + 1) begin : g_fix_way
+                    wire [DATA_HAMMING_WIDTH-1:0] granule_syndrome;
+                    wire                  granule_fixable;
+                    wire                  granule_flips_data;
+                    wire [DATA_ECC_WIDTH-1:0] granule_check_delta;
+                    assign granule_syndrome    = s2_data_syndrome[(fix_way_idx_data*GRANULES + fix_granule_idx)*DATA_HAMMING_WIDTH +: DATA_HAMMING_WIDTH];
+                    assign granule_fixable     = s2_data_granule_correctable[fix_way_idx_data*GRANULES + fix_granule_idx];
+                    assign granule_flips_data  = granule_fixable & DATA_POSITION_MASK[granule_syndrome];
+                    assign granule_check_delta = {granule_fixable ^ (^granule_syndrome), granule_syndrome};
+                    l1d_ecc_fix #(.DATA_WIDTH(GRANULE_DATA_WIDTH), .HAMMING_WIDTH(DATA_HAMMING_WIDTH)) u_granule_ecc_fix (
+                        .data       (s2_lines[fix_way_idx_data*LINE_WIDTH + fix_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]),
+                        .syndrome   (granule_syndrome),
+                        .fix_enable (granule_fixable),
+                        .fixed_data (way_fixed_granule[fix_way_idx_data*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH])
+                    );
+                    assign way_fixed_check[fix_way_idx_data*DATA_ECC_WIDTH +: DATA_ECC_WIDTH] =
+                           s2_stored_check[(fix_way_idx_data*GRANULES + fix_granule_idx)*DATA_ECC_WIDTH +: DATA_ECC_WIDTH] ^
+                           ({DATA_ECC_WIDTH{~granule_flips_data}} & granule_check_delta);
+                end
+                integer pick_scrub_way_idx;
+                always @* begin : scrub_pick_proc
+                    picked_fixed_granule = {GRANULE_DATA_WIDTH{1'b0}};
+                    picked_fixed_check   = {DATA_ECC_WIDTH{1'b0}};
+                    for (pick_scrub_way_idx = 0; pick_scrub_way_idx < WAYS; pick_scrub_way_idx = pick_scrub_way_idx + 1) begin
+                        picked_fixed_granule = picked_fixed_granule |
+                            ({GRANULE_DATA_WIDTH{s2_scrub_way_sel[fix_granule_idx*WAYS + pick_scrub_way_idx]}} &
+                             way_fixed_granule[pick_scrub_way_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH]);
+                        picked_fixed_check   = picked_fixed_check |
+                            ({DATA_ECC_WIDTH{s2_scrub_way_sel[fix_granule_idx*WAYS + pick_scrub_way_idx]}} &
+                             way_fixed_check[pick_scrub_way_idx*DATA_ECC_WIDTH +: DATA_ECC_WIDTH]);
+                    end
+                end
+                assign s2_scrub_line[fix_granule_idx*GRANULE_DATA_WIDTH +: GRANULE_DATA_WIDTH] = picked_fixed_granule;
+                assign s2_scrub_check[fix_granule_idx*DATA_ECC_WIDTH +: DATA_ECC_WIDTH]        = picked_fixed_check;
             end
             genvar fix_way_idx;
             wire [WAYS*TAG_WIDTH-1:0]           way_fixed_tag;
@@ -551,7 +566,7 @@ module l1d_bank_s2 #(
         for (write_granule_idx = 0; write_granule_idx < GRANULES; write_granule_idx = write_granule_idx + 1) begin : g_write_granule
             assign s2_scrub_granule_mask[write_granule_idx]   =
                    s2_live_copy[write_granule_idx] && s2_cacheable && s2_hit &&
-                   (|(s2_way_onehot_copy[write_granule_idx*WAYS +: WAYS] & s2_data_way_correctable & ~s2_data_way_uncorrectable));
+                   (|(s2_scrub_way_sel[write_granule_idx*WAYS +: WAYS] & s2_data_way_correctable & ~s2_data_way_uncorrectable));
         end
     endgenerate
     integer store_byte_idx;

@@ -1,0 +1,69 @@
+name: compat
+on:
+  push:
+    paths:
+      - 'request/compat_request.txt'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1,2,3,4,5]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: run one part of the whole-cache tests on rtl + wrapper + dummy_l2
+        shell: bash
+        working-directory: cache_v7_freeze/cache_for_vivado
+        run: |
+          mkdir -p ../../out build
+          case "${{ matrix.part }}" in
+            1|2|3|4|5) sed -n "${{ matrix.part }}p" sim/tests_compat.txt > /tmp/list.txt;;
+          esac
+          INC=""; FILES=""
+          while read -r l; do case "$l" in -i*) INC="$INC -I ${l#-i }";; "") ;; *) FILES="$FILES $l";; esac; done < files_sim.f
+          run_one() {
+            line="$1"; set -- $(echo "$line" | tr -d '"'); T=$1; shift; NAME=$T; D=""
+            while [ $# -gt 0 ]; do if [ "$1" = "-d" ]; then D="$D -D$2"; NAME="${NAME}_$(echo "$2" | tr '=' '_')"; shift 2; else shift; fi; done
+            SRC=tb/tests/$T.v; [ -f "$SRC" ] || SRC=tb/tests/$T.sv
+            mkdir -p ../../out/$NAME
+            if ! iverilog -g2012 $INC $D -s $T -o build/$NAME.vvp $FILES $SRC > ../../out/$NAME/compile.log 2>&1; then echo "FAIL $NAME (compile)" > ../../out/$NAME/result.txt; return; fi
+            timeout 5000 vvp -n build/$NAME.vvp > ../../out/$NAME/run.log 2>&1
+            if grep -qE 'L1D.*ERROR|TEST FAILED|FATAL_ERROR|Fatal:' ../../out/$NAME/run.log; then echo "FAIL $NAME: $(grep -m1 -E 'L1D.*ERROR|TEST FAILED|FATAL_ERROR|Fatal:' ../../out/$NAME/run.log | cut -c1-200)" > ../../out/$NAME/result.txt
+            elif grep -q 'TEST PASSED' ../../out/$NAME/run.log; then echo "PASS $NAME" > ../../out/$NAME/result.txt
+            else echo "FAIL $NAME: no TEST PASSED" > ../../out/$NAME/result.txt; fi
+            tail -60 ../../out/$NAME/run.log > ../../out/$NAME/run_tail.log; rm -f ../../out/$NAME/run.log build/$NAME.vvp
+            cat ../../out/$NAME/result.txt
+          }
+          export -f run_one; export INC FILES
+          while read -r line; do while [ "$(jobs -r | wc -l)" -ge 4 ]; do sleep 2; done; run_one "$line" & done < /tmp/list.txt
+          wait
+          cat ../../out/*/result.txt > ../../out/summary.txt
+          echo "$(grep -c '^PASS' ../../out/summary.txt) PASS, $(grep -c '^FAIL' ../../out/summary.txt) FAIL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: part-${{ matrix.part }}
+          path: out
+  publish:
+    needs: run
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+        continue-on-error: true
+      - shell: bash
+        run: |
+          mkdir -p /tmp/res; git rev-parse HEAD > /tmp/res/commit.txt
+          cp -r artifacts/* /tmp/res/ || true
+          cat /tmp/res/part-*/summary.txt | tee /tmp/res/summary_all.txt
+          git config user.name tester; git config user.email tester@users.noreply.github.com
+          git checkout --orphan results-compat; git rm -rq --cached . ; git clean -fdq
+          cp -r /tmp/res/* .; git add -A; git commit -qm "whole-cache results"; git push -f origin results-compat

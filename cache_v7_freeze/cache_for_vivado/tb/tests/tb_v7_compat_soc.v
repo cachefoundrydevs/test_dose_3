@@ -328,6 +328,8 @@ module tb_v7_compat_soc;
     endtask
     integer b, sz, t, s;
     reg [ADDR_WIDTH-1:0] a;
+    reg [15:0] tag16;
+    reg [31:0] tag32;
     initial begin
         seed = SEED0;
         errors = 0; issued = 0; answered = 0; n_out = 0;
@@ -342,7 +344,7 @@ module tb_v7_compat_soc;
         for (b = 0; b < NB; b = b + 1)
             for (sz = 0; sz < 4; sz = sz + 1) begin
                 a = RANGE_LO + b * LINE + sz * 8;
-                one_and_wait(1'b0, 1'b1, sz[1:0], a, {16'hB000 + b * 16 + sz, 48'h1234_5678_9ABC});
+                tag16 = 16'hB000 + b * 16 + sz; one_and_wait(1'b0, 1'b1, sz[1:0], a, {tag16, 48'h1234_5678_9ABC});
                 one_and_wait(1'b0, 1'b0, sz[1:0], a, 64'd0);
                 one_and_wait(1'b0, 1'b0, 2'd3, RANGE_LO + TAG_STRIDE + b * LINE, 64'd0);
             end
@@ -350,7 +352,7 @@ module tb_v7_compat_soc;
             one_and_wait(1'b0, 1'b0, 2'd3, RANGE_LO + ((b + 1) % NB) * LINE, 64'd0);
         for (sz = 0; sz < 4; sz = sz + 1) begin
             a = NC_BASE + sz * LINE + 8;
-            one_and_wait(1'b1, 1'b1, sz[1:0], a, {32'hC0DE_0000 + sz, 32'h5555_AAAA});
+            tag32 = 32'hC0DE_0000 + sz; one_and_wait(1'b1, 1'b1, sz[1:0], a, {tag32, 32'h5555_AAAA});
             one_and_wait(1'b1, 1'b0, sz[1:0], a, 64'd0);
         end
         one_and_wait(1'b1, 1'b0, 2'd3, NC_BASE + 6 * LINE, 64'd0);

@@ -61,6 +61,12 @@
                     quiesce(0);
                     pulse_and_wait(1'b1);
                     if (!mem_ok(b12_a)) report_mem_diff(b12_a);
+                    if (!mem_ok(b12_a)) begin
+                        b12_b = b12_a ^ (64'd1 << (14 + cur_p2));
+                        $display("  info: dword of the store at the right line %h, at the line of the flipped tag %h: %h (stored %h)",
+                                 mem_line(b12_a) >> 64 & 64'hFFFF_FFFF_FFFF_FFFF, b12_b,
+                                 (mem_line(b12_b) >> 64) & 64'hFFFF_FFFF_FFFF_FFFF, pat64(cur_id, 2));
+                    end
                     check(mem_ok(b12_a), "the write-back of a line with a wrong tag bit lands at the right address");
                     for (b12_i = 0; b12_i < 4; b12_i = b12_i + 1) begin
                         b12_b = line_addr(spread_tag(b12_i + 9), cset, cur_p1);

@@ -1,0 +1,12 @@
+=== scenario SAME-SET: 64 directed pairs on bank 3 ===
+  port requests held against the pipeline 2 times
+memory matches the reference after flush
+coverage: skid full P0 0 P1 0 P2 0, late sends 0, ring max 3, from ring 135, replay max 8
+coverage: pipe conflicts 2, replay conflicts 94, replay entries held 10307, replay credit stalls 34
+monitor errors: skid 0, order 0, replay 0, stage R cancel 0
+  ok: a fresh request was cancelled in stage R by a same-set hazard (ghost, re-issued)
+  ok: stage R never saw a hazard on a BOOKED request
+stats: 144 requests (LD 64, ST 64, LR 0, SC 0, AMO 16), 144 answered; max latency per port: P0 91 P1 213 P2 209 P3 0
+latency histogram (cycles 4 | 5 | 6-7 | 8-11 | 12-23 | 24-63 | 64-255 | more): 0 0 0 0 0 38 106 0
+TEST PASSED: tb_s0_sameset (144 requests, seed 5)
+tb/common/tb_ports_common.vh:724: $finish called at 18420000 (1ps)

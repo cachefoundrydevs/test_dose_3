@@ -1,0 +1,12 @@
+=== LR / SC across ports (one global reservation) ===
+  ok: LR on P0, SC on P2 to the same line: success
+  ok: CC-9: LR A (bank 1, P0), LR B (bank 2, P1), SC A (P2) fails
+  ok: the failed SC ended the reservation: SC B fails too
+  ok: LR on P1 to bank 2, SC on P2: success
+  ok: LR on P0, store on P2 to the line, SC on P2: fail
+random part: 814 requests in all (506 loads, 244 stores, 50 NC in the random part), 814 answered
+memory matches the reference after clean
+memory matches the reference after flush
+events: cycles with 2+ banks seating 105, seated from a waiting line 287, cycles with 2+ ports answering 30, stop cycles 8777
+TEST PASSED: tb_ports (1614 requests, seed 1)
+tb/tests/tb_ports.v:539: $finish called at 165220000 (1ps)

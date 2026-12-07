@@ -1,0 +1,14 @@
+PART A: directed (4 L2 bank ports x 4 sizes, NC)
+PART B: 4000 random operations
+PART C: clean
+CHECK memory equals the reference after clean
+PART D: 2000 random operations, then flush
+CHECK memory equals the reference after flush
+PART E: reload after the flush
+COVER line reads through L2 bank port 0: 59
+COVER line reads through L2 bank port 1: 45
+COVER line reads through L2 bank port 2: 44
+COVER line reads through L2 bank port 3: 43
+RESULT issued 6117, answered 6117; AR 534 (one-beat 343), AW 423 (one-beat 300), W beats 792; stop cycles 0
+TEST PASSED
+tb/tests/tb_v7_compat_soc.v:386: $finish called at 189890000 (1ps)

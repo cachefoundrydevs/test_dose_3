@@ -1,0 +1,12 @@
+=== scenario REPLAY: miss flood on bank 2, 3000 cycles ===
+  replay queue fill up to 8; held by a waiting entry 213; replay entry held 16054; no credit 2
+memory matches the reference after flush
+coverage: skid full P0 0 P1 0 P2 0, late sends 0, ring max 3, from ring 270, replay max 8
+coverage: pipe conflicts 0, replay conflicts 213, replay entries held 16054, replay credit stalls 2
+monitor errors: skid 0, order 0, replay 0, stage R cancel 0
+  ok: coverage: a request tracker held 2 or more entries (was the replay queue)
+  ok: overage: an arriving request got a dependency on an older same-set tracker entry
+stats: 278 requests (LD 194, ST 71, LR 0, SC 0, AMO 13), 278 answered; max latency per port: P0 263 P1 318 P2 299 P3 0
+latency histogram (cycles 4 | 5 | 6-7 | 8-11 | 12-23 | 24-63 | 64-255 | more): 0 0 0 0 6 29 237 6
+TEST PASSED: tb_s0_replay (278 requests, seed 9)
+tb/common/tb_ports_common.vh:724: $finish called at 32940000 (1ps)

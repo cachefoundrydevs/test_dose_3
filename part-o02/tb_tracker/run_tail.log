@@ -1,0 +1,29 @@
+=== A: three ports, three sets of bank 1, one cycle ===
+  latencies: P0 4, P1 5, P2 (store) 6
+  ok: A: three requests to one bank in one cycle answer at 4, 5, 6 (port order)
+  ok: A: all three got a tracker entry in the arrival cycle (no skid push)
+=== B: three ports, ONE set of bank 1 (P0 load line X, P1 load line Y, P2 store line Z) ===
+  latencies: P0 4, P1 5, P2 (store) 10
+  ok: B: the store answers after both older loads of its set (deps at allocation)
+  ok: B: both loads hit and answer at 4 and 5 (port order)
+=== C: misses flood bank 2 from three ports until the tracker is full ===
+  skid pushes 11, cycles with bank 2's tracker full 100
+  ok: C: coverage: bank 2's tracker reached 8 entries
+  ok: C: coverage: requests spilled into the port skids and drained in order
+=== D: P2 store, then P0 and P1 load the same bytes one cycle later ===
+  store 4 cycles, loads 9 and 8 cycles (data checked by the reference model: deadbeef01234567)
+  ok: D: both loads return the stored value
+=== E: random traffic to two hot banks (3000 requests) ===
+SLOW 12095000: port 0 idx 6 kind 0 @0000000000000118 took 409 cycles (sent at cycle 800)
+SLOW 12275000: port 0 idx 3 kind 0 @000000000000c328 took 495 cycles (sent at cycle 732)
+SLOW 12375000: port 1 idx 0 kind 0 @000000000000c328 took 473 cycles (sent at cycle 764)
+SLOW 12825000: port 0 idx 0 kind 0 @00000000000080e0 took 557 cycles (sent at cycle 725)
+SLOW 13945000: port 2 idx 2 kind 1 @0000000000010300 took 665 cycles (sent at cycle 729)
+SLOW 14085000: port 2 idx 5 kind 1 @0000000000010300 took 476 cycles (sent at cycle 932)
+SLOW 14145000: port 1 idx 4 kind 0 @000000000000c120 took 450 cycles (sent at cycle 964)
+  ok: E: coverage: a tracker allocated 2 or more arrivals in one cycle
+memory matches the reference after  after the flush
+stats: 3035 requests (LD 2082, ST 953, LR 0, SC 0, AMO 0), 3035 answered; max latency per port: P0 557 P1 473 P2 665 P3 0
+latency histogram (cycles 4 | 5 | 6-7 | 8-11 | 12-23 | 24-63 | 64-255 | more): 247 143 158 298 877 1031 248 33
+TEST PASSED: tb_tracker (3035 requests, seed 1)
+tb/common/tb_ports_common.vh:724: $finish called at 78560000 (1ps)

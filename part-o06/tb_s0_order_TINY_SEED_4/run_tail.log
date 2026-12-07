@@ -1,0 +1,12 @@
+=== scenario ORDER: three ports on bank 1, late stop, 400 cycles ===
+  largest order ring fill 6, 60 grants taken from a ring
+memory matches the reference after flush
+coverage: skid full P0 295 P1 267 P2 311, late sends 30, ring max 6, from ring 60, replay max 8
+coverage: pipe conflicts 0, replay conflicts 49, replay entries held 1651, replay credit stalls 2
+monitor errors: skid 0, order 0, replay 0, stage R cancel 0
+  ok: coverage: an order ring held 4 or more requests
+  ok: coverage: requests were granted from an order ring
+stats: 68 requests (LD 47, ST 21, LR 0, SC 0, AMO 0), 68 answered; max latency per port: P0 194 P1 155 P2 155 P3 0
+latency histogram (cycles 4 | 5 | 6-7 | 8-11 | 12-23 | 24-63 | 64-255 | more): 0 0 0 0 0 7 61 0
+TEST PASSED: tb_s0_order (68 requests, seed 4)
+tb/common/tb_ports_common.vh:724: $finish called at 5120000 (1ps)

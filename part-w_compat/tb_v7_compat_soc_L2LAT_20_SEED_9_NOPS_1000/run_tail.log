@@ -1,0 +1,14 @@
+PART A: directed (4 L2 bank ports x 4 sizes, NC)
+PART B: 1000 random operations
+PART C: clean
+CHECK memory equals the reference after clean
+PART D: 500 random operations, then flush
+CHECK memory equals the reference after flush
+PART E: reload after the flush
+COVER line reads through L2 bank port 0: 45
+COVER line reads through L2 bank port 1: 43
+COVER line reads through L2 bank port 2: 42
+COVER line reads through L2 bank port 3: 41
+RESULT issued 1617, answered 1617; AR 257 (one-beat 86), AW 179 (one-beat 70), W beats 506; stop cycles 0
+TEST PASSED
+cache_for_vivado/tb/tests/tb_v7_compat_soc.v:386: $finish called at 95500000 (1ps)

@@ -1,0 +1,12 @@
+stop after reset = 0 (must be 0 before the first request)
+---- STORE 0x37000 <= 0x1 ----
+ERROR: no CPU response to the store after 2000 cycles
+ERROR: no AXI read (write allocate) was started for the store to 0x37000
+---- LOAD 0x37000 ----
+ERROR: no CPU response to the load
+---- CLEAN ----
+memory at 0x37000 after clean = b964032ed5f09fba
+ERROR: memory at 0x37000 is not 1 after clean
+summary: AR=0 AW=0 W beats=0 responses seen, errors=4
+TEST FAILED
+tb/tests/tb_v7_write_alloc.v:210: $finish called at 54060000 (1ps)

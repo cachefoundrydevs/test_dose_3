@@ -1,0 +1,60 @@
+  TRACE cyc 119: req 0000 stop 1000 rsp 0000  AR @00000000000000c0
+  TRACE cyc 120: req 0000 stop 1000 rsp 0000  AR @0000000000000100
+  TRACE cyc 121: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 123: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 124: req 0000 stop 1000 rsp 0000  AR @0000000000000140
+  TRACE cyc 125: req 0000 stop 1000 rsp 0000  AR @0000000000000180
+  TRACE cyc 127: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 129: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 139: req 0000 stop 1000 rsp 0001
+  TRACE cyc 141: req 0001 stop 1000 rsp 0000  R
+  TRACE cyc 143: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 145: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 147: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 157: req 0000 stop 1000 rsp 0000  AR @00000000000001c0
+  TRACE cyc 158: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 160: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 162: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 164: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 166: req 0000 stop 1000 rsp 0001
+  TRACE cyc 176: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 178: req 0001 stop 1000 rsp 0000  R
+  TRACE cyc 180: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 182: req 0000 stop 1000 rsp 0001  R
+  ok: a load / store hit on one port alone answers in 4 cycles
+  TRACE cyc 190: req 0010 stop 1000 rsp 0000
+  TRACE cyc 193: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 194: req 0000 stop 1000 rsp 0010
+  ok: a load / store hit on one port alone answers in 4 cycles
+  TRACE cyc 195: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 197: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 199: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 202: req 0100 stop 1000 rsp 0000
+  TRACE cyc 206: req 0000 stop 1000 rsp 0100
+  ok: a load / store hit on one port alone answers in 4 cycles
+  TRACE cyc 212: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 214: req 0111 stop 1000 rsp 0000
+  TRACE cyc 216: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 218: req 0000 stop 1000 rsp 0111
+  CC-1 latencies: P0 4, P1 4, P2 (store) 4
+  CC-1 detail: P0 sent cyc 214 answered cyc 218 | P1 sent 214 answered 218 | P2 sent 214 answered 218
+  ok: CC-1: three hits (2 loads, 1 store) to three banks in one cycle: all in 4 cycles
+  TRACE cyc 219: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 221: req 0000 stop 1000 rsp 0000  R
+  TRACE cyc 226: req 0011 stop 1000 rsp 0000
+  TRACE cyc 230: req 0000 stop 1000 rsp 0001
+  TRACE cyc 231: req 0000 stop 1000 rsp 0010
+  CC-2 latencies: P0 4, P1 5
+  ok: -2: two load hits to one bank in one cycle: 4 and 5 cycles, in port order P0, P1
+=== LR / SC across ports (one global reservation) ===
+  ok: LR on P0, SC on P2 to the same line: success
+  ok: CC-9: LR A (bank 1, P0), LR B (bank 2, P1), SC A (P2) fails
+  ok: the failed SC ended the reservation: SC B fails too
+  ok: LR on P1 to bank 2, SC on P2: success
+  ok: LR on P0, store on P2 to the line, SC on P2: fail
+random part: 6026 requests in all (3830 loads, 1797 stores, 373 NC in the random part), 6026 answered
+memory matches the reference after clean
+memory matches the reference after flush
+events: cycles with 2+ banks seating 319, seated from a waiting line 461, cycles with 2+ ports answering 210, stop cycles 18913
+TEST PASSED: tb_ports (6826 requests, seed 1)
+tb/tests/tb_ports.v:539: $finish called at 694430000 (1ps)

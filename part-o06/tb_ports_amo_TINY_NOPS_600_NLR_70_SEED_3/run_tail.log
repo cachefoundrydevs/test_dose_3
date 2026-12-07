@@ -1,0 +1,12 @@
+=== part 1: random AMOs and plain accesses ===
+AMOs sent per operation (SWAP ADD XOR AND OR MIN MAX MINU MAXU): 7 5 8 11 5 4 8 9 5
+=== part 2: counter race ===
+counter race: 300 adds sent, reference counter = 10999866381498362007
+=== part 3: LR / SC rounds ===
+SC results: 40 succeeded, 50 failed; must-succeed 30, must-fail 50, either 10
+memory matches the reference after clean
+memory matches the reference after flush
+stats: 1715 requests (LD 1024, ST 159, LR 80, SC 90, AMO 362), 1715 answered; max latency per port: P0 170 P1 184 P2 178 P3 0
+latency histogram (cycles 4 | 5 | 6-7 | 8-11 | 12-23 | 24-63 | 64-255 | more): 327 47 43 91 65 1078 64 0
+TEST PASSED: tb_ports_amo (1715 requests, seed 3)
+tb/common/tb_ports_common.vh:724: $finish called at 58880000 (1ps)

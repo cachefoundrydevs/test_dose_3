@@ -1,0 +1,14 @@
+=== scenario SKID: late stop, answers stalled, 400 cycles ===
+  skid full (port-cycles): P0 321 P1 323 P2 187; late sends 26
+memory matches the reference after flush
+coverage: skid full P0 321 P1 323 P2 187, late sends 26, ring max 6, from ring 53, replay max 8
+coverage: pipe conflicts 0, replay conflicts 18, replay entries held 1139, replay credit stalls 2
+monitor errors: skid 0, order 0, replay 0, stage R cancel 0
+  ok: coverage: the skid of P0 held 2 requests
+  ok: coverage: the skid of P1 held 2 requests
+  ok: coverage: the skid of P2 held 2 requests
+  ok: coverage: requests were sent while their stop was 1 (late LSU)
+stats: 61 requests (LD 42, ST 19, LR 0, SC 0, AMO 0), 61 answered; max latency per port: P0 144 P1 196 P2 196 P3 0
+latency histogram (cycles 4 | 5 | 6-7 | 8-11 | 12-23 | 24-63 | 64-255 | more): 0 0 0 0 0 8 53 0
+TEST PASSED: tb_s0_skid (61 requests, seed 2)
+tb/common/tb_ports_common.vh:724: $finish called at 5050000 (1ps)

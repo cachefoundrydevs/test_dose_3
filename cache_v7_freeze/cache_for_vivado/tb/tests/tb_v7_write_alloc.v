@@ -111,7 +111,7 @@ module tb_v7_write_alloc;
     reg [ADDR_WIDTH-1:0] first_ar = 0;
     always @(posedge clk) begin
         cyc <= cyc + 1;
-        if (!rst) begin
+        if (rst !== 1'b1) begin
             if (axi_arvalid && axi_arready) begin
                 n_arv = n_arv + 1; if (n_arv == 1) first_ar = axi_araddr;
                 $display("[cyc %0d] AXI AR   addr=%h id=%h len=%0d size=%0d burst=%0d", cyc, axi_araddr, axi_arid, axi_arlen, axi_arsize, axi_arburst);

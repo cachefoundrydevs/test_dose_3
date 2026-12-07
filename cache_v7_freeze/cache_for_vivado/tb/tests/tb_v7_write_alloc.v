@@ -138,7 +138,11 @@ module tb_v7_write_alloc;
     reg [63:0] got_word;
     initial begin
         repeat (5) @(negedge clk);
+`ifdef RST_X
+        rst = 1'bx;
+`else
         rst = 1'b0;
+`endif
         repeat (5) @(negedge clk);
         $display("stop after reset = %b (must be 0 before the first request)", stop);
         $display("---- STORE 0x37000 <= 0x1 ----");

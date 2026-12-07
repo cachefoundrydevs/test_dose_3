@@ -1,0 +1,40 @@
+name: wopara
+on:
+  push:
+    paths:
+      - 'request/wopara_request.txt'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        t: [walloc, compat_soc]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: whole cache without parameters (rtl_wo_para + wrapper_wo_para + dummy_l2_wo_para)
+        shell: bash
+        run: |
+          mkdir -p out build
+          cd cache_v7_freeze
+          INC=""; FILES=""
+          while read -r l; do case "$l" in -i*) INC="$INC -I ${l#-i }";; "") ;; *) FILES="$FILES $l";; esac; done < wrapper_wo_para/files.f
+          case "${{ matrix.t }}" in
+            walloc)     TOP=tb_v7_write_alloc; EXTRA="";;
+            compat_soc) TOP=tb_v7_compat_soc;  EXTRA="-DNOPS=500";;
+          esac
+          iverilog -g2012 $INC $EXTRA -I cache_for_vivado/tb/common -s $TOP -o ../build/t.vvp $FILES cache_for_vivado/tb/common/axi_mem_model.v cache_for_vivado/tb/tests/$TOP.v > ../out/compile.log 2>&1 || { head -60 ../out/compile.log; cp ../out/compile.log ../out/run.log; }
+          [ -f ../build/t.vvp ] && timeout 3000 vvp -n ../build/t.vvp > ../out/run.log 2>&1
+          head -120 ../out/run.log; tail -5 ../out/run.log
+      - name: publish
+        if: always()
+        shell: bash
+        run: |
+          git config user.name tester; git config user.email tester@users.noreply.github.com
+          mkdir -p /tmp/res; cp out/* /tmp/res/
+          git checkout --orphan results-wopara-${{ matrix.t }}; git rm -rq --cached . ; git clean -fdq
+          cp /tmp/res/* .; git add -A; git commit -qm "wopara results"; git push -f origin results-wopara-${{ matrix.t }}

@@ -1,0 +1,132 @@
+`default_nettype none
+`include "l1d_defines.vh"
+module l1d_resp_merge #(
+    parameter EXTRA_WIDTH = 0
+) (
+    clk, rst,
+    bank_response_valid, bank_response_packet, bank_response_fifo_free, bank_response_fifo_free_next,
+    merged_response_valid, merged_response_packet, lsu_read_enable
+);
+    `include "l1d_encodings.vh"
+    localparam PACKET_WIDTH = 74 + EXTRA_WIDTH;
+    input  wire                       clk;
+    input  wire                       rst;
+    input  wire [3:0]       bank_response_valid;
+    input  wire [4*PACKET_WIDTH-1:0] bank_response_packet;
+    output wire [4*3-1:0] bank_response_fifo_free;
+    output wire [4*3-1:0] bank_response_fifo_free_next;
+    output reg                        merged_response_valid;
+    output reg  [PACKET_WIDTH-1:0]           merged_response_packet;
+    input  wire                       lsu_read_enable;
+    wire [3:0]        fifo_empty;
+    wire [3:0]        fifo_full;
+    wire [4*PACKET_WIDTH-1:0] fifo_head_packet;
+    wire [3:0]        fifo_pop;
+    wire [3:0]        fifo_push;
+    wire [3:0]        head_valid;
+    wire [3:0]        bypass;
+    wire output_load = !merged_response_valid || lsu_read_enable;
+    wire [3:0] gnt_onehot;
+    wire [3:0] wins_if_asking;
+    reg  [1:0]    gnt_bank_idx;
+    wire                 gnt_any = |head_valid;
+    reg  [3:1] turn_above_q;
+    wire [3:0] turn_above = {turn_above_q, 1'b0};
+    genvar bank_idx;
+    genvar rival_idx;
+    generate
+        for (bank_idx = 0; bank_idx < 4; bank_idx = bank_idx + 1) begin : g_grant
+            wire [3:0] beaten_by;
+            for (rival_idx = 0; rival_idx < 4; rival_idx = rival_idx + 1) begin : g_rival
+                if (rival_idx == bank_idx) begin : g_self
+                    assign beaten_by[rival_idx] = 1'b0;
+                end else if (rival_idx < bank_idx) begin : g_lower
+                    assign beaten_by[rival_idx] = head_valid[rival_idx] & (turn_above[rival_idx] | ~turn_above[bank_idx]);
+                end else begin : g_higher
+                    assign beaten_by[rival_idx] = head_valid[rival_idx] & turn_above[rival_idx] & ~turn_above[bank_idx];
+                end
+            end
+            assign wins_if_asking[bank_idx] = ~|beaten_by;
+            assign gnt_onehot[bank_idx] = head_valid[bank_idx] & wins_if_asking[bank_idx];
+        end
+    endgenerate
+    integer encode_bank_idx;
+    always @* begin
+        gnt_bank_idx = {2{1'b0}};
+        for (encode_bank_idx = 0; encode_bank_idx < 4; encode_bank_idx = encode_bank_idx + 1)
+            if (gnt_onehot[encode_bank_idx]) gnt_bank_idx = gnt_bank_idx | encode_bank_idx[1:0];
+    end
+    reg [3:1] turn_above_next;
+    integer turn_bit_idx;
+    always @* begin
+        turn_above_next = {(4-1){1'b0}};
+        for (turn_bit_idx = 1; turn_bit_idx < 4; turn_bit_idx = turn_bit_idx + 1)
+            turn_above_next[turn_bit_idx] = |(gnt_onehot & ((1 << turn_bit_idx) - 1));
+    end
+    always @(posedge clk) begin
+        if (rst)
+            turn_above_q <= {(4-1){1'b0}};
+        else if (output_load && gnt_any)
+            turn_above_q <= turn_above_next;
+    end
+    generate
+        for (bank_idx = 0; bank_idx < 4; bank_idx = bank_idx + 1) begin : g_fifo
+            l1d_fifo #(.WIDTH(PACKET_WIDTH), .DEPTH(5), .CNT_WIDTH(3), .POP_LAST(1)) u_rsp_fifo (
+                .clk        (clk),
+                .rst        (rst),
+                .push       (fifo_push[bank_idx]),
+                .data_write (bank_response_valid[bank_idx]),
+                .push_data  (bank_response_packet[bank_idx*PACKET_WIDTH +: PACKET_WIDTH]),
+                .pop        (fifo_pop[bank_idx]),
+                .front_data (fifo_head_packet[bank_idx*PACKET_WIDTH +: PACKET_WIDTH]),
+                .empty      (fifo_empty[bank_idx]),
+                .full       (fifo_full[bank_idx]),
+                .used_slots (),
+                .free_slots (bank_response_fifo_free[bank_idx*3 +: 3]),
+                .free_slots_next ()
+            );
+            assign fifo_pop[bank_idx]  = output_load && !fifo_empty[bank_idx] && wins_if_asking[bank_idx];
+            assign head_valid[bank_idx] = !fifo_empty[bank_idx] || bank_response_valid[bank_idx];
+            assign bypass[bank_idx]    = fifo_empty[bank_idx] && output_load && wins_if_asking[bank_idx];
+            assign fifo_push[bank_idx] = bank_response_valid[bank_idx] && !bypass[bank_idx];
+        end
+    endgenerate
+    genvar credit_bank_idx;
+    generate
+        for (credit_bank_idx = 0; credit_bank_idx < 4; credit_bank_idx = credit_bank_idx + 1) begin : g_credit
+            wire [2:0] free_now  = bank_response_fifo_free[credit_bank_idx*3 +: 3];
+            wire [2:0] free_less = free_now - {{(3-1){1'b0}}, 1'b1};
+            wire [2:0] free_more = free_now + {{(3-1){1'b0}}, 1'b1};
+            wire              store_one = fifo_push[credit_bank_idx] && !fifo_full[credit_bank_idx];
+            wire              take_one  = fifo_pop[credit_bank_idx];
+            assign bank_response_fifo_free_next[credit_bank_idx*3 +: 3] =
+                  ({3{ store_one && !take_one}} & free_less)
+                | ({3{!store_one &&  take_one}} & free_more)
+                | ({3{ store_one ==  take_one}} & free_now);
+        end
+    endgenerate
+    reg [PACKET_WIDTH-1:0] gnt_packet;
+    integer          select_bank_idx;
+    reg              pick_new;
+    reg              pick_old;
+    always @* begin
+        gnt_packet = {PACKET_WIDTH{1'b0}};
+        for (select_bank_idx = 0; select_bank_idx < 4; select_bank_idx = select_bank_idx + 1) begin
+            pick_new = bank_response_valid[select_bank_idx] && fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
+            pick_old = !fifo_empty[select_bank_idx] && wins_if_asking[select_bank_idx];
+            gnt_packet = gnt_packet | ({PACKET_WIDTH{pick_new}} & bank_response_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH])
+                                | ({PACKET_WIDTH{pick_old}} & fifo_head_packet[select_bank_idx*PACKET_WIDTH +: PACKET_WIDTH]);
+        end
+    end
+    always @(posedge clk) begin
+        if (rst) begin
+            merged_response_valid <= 1'b0;
+            merged_response_packet  <= {PACKET_WIDTH{1'b0}};
+        end else if (output_load) begin
+            merged_response_valid <= gnt_any;
+            if (gnt_any)
+                merged_response_packet <= gnt_packet;
+        end
+    end
+endmodule
+`default_nettype wire

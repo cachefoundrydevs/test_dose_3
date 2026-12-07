@@ -1,0 +1,22 @@
+stop after reset = 0 (must be 0 before the first request)
+---- STORE 0x37000 <= 0x1 ----
+[cyc 19] AXI AR   addr=0000000000037000 id=00 len=3 size=4 burst=1
+[cyc 30] AXI R    id=00 last=0 resp=0 data=91bc5b062dc8f792b964032ed5f09fba
+[cyc 32] AXI R    id=00 last=0 resp=0 data=c1ec8bb65d7827c2e994b35e0520cfea
+[cyc 34] AXI R    id=00 last=0 resp=0 data=711c3be68da8577219c4e38eb5507f1a
+[cyc 40] AXI R    id=00 last=1 resp=0 data=a14c6b163dd887a24974133ee580af4a
+[cyc 50] CPU RESP rdwr=1 size=3 idx=0 data=0000000000000000
+OK: write allocate started: first AR address 0000000000037000
+---- LOAD 0x37000 ----
+[cyc 106] CPU RESP rdwr=0 size=3 idx=1 data=0000000000000001
+---- CLEAN ----
+[cyc 1082] AXI AW   addr=0000000000037000 id=000 len=3 size=4
+[cyc 1083] AXI W    id=000 last=0 strb=ffff data=91bc5b062dc8f7920000000000000001
+[cyc 1084] AXI W    id=000 last=0 strb=ffff data=c1ec8bb65d7827c2e994b35e0520cfea
+[cyc 1085] AXI W    id=000 last=0 strb=ffff data=711c3be68da8577219c4e38eb5507f1a
+[cyc 1086] AXI W    id=000 last=1 strb=ffff data=a14c6b163dd887a24974133ee580af4a
+[cyc 1088] AXI B    id=000 resp=0
+memory at 0x37000 after clean = 0000000000000001
+summary: AR=1 AW=1 W beats=4 responses seen, errors=0
+TEST PASSED
+cache_for_vivado/tb/tests/tb_v7_write_alloc.v:178: $finish called at 14450000 (1ps)

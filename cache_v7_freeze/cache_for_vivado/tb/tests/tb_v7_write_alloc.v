@@ -159,6 +159,12 @@ module tb_v7_write_alloc;
         rst = 1'b0;
 `endif
         repeat (5) @(negedge clk);
+`ifdef VALID_X
+        valid_cpu = 1'bx; PC_from_cpu = 64'bx;
+        @(negedge clk);
+        valid_cpu = 1'b0; PC_from_cpu = 64'd0;
+        repeat (3) @(negedge clk);
+`endif
         $display("stop after reset = %b (must be 0 before the first request)", stop);
         $display("---- STORE 0x37000 <= 0x1 ----");
         @(negedge clk);

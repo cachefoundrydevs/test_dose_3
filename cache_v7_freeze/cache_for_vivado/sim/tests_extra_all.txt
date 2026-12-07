@@ -1,0 +1,9 @@
+tb_l1d_coh -d TINY -d "NOPS=500"
+tb_l1d_random -d TINY -d "NOPS=500"
+tb_ports -d TINY -d "NOPS=800"
+tb_ports_vpu -d TINY -d SEED=3 -d NOPS=1000
+tb_v7_compat_soc -d NOPS=500
+tb_v7_write_alloc
+tb_v7_write_alloc -d L2_MODEL_ON
+tb_v7_write_alloc -d RST_X -d PC_Z
+tb_v7_write_alloc -d RST_X -d VALID_X

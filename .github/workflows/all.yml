@@ -1,0 +1,104 @@
+name: all
+on:
+  push:
+    paths:
+      - 'request/all_request.txt'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: o00, set: orig, kind: all, rem: 0 }
+          - { id: o01, set: orig, kind: all, rem: 1 }
+          - { id: o02, set: orig, kind: all, rem: 2 }
+          - { id: o03, set: orig, kind: all, rem: 3 }
+          - { id: o04, set: orig, kind: all, rem: 4 }
+          - { id: o05, set: orig, kind: all, rem: 5 }
+          - { id: o06, set: orig, kind: all, rem: 6 }
+          - { id: o07, set: orig, kind: all, rem: 7 }
+          - { id: o08, set: orig, kind: all, rem: 8 }
+          - { id: o09, set: orig, kind: all, rem: 9 }
+          - { id: o10, set: orig, kind: all, rem: 10 }
+          - { id: o11, set: orig, kind: all, rem: 11 }
+          - { id: o_compat, set: orig, kind: compat, rem: 0 }
+          - { id: o_extra, set: orig, kind: extra, rem: 0 }
+          - { id: w_compat, set: wopara, kind: compat, rem: 0 }
+          - { id: w_extra, set: wopara, kind: extra, rem: 0 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: run the tests of this part
+        shell: bash
+        run: |
+          set +e
+          ROOT=$PWD; OUT=$ROOT/out; mkdir -p $OUT $ROOT/build
+          cd cache_v7_freeze
+          if [ "${{ matrix.set }}" = orig ]; then
+            cd cache_for_vivado; TESTS=tb/tests; INC=""; FILES=""
+            while read -r l; do case "$l" in -i*) INC="$INC -I ${l#-i }";; "") ;; *) FILES="$FILES $l";; esac; done < files_sim.f
+            LISTDIR=sim
+          else
+            TESTS=cache_for_vivado/tb/tests; INC="-I rtl_wo_para/include -I cache_for_vivado/tb/common"; FILES=""
+            while read -r l; do case "$l" in -i*) ;; "") ;; *) FILES="$FILES $l";; esac; done < wrapper_wo_para/files.f
+            FILES="$FILES cache_for_vivado/tb/common/axi_mem_model.v"
+            LISTDIR=cache_for_vivado/sim
+          fi
+          case "${{ matrix.kind }}" in
+            all)    awk -v n=${{ matrix.rem }} '(NR-1)%12==n' $LISTDIR/tests_all.txt > /tmp/list.txt;;
+            compat) cp $LISTDIR/tests_compat.txt /tmp/list.txt;;
+            extra)  cp $LISTDIR/tests_extra_all.txt /tmp/list.txt;;
+          esac
+          if [ "${{ matrix.set }}" = wopara ]; then grep -E 'tb_v7_compat_soc|tb_v7_write_alloc|L1D_V14_COMPAT_TOP' /tmp/list.txt > /tmp/list2.txt; mv /tmp/list2.txt /tmp/list.txt; fi
+          echo "tests in this part: $(wc -l < /tmp/list.txt)"
+          run_one() {
+            line="$1"; set -- $(echo "$line" | tr -d '"'); T=$1; shift; NAME=$T; D=""
+            while [ $# -gt 0 ]; do if [ "$1" = "-d" ]; then D="$D -D$2"; NAME="${NAME}_$(echo "$2" | tr '=' '_')"; shift 2; else shift; fi; done
+            SRC=$TESTS/$T.v; [ -f "$SRC" ] || SRC=$TESTS/$T.sv
+            R=$OUT/$NAME; mkdir -p $R; start=$(date +%s)
+            iverilog -g2012 $INC $D -s $T -o $ROOT/build/$NAME.vvp $FILES $SRC > $R/compile.log 2>&1
+            if [ $? -ne 0 ]; then echo "FAIL $NAME (compile)" > $R/result.txt; cat $R/result.txt; return; fi
+            timeout 5400 stdbuf -oL vvp -n $ROOT/build/$NAME.vvp > $R/run.log 2>&1
+            rc=$?; el=$(( $(date +%s) - start ))
+            if [ $rc -eq 124 ]; then echo "TIMEOUT $NAME (killed after $el s, outcome unknown)" > $R/result.txt
+            elif grep -qE 'L1D.*ERROR|TEST FAILED|FATAL_ERROR|Fatal:' $R/run.log; then echo "FAIL $NAME ($el s): $(grep -m1 -E 'L1D.*ERROR|TEST FAILED|FATAL_ERROR|Fatal:' $R/run.log | cut -c1-200)" > $R/result.txt
+            elif grep -q 'TEST PASSED' $R/run.log; then echo "PASS $NAME ($el s)" > $R/result.txt
+            else echo "FAIL $NAME ($el s): no TEST PASSED" > $R/result.txt; fi
+            tail -60 $R/run.log > $R/run_tail.log; rm -f $R/run.log $ROOT/build/$NAME.vvp
+            cat $R/result.txt
+          }
+          while read -r line; do
+            [ -z "$line" ] && continue
+            while [ "$(jobs -r | wc -l)" -ge 4 ]; do sleep 3; done
+            run_one "$line" &
+          done < /tmp/list.txt
+          wait
+          cat $OUT/*/result.txt > $OUT/summary.txt
+          echo "$(grep -c '^PASS' $OUT/summary.txt) PASS, $(grep -c '^FAIL' $OUT/summary.txt) FAIL, $(grep -c '^TIMEOUT' $OUT/summary.txt) TIMEOUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: part-${{ matrix.id }}
+          path: out
+  publish:
+    needs: run
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+        continue-on-error: true
+      - shell: bash
+        run: |
+          mkdir -p /tmp/res; git rev-parse HEAD > /tmp/res/commit.txt
+          cp -r artifacts/* /tmp/res/ || true
+          for d in /tmp/res/part-*; do echo "== $(basename $d)"; cat $d/summary.txt; done | tee /tmp/res/summary_all.txt
+          git config user.name tester; git config user.email tester@users.noreply.github.com
+          git checkout --orphan results-all; git rm -rq --cached . ; git clean -fdq
+          cp -r /tmp/res/* .; git add -A; git commit -qm "all results"; git push -f origin results-all

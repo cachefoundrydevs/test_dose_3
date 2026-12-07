@@ -71,7 +71,12 @@ module tb_v7_write_alloc;
 `else
     wire [63:0] inst_pc_pin = 64'd0;
 `endif
-    dcache_v7_v14_compat #(.L2_MODEL(0), .L2_LATENCY(L2_LAT)) dut (
+`ifdef L2_MODEL_ON
+    localparam L2M = 1;
+`else
+    localparam L2M = 0;
+`endif
+    dcache_v7_v14_compat #(.L2_MODEL(L2M), .L2_LATENCY(L2_LAT)) dut (
         .clk(clk), .rst(rst), .flush(flush), .clean(clean),
         .valid_cpu(valid_cpu), .cachable(cachable), .rd_wr_cpu(rd_wr_cpu), .mem_size_cpu(mem_size_cpu),
         .master_id_from_cpu(master_id_from_cpu), .idx_from_cpu(idx_from_cpu), .PC_from_cpu(PC_from_cpu),
@@ -139,6 +144,11 @@ module tb_v7_write_alloc;
             if (mem_err) $display("[cyc %0d] mem_err = 1", cyc);
         end
     end
+    integer n_l2req = 0;
+    always @(posedge clk) if (rst !== 1'b1 && dut.g_l2_bank[0].u_l2_bank.l1_dcache_req_valid && dut.g_l2_bank[0].u_l2_bank.s0_dcache_req_ready) begin
+        n_l2req = n_l2req + 1;
+        $display("[cyc %0d] L2 bank 0 request taken (packet port of the cache, before the model / AXI bridge)", cyc);
+    end
     integer errors = 0, w, ar_before;
     reg [63:0] got_word;
     initial begin
@@ -160,9 +170,14 @@ module tb_v7_write_alloc;
         valid_cpu = 1'b0;
         w = 0; while (n_resp == 0 && w < 2000) begin @(negedge clk); w = w + 1; end
         if (n_resp == 0) begin $display("ERROR: no CPU response to the store after %0d cycles", w); errors = errors + 1; end
+        `ifdef L2_MODEL_ON
+        if (n_l2req == 0) begin $display("ERROR: the cache sent no request to L2 bank 0 (no write allocate)"); errors = errors + 1; end
+        else $display("OK: write allocate request reached the L2 bank (answered by the line model, AXI AR count = %0d)", n_arv);
+`else
         if (n_arv == 0) begin $display("ERROR: no AXI read (write allocate) was started for the store to 0x37000"); errors = errors + 1; end
         else if (first_ar[63:6] !== 64'h0003_7000 >> 6) begin $display("ERROR: first AR address %h is not line 0x37000", first_ar); errors = errors + 1; end
         else $display("OK: write allocate started: first AR address %h", first_ar);
+`endif
         repeat (50) @(negedge clk);
         $display("---- LOAD 0x37000 ----");
         ar_before = n_arv; n_resp = 0;
@@ -181,7 +196,9 @@ module tb_v7_write_alloc;
         got_word = {u_mem.mem[20'h37007], u_mem.mem[20'h37006], u_mem.mem[20'h37005], u_mem.mem[20'h37004],
                     u_mem.mem[20'h37003], u_mem.mem[20'h37002], u_mem.mem[20'h37001], u_mem.mem[20'h37000]};
         $display("memory at 0x37000 after clean = %h", got_word);
+`ifndef L2_MODEL_ON
         if (got_word !== 64'h1) begin $display("ERROR: memory at 0x37000 is not 1 after clean"); errors = errors + 1; end
+`endif
         $display("summary: AR=%0d AW=%0d W beats=%0d responses seen, errors=%0d", n_arv, n_awv, n_wv, errors);
         if (errors == 0) $display("TEST PASSED"); else $display("TEST FAILED");
         $finish;

@@ -66,11 +66,16 @@ module tb_v7_write_alloc;
     wire [ADDR_WIDTH-1:0]    axi_wr_araddr;
     wire [WID_W-1:0]         axi_wr_arid, axi_wr_d_id, axi_wr_res_addr_id;
     wire [BEAT_B-1:0]        axi_wr_strobe;
+`ifdef PC_Z
+    wire [63:0] inst_pc_pin = 64'bz;
+`else
+    wire [63:0] inst_pc_pin = 64'd0;
+`endif
     dcache_v7_v14_compat #(.L2_MODEL(0), .L2_LATENCY(L2_LAT)) dut (
         .clk(clk), .rst(rst), .flush(flush), .clean(clean),
         .valid_cpu(valid_cpu), .cachable(cachable), .rd_wr_cpu(rd_wr_cpu), .mem_size_cpu(mem_size_cpu),
         .master_id_from_cpu(master_id_from_cpu), .idx_from_cpu(idx_from_cpu), .PC_from_cpu(PC_from_cpu),
-        .inst_pc_from_cpu(64'd0), .data_from_cpu(data_from_cpu),
+        .inst_pc_from_cpu(inst_pc_pin), .data_from_cpu(data_from_cpu),
         .axi_arvalid(axi_arvalid), .axi_araddr(axi_araddr), .axi_arid(axi_arid), .axi_arlen(axi_arlen),
         .axi_arsize(axi_arsize), .axi_arburst(axi_arburst), .axi_arlock(axi_arlock), .axi_arcache(axi_arcache),
         .axi_arprot(axi_arprot), .axi_arqos(axi_arqos), .axi_arready(axi_arready),

@@ -25,7 +25,7 @@ jobs:
           FILES=""
           while read -r l; do case "$l" in -i*) ;; "") ;; *) f=$l; [ "${{ matrix.set }}" = orig ] && f=cache_for_vivado/$l; FILES="$FILES $f";; esac; done < $LIST
           [ "${{ matrix.set }}" = orig ] && FILES=$(echo $FILES | tr ' ' '\n' | grep -v 'cache_for_vivado/tb/\|cache_for_vivado/test_tops' | tr '\n' ' ')
-          iverilog -g2012 -DRST_X $INC -I cache_for_vivado/tb/common -s tb_v7_write_alloc -o ../build/t.vvp $FILES cache_for_vivado/tb/common/axi_mem_model.v cache_for_vivado/tb/tests/tb_v7_write_alloc.v > ../out/compile.log 2>&1 || { head -40 ../out/compile.log; cp ../out/compile.log ../out/run.log; }
+          iverilog -g2012 -DRST_X -DPC_Z $INC -I cache_for_vivado/tb/common -s tb_v7_write_alloc -o ../build/t.vvp $FILES cache_for_vivado/tb/common/axi_mem_model.v cache_for_vivado/tb/tests/tb_v7_write_alloc.v > ../out/compile.log 2>&1 || { head -40 ../out/compile.log; cp ../out/compile.log ../out/run.log; }
           [ -f ../build/t.vvp ] && timeout 600 vvp -n ../build/t.vvp > ../out/run.log 2>&1
           head -60 ../out/run.log
       - name: publish

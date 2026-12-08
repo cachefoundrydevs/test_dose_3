@@ -354,11 +354,11 @@ module l1d_top #(
     wire [BANKS-1:0]               bank_read_data_valid;
     wire [BANKS*AXI_SUB_ID_WIDTH-1:0] bank_read_data_sub_id;
     wire [BANKS-1:0]               bank_read_data_non_cacheable;
-    wire [BANKS-1:0]               bank_read_data_last;
     wire [BANKS-1:0]               bank_read_data_error;
     wire [BANKS-1:0]               bank_read_data_shared;
     wire [BANKS-1:0]               bank_read_data_dirty;
-    wire [BANKS*AXI_DATA_WIDTH-1:0] bank_read_data;
+    wire [BANKS*LINE_WIDTH-1:0]    bank_read_line_data;
+    wire [BANKS*AXI_DATA_WIDTH-1:0] bank_read_nc_data;
     wire [BANKS-1:0]               bank_write_req_valid, bank_write_req_ready, bank_write_req_non_cacheable;
     wire [BANKS*AXI_ADDR_WIDTH-1:0]    bank_write_req_addr;
     wire [BANKS*8-1:0]             bank_write_req_burst_len;
@@ -444,8 +444,8 @@ module l1d_top #(
                 .axi_read_data_valid          (bank_read_data_valid[bank_idx]),
                 .axi_read_data_sub_id         (bank_read_data_sub_id[bank_idx*AXI_SUB_ID_WIDTH +: AXI_SUB_ID_WIDTH]),
                 .axi_read_data_non_cacheable  (bank_read_data_non_cacheable[bank_idx]),
-                .axi_read_data                (bank_read_data[bank_idx*AXI_DATA_WIDTH +: AXI_DATA_WIDTH]),
-                .axi_read_data_last           (bank_read_data_last[bank_idx]),
+                .axi_read_line_data           (bank_read_line_data[bank_idx*LINE_WIDTH +: LINE_WIDTH]),
+                .axi_read_nc_data             (bank_read_nc_data[bank_idx*AXI_DATA_WIDTH +: AXI_DATA_WIDTH]),
                 .axi_read_data_error          (bank_read_data_error[bank_idx]),
                 .axi_read_data_shared         (bank_read_data_shared[bank_idx]),
                 .axi_read_data_dirty          (bank_read_data_dirty[bank_idx]),
@@ -692,8 +692,8 @@ module l1d_top #(
                 .bank_read_data_valid          (bank_read_data_valid[l2_bank_idx]),
                 .bank_read_data_sub_id         (bank_read_data_sub_id[l2_bank_idx*AXI_SUB_ID_WIDTH +: AXI_SUB_ID_WIDTH]),
                 .bank_read_data_non_cacheable  (bank_read_data_non_cacheable[l2_bank_idx]),
-                .bank_read_data                (bank_read_data[l2_bank_idx*AXI_DATA_WIDTH +: AXI_DATA_WIDTH]),
-                .bank_read_data_last           (bank_read_data_last[l2_bank_idx]),
+                .bank_read_line_data           (bank_read_line_data[l2_bank_idx*LINE_WIDTH +: LINE_WIDTH]),
+                .bank_read_nc_data             (bank_read_nc_data[l2_bank_idx*AXI_DATA_WIDTH +: AXI_DATA_WIDTH]),
                 .bank_read_data_error          (bank_read_data_error[l2_bank_idx]),
                 .bank_read_data_shared         (bank_read_data_shared[l2_bank_idx]),
                 .bank_read_data_dirty          (bank_read_data_dirty[l2_bank_idx]),

@@ -7,7 +7,7 @@ module l1d_mshr #(`L1D_PARAMS) (
     allocate_valid, allocate_line_addr, allocate_is_swap, allocate_swap_line_data, allocate_swap_dirty, allocate_swap_shared, allocate_swap_vc_slot,
     allocate_unique_read, allocate_seat, allocate_is_write, allocate_no_response, allocate_is_prefetch, allocate_access_size, allocate_master_id, allocate_rob_index, allocate_port, allocate_byte_offset, allocate_store_data, can_allocate, allocate_entry_id, prefetch_can_allocate,
     axi_read_req_valid, axi_read_req_ready, axi_read_req_line_addr, axi_read_req_sub_id, axi_read_req_unique,
-    axi_read_beat_valid, axi_read_beat_sub_id, axi_read_beat_data, axi_read_beat_last, axi_read_beat_error, axi_read_beat_shared, axi_read_beat_dirty,
+    axi_read_beat_valid, axi_read_beat_sub_id, axi_read_line_data, axi_read_beat_error, axi_read_beat_shared, axi_read_beat_dirty,
     response_valid, response_packet, response_seat, response_taken,
     refill_token_valid, refill_token_entry_id, refill_token_line_addr, refill_token_granted,
     s1_install_entry_id, s1_install_state, s1_install_is_swap, s1_install_vc_slot, s1_install_is_prefetch,
@@ -53,8 +53,7 @@ module l1d_mshr #(`L1D_PARAMS) (
     output wire                        axi_read_req_unique;
     input  wire                        axi_read_beat_valid;
     input  wire [MSHR_ID_WIDTH-1:0]        axi_read_beat_sub_id;
-    input  wire [AXI_DATA_WIDTH-1:0]       axi_read_beat_data;
-    input  wire                        axi_read_beat_last;
+    input  wire [LINE_WIDTH-1:0]           axi_read_line_data;
     input  wire                        axi_read_beat_error;
     input  wire                        axi_read_beat_shared;
     input  wire                        axi_read_beat_dirty;
@@ -322,8 +321,7 @@ module l1d_mshr #(`L1D_PARAMS) (
                 .allocate_store_data     (allocate_store_data),
                 .axi_read_addr_accepted  (axi_read_req_ready && read_addr_control_gnt_onehot[entry_idx]),
                 .axi_read_beat_valid     (axi_read_beat_valid && (axi_read_beat_sub_id == entry_idx)),
-                .axi_read_beat_data      (axi_read_beat_data),
-                .axi_read_beat_last      (axi_read_beat_last),
+                .axi_read_line_data      (axi_read_line_data),
                 .axi_read_beat_error     (axi_read_beat_error),
                 .axi_read_beat_shared    (axi_read_beat_shared),
                 .axi_read_beat_dirty     (axi_read_beat_dirty),

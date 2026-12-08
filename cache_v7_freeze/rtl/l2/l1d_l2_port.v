@@ -14,7 +14,7 @@ module l1d_l2_port #(
     clk, rst,
     bank_read_req_valid, bank_read_req_ready, bank_read_req_addr, bank_read_req_burst_len, bank_read_req_size,
     bank_read_req_sub_id, bank_read_req_non_cacheable, bank_read_req_unique,
-    bank_read_data_valid, bank_read_data_sub_id, bank_read_data_non_cacheable, bank_read_data, bank_read_data_last,
+    bank_read_data_valid, bank_read_data_sub_id, bank_read_data_non_cacheable, bank_read_line_data, bank_read_nc_data,
     bank_read_data_error, bank_read_data_shared, bank_read_data_dirty,
     bank_write_req_valid, bank_write_req_ready, bank_write_req_addr, bank_write_req_burst_len, bank_write_req_size,
     bank_write_req_sub_id, bank_write_req_non_cacheable, bank_write_req_data, bank_write_req_strobe,
@@ -47,7 +47,6 @@ module l1d_l2_port #(
     localparam L1_RSP_PKT_MID_LSB   = L1_RSP_PKT_TRID_LSB + L2_ID_WIDTH;
     localparam L1_RSP_PKT_WIDTH     = L1_RSP_PKT_MID_LSB + L2_MASTER_ID_WIDTH;
     localparam NUM_L2_IDS           = 1 << L2_ID_WIDTH;
-    localparam [BEAT_IDX_WIDTH-1:0] LAST_BEAT = {BEAT_IDX_WIDTH{1'b1}};
     localparam [L2_MASTER_ID_WIDTH-1:0] MASTER_ID_VALUE = L2_MASTER_ID;
     localparam ROUTE_WIDTH          = 2 + AXI_SUB_ID_WIDTH + BEAT_IDX_WIDTH;
     localparam ROUTE_WRITE_BIT      = ROUTE_WIDTH - 1;
@@ -80,8 +79,8 @@ module l1d_l2_port #(
     output wire                          bank_read_data_valid;
     output wire [AXI_SUB_ID_WIDTH-1:0]   bank_read_data_sub_id;
     output wire                          bank_read_data_non_cacheable;
-    output wire [AXI_DATA_WIDTH-1:0]     bank_read_data;
-    output wire                          bank_read_data_last;
+    output wire [LINE_WIDTH-1:0]         bank_read_line_data;
+    output wire [AXI_DATA_WIDTH-1:0]     bank_read_nc_data;
     output wire                          bank_read_data_error;
     output wire                          bank_read_data_shared;
     output wire                          bank_read_data_dirty;
@@ -155,18 +154,12 @@ module l1d_l2_port #(
     reg  [AXI_SUB_ID_WIDTH-1:0]   answer_sub_id_q;
     reg                           answer_err_q;
     reg  [LINE_WIDTH-1:0]         answer_line_q;
-    reg  [BEAT_IDX_WIDTH-1:0]     answer_beat_q;
-    reg  [BEAT_IDX_WIDTH-1:0]     answer_end_beat_q;
-    wire                          answer_last;
+    reg  [BEAT_IDX_WIDTH-1:0]     answer_nc_beat_q;
     wire                          rsp_ready;
     reg                           error_pulse_q;
     wire [NUM_L2_IDS-1:0]         rsp_l2_id_onehot;
     wire [ROUTE_WIDTH*NUM_L2_IDS-1:0] route_columns;
-    wire [BEAT_IDX_WIDTH*NUM_L2_IDS-1:0] route_start_columns;
-    wire [BEAT_IDX_WIDTH*NUM_L2_IDS-1:0] route_end_columns;
     wire [NUM_L2_IDS-1:0]         route_line_read_column;
-    wire [BEAT_IDX_WIDTH-1:0]     rsp_start_beat;
-    wire [BEAT_IDX_WIDTH-1:0]     rsp_end_beat;
     wire                          rsp_line_read;
     wire [L2_ID_QUADS-1:0]        l2_id_quads_below_free;
     wire [L2_ID_BLOCKS-1:0]       l2_id_block_free;
@@ -192,7 +185,6 @@ module l1d_l2_port #(
     genvar                        l2_id_idx;
     genvar                        place_idx;
     genvar                        route_bit_idx;
-    genvar                        beat_bit_idx;
     genvar                        quad_idx;
     genvar                        block_idx;
     genvar                        digit_bit_idx;
@@ -406,38 +398,23 @@ module l1d_l2_port #(
             for (route_bit_idx = 0; route_bit_idx < ROUTE_WIDTH; route_bit_idx = route_bit_idx + 1) begin : g_route_column
                 assign route_columns[route_bit_idx*NUM_L2_IDS + l2_id_idx] = route_table[l2_id_idx][route_bit_idx];
             end
-            for (beat_bit_idx = 0; beat_bit_idx < BEAT_IDX_WIDTH; beat_bit_idx = beat_bit_idx + 1) begin : g_beat_column
-                assign route_start_columns[beat_bit_idx*NUM_L2_IDS + l2_id_idx] =
-                    route_table[l2_id_idx][ROUTE_NC_BIT] & route_table[l2_id_idx][beat_bit_idx];
-                assign route_end_columns[beat_bit_idx*NUM_L2_IDS + l2_id_idx] =
-                    route_table[l2_id_idx][ROUTE_NC_BIT] ? route_table[l2_id_idx][beat_bit_idx] : LAST_BEAT[beat_bit_idx];
-            end
             assign route_line_read_column[l2_id_idx] =
                 ~route_table[l2_id_idx][ROUTE_WRITE_BIT] & ~route_table[l2_id_idx][ROUTE_NC_BIT];
         end
         for (route_bit_idx = 0; route_bit_idx < ROUTE_WIDTH; route_bit_idx = route_bit_idx + 1) begin : g_route_read
             assign rsp_route[route_bit_idx] = |(rsp_l2_id_onehot & route_columns[route_bit_idx*NUM_L2_IDS +: NUM_L2_IDS]);
         end
-        for (beat_bit_idx = 0; beat_bit_idx < BEAT_IDX_WIDTH; beat_bit_idx = beat_bit_idx + 1) begin : g_beat_read
-            assign rsp_start_beat[beat_bit_idx] = |(rsp_l2_id_onehot & route_start_columns[beat_bit_idx*NUM_L2_IDS +: NUM_L2_IDS]);
-            assign rsp_end_beat[beat_bit_idx]   = |(rsp_l2_id_onehot & route_end_columns[beat_bit_idx*NUM_L2_IDS +: NUM_L2_IDS]);
-        end
     endgenerate
     assign rsp_line_read = |(rsp_l2_id_onehot & route_line_read_column);
-    assign answer_last = answer_valid_q & (answer_is_write_q | (answer_beat_q == answer_end_beat_q));
-    assign rsp_ready   = ~answer_valid_q | answer_last;
+    assign rsp_ready   = 1'b1;
     assign rsp_take    = l1d_rsp_valid & rsp_ready;
     always @(posedge clk) begin : answer_control_proc
         if (rst) begin
             answer_valid_q <= 1'b0;
             error_pulse_q  <= 1'b0;
         end else begin
-            error_pulse_q <= rsp_take & l1d_rsp_err;
-            if (rsp_take) begin
-                answer_valid_q <= 1'b1;
-            end else if (answer_last) begin
-                answer_valid_q <= 1'b0;
-            end
+            error_pulse_q  <= rsp_take & l1d_rsp_err;
+            answer_valid_q <= rsp_take;
         end
     end
     always @(posedge clk) begin : answer_data_proc
@@ -449,10 +426,7 @@ module l1d_l2_port #(
             answer_sub_id_q   <= rsp_route[BEAT_IDX_WIDTH +: AXI_SUB_ID_WIDTH];
             answer_err_q      <= l1d_rsp_err;
             answer_line_q     <= l1d_rsp_data[L1_RSP_PKT_DATA_LSB +: LINE_WIDTH];
-            answer_beat_q     <= rsp_start_beat;
-            answer_end_beat_q <= rsp_end_beat;
-        end else if (answer_valid_q && !answer_last) begin
-            answer_beat_q <= answer_beat_q + 1'b1;
+            answer_nc_beat_q  <= rsp_route[BEAT_IDX_WIDTH-1:0];
         end
     end
     assign bank_read_data_valid         = answer_valid_q & ~answer_is_write_q;
@@ -460,8 +434,8 @@ module l1d_l2_port #(
     assign bank_refill_handover_busy    = answer_valid_q & ~answer_is_write_q & ~answer_nc_q;
     assign bank_read_data_sub_id        = answer_sub_id_q;
     assign bank_read_data_non_cacheable = answer_nc_q;
-    assign bank_read_data               = answer_line_q[answer_beat_q*AXI_DATA_WIDTH +: AXI_DATA_WIDTH];
-    assign bank_read_data_last          = (answer_beat_q == answer_end_beat_q);
+    assign bank_read_line_data          = answer_line_q;
+    assign bank_read_nc_data            = answer_line_q[answer_nc_beat_q*AXI_DATA_WIDTH +: AXI_DATA_WIDTH];
     assign bank_read_data_error         = answer_err_q;
     assign bank_read_data_shared        = answer_shared_q;
     assign bank_read_data_dirty         = answer_dirty_q;

@@ -16,7 +16,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     snoop_response_valid, snoop_response_packet, snoop_response_fifo_free,
     prefetch_request_valid, prefetch_request_line_addr, prefetch_request_unique, prefetch_request_ready,
     axi_read_req_valid, axi_read_req_ready, axi_read_req_addr, axi_read_req_burst_len, axi_read_req_size, axi_read_req_sub_id, axi_read_req_non_cacheable, axi_read_req_unique,
-    axi_read_data_valid, axi_read_data_sub_id, axi_read_data_non_cacheable, axi_read_data, axi_read_data_last, axi_read_data_error, axi_read_data_shared, axi_read_data_dirty,
+    axi_read_data_valid, axi_read_data_sub_id, axi_read_data_non_cacheable, axi_read_line_data, axi_read_nc_data, axi_read_data_error, axi_read_data_shared, axi_read_data_dirty,
     axi_write_req_valid, axi_write_req_ready, axi_write_req_addr, axi_write_req_burst_len, axi_write_req_size, axi_write_req_sub_id, axi_write_req_non_cacheable, axi_write_req_data, axi_write_req_strobe,
     axi_write_rsp_valid, axi_write_rsp_sub_id, axi_write_rsp_non_cacheable, axi_write_rsp_error,
     refill_handover_busy,
@@ -95,8 +95,8 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
     input  wire                     axi_read_data_valid;
     input  wire [AXI_SUB_ID_WIDTH-1:0]   axi_read_data_sub_id;
     input  wire                     axi_read_data_non_cacheable;
-    input  wire [AXI_DATA_WIDTH-1:0]    axi_read_data;
-    input  wire                     axi_read_data_last;
+    input  wire [LINE_WIDTH-1:0]        axi_read_line_data;
+    input  wire [AXI_DATA_WIDTH-1:0]    axi_read_nc_data;
     input  wire                     axi_read_data_error;
     input  wire                     axi_read_data_shared;
     input  wire                     axi_read_data_dirty;
@@ -611,8 +611,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .axi_read_req_unique      (mshr_rd_unique),
         .axi_read_beat_valid      (axi_read_beat_cacheable),
         .axi_read_beat_sub_id     (axi_read_data_sub_id[MSHR_ID_WIDTH-1:0]),
-        .axi_read_beat_data       (axi_read_data),
-        .axi_read_beat_last       (axi_read_data_last),
+        .axi_read_line_data       (axi_read_line_data),
         .axi_read_beat_error      (axi_read_data_error),
         .axi_read_beat_shared     (axi_read_data_shared),
         .axi_read_beat_dirty      (axi_read_data_dirty),
@@ -657,7 +656,7 @@ module l1d_bank #(`L1D_PARAMS, parameter BANK_ID = 0) (
         .axi_read_req_addr    (nc_rd_addr),
         .axi_read_req_size    (nc_rd_size),
         .axi_read_beat_valid  (axi_read_beat_nc),
-        .axi_read_beat_data   (axi_read_data),
+        .axi_read_beat_data   (axi_read_nc_data),
         .axi_read_beat_error  (axi_read_data_error),
         .axi_write_req_valid  (nc_wr_valid),
         .axi_write_req_ready  (nc_wr_ready),

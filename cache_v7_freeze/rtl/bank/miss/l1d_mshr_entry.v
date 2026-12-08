@@ -5,7 +5,7 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     clk, rst,
     allocate_valid, allocate_line_addr, allocate_is_swap, allocate_swap_line_data, allocate_swap_dirty, allocate_swap_shared, allocate_swap_vc_slot,
     allocate_unique_read, allocate_seat, allocate_is_write, allocate_no_response, allocate_is_prefetch, allocate_access_size, allocate_master_id, allocate_rob_index, allocate_port, allocate_byte_offset, allocate_store_data,
-    axi_read_addr_accepted, axi_read_beat_valid, axi_read_beat_data, axi_read_beat_last, axi_read_beat_error, axi_read_beat_shared, axi_read_beat_dirty,
+    axi_read_addr_accepted, axi_read_beat_valid, axi_read_line_data, axi_read_beat_error, axi_read_beat_shared, axi_read_beat_dirty,
     response_taken, refill_token_granted, refill_token_held_by_s1, install_done_by_s2,
     entry_busy, entry_line_addr, axi_read_addr_request, axi_read_is_unique, response_request, response_packet, response_seat, refill_token_request,
     axi_read_addr_request_control, response_request_control, refill_token_request_control,
@@ -36,8 +36,7 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     input  wire [WRITE_DATA_WIDTH-1:0] allocate_store_data;
     input  wire                        axi_read_addr_accepted;
     input  wire                        axi_read_beat_valid;
-    input  wire [AXI_DATA_WIDTH-1:0]       axi_read_beat_data;
-    input  wire                        axi_read_beat_last;
+    input  wire [LINE_WIDTH-1:0]           axi_read_line_data;
     input  wire                        axi_read_beat_error;
     input  wire                        axi_read_beat_shared;
     input  wire                        axi_read_beat_dirty;
@@ -66,7 +65,7 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     output wire                        entry_busy_prefetch;
     localparam [2:0] ENTRY_IDLE    = 3'd0;
     localparam [2:0] ENTRY_SEND_READ_ADDR      = 3'd1;
-    localparam [2:0] ENTRY_COLLECT_BEATS    = 3'd2;
+    localparam [2:0] ENTRY_WAIT_LINE        = 3'd2;
     localparam [2:0] ENTRY_MERGE_STORE   = 3'd3;
     localparam [2:0] ENTRY_RESPOND    = 3'd4;
     localparam [2:0] ENTRY_WAIT_TOKEN   = 3'd5;
@@ -83,10 +82,9 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     wire                       skip_response;
     reg [VC_ID_WIDTH-1:0]          swap_vc_slot_q;
     reg                        read_error_q;
-    reg [BEAT_IDX_WIDTH-1:0]           beat_cnt_q;
     reg                        busy_q;
     reg                        in_send_addr_q;
-    reg                        in_collect_q;
+    reg                        in_wait_line_q;
     reg                        in_merge_q;
     reg                        in_respond_q;
     reg                        in_wait_token_q;
@@ -95,7 +93,6 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     reg                        in_respond_arb_q;
     reg                        in_wait_token_arb_q;
     reg                        in_send_addr_control_q, in_respond_control_q, in_wait_token_control_q;
-    reg [AXI_BEATS-1:0]        beat_onehot_q;
     reg [SEAT_IDX_WIDTH-1:0]           primary_seat;
     reg                        primary_is_write;
     reg [ACCESS_SIZE_WIDTH-1:0]    primary_access_size;
@@ -144,6 +141,8 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     end
     reg [WRITE_DATA_WIDTH-1:0] rsp_load_data_q;
     reg [AXI_DATA_WIDTH-1:0] load_beat_q;
+    reg [AXI_DATA_WIDTH-1:0] line_access_beat;
+    integer                  access_beat_idx;
     reg [LINE_WIDTH-1:0] merged_line;
     integer merge_byte_idx;
     always @* begin
@@ -170,7 +169,6 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
             no_response_q     <= 1'b0;
             is_prefetch_q     <= 1'b0;
             read_error_q    <= 1'b0;
-            beat_cnt_q     <= {BEAT_IDX_WIDTH{1'b0}};
         end else begin
             case (entry_state)
                 ENTRY_IDLE: begin
@@ -182,7 +180,6 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
                     is_swap_q  <= allocate_is_swap;
                     unique_read_q <= allocate_unique_read && !allocate_is_swap;
                     read_error_q   <= 1'b0;
-                    beat_cnt_q    <= {BEAT_IDX_WIDTH{1'b0}};
                     primary_seat  <= allocate_seat;
                     primary_is_write <= allocate_is_write;
                     no_response_q    <= allocate_no_response;
@@ -202,13 +199,12 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
                     end
                   end
                 end
-                ENTRY_SEND_READ_ADDR: if (axi_read_addr_accepted) entry_state <= ENTRY_COLLECT_BEATS;
-                ENTRY_COLLECT_BEATS: if (axi_read_beat_valid) begin
-                    beat_cnt_q  <= beat_cnt_q + 1'b1;
+                ENTRY_SEND_READ_ADDR: if (axi_read_addr_accepted) entry_state <= ENTRY_WAIT_LINE;
+                ENTRY_WAIT_LINE: if (axi_read_beat_valid) begin
                     read_error_q <= read_error_q | axi_read_beat_error;
                     install_shared_q <= install_shared_q | (axi_read_beat_shared && !unique_read_q);
                     install_dirty_q  <= install_dirty_q | axi_read_beat_dirty;
-                    if (axi_read_beat_last) entry_state <= ENTRY_MERGE_STORE;
+                    entry_state <= ENTRY_MERGE_STORE;
                 end
                 ENTRY_MERGE_STORE: begin
                     if (primary_is_write == OPERATION_WRITE) begin
@@ -243,7 +239,8 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
     end
     assign entry_busy_prefetch = busy_prefetch_q;
     assign entry_line_addr      = line_addr_q;
-    wire last_beat = in_collect_q && axi_read_beat_valid && axi_read_beat_last;
+    wire line_arrived;
+    assign line_arrived = in_wait_line_q && axi_read_beat_valid;
     wire in_send_addr_next = (!busy_q && allocate_valid && !allocate_is_swap) || (in_send_addr_q && !axi_read_addr_accepted);
     assign skip_response = no_response_q && !read_error_q;
     wire in_respond_next = (in_merge_q && !skip_response) || (in_respond_q && !response_taken);
@@ -253,13 +250,18 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
                 (in_respond_q ? (response_taken && !read_error_q) : wait_token_enter);
     always @(posedge clk) begin
         if (rst) begin
-            in_send_addr_q <= 1'b0;  in_respond_q <= 1'b0;  in_wait_token_q <= 1'b0;  in_collect_q <= 1'b0;  in_merge_q <= 1'b0;  in_install_q <= 1'b0;
+            in_send_addr_q  <= 1'b0;
+            in_respond_q    <= 1'b0;
+            in_wait_token_q <= 1'b0;
+            in_wait_line_q  <= 1'b0;
+            in_merge_q      <= 1'b0;
+            in_install_q    <= 1'b0;
         end else begin
             in_send_addr_q   <= in_send_addr_next;
             in_respond_q   <= in_respond_next;
             in_wait_token_q   <= in_wait_token_next;
-            in_collect_q  <= (in_send_addr_q && axi_read_addr_accepted) || (in_collect_q && !last_beat);
-            in_merge_q  <= last_beat;
+            in_wait_line_q <= (in_send_addr_q && axi_read_addr_accepted) || (in_wait_line_q && !line_arrived);
+            in_merge_q  <= line_arrived;
             in_install_q <= (in_wait_token_q && refill_token_granted) || (in_install_q && !refill_token_held_by_s1 && !install_done_by_s2);
         end
     end
@@ -281,25 +283,27 @@ module l1d_mshr_entry #(`L1D_PARAMS) (
             in_wait_token_control_q <= in_wait_token_next;
         end
     end
-    always @(posedge clk) begin
-        if (rst)                              beat_onehot_q <= {{(AXI_BEATS-1){1'b0}}, 1'b1};
-        else if (!busy_q && allocate_valid)   beat_onehot_q <= {{(AXI_BEATS-1){1'b0}}, 1'b1};
-        else if (in_collect_q && axi_read_beat_valid) beat_onehot_q <= (beat_onehot_q << 1) | (beat_onehot_q >> (AXI_BEATS - 1));
-    end
-    integer buffer_beat_idx;
-    always @(posedge clk) begin
+    always @(posedge clk) begin : line_buffer_proc
         if (!busy_q) begin
             line_buffer_q <= allocate_swap_line_data;
-        end else if (in_collect_q && axi_read_beat_valid) begin
-            for (buffer_beat_idx = 0; buffer_beat_idx < AXI_BEATS; buffer_beat_idx = buffer_beat_idx + 1)
-                if (beat_onehot_q[buffer_beat_idx]) line_buffer_q[buffer_beat_idx*AXI_DATA_WIDTH +: AXI_DATA_WIDTH] <= axi_read_beat_data;
+        end else if (line_arrived) begin
+            line_buffer_q <= axi_read_line_data;
         end else if (in_merge_q && (primary_is_write == OPERATION_WRITE)) begin
             line_buffer_q <= merged_line;
         end
     end
-    always @(posedge clk) begin
-        if (in_collect_q && axi_read_beat_valid && (|(beat_onehot_q & offset_beat_onehot_q)))
-            load_beat_q <= axi_read_beat_data;
+    always @* begin : line_access_beat_proc
+        line_access_beat = {AXI_DATA_WIDTH{1'b0}};
+        for (access_beat_idx = 0; access_beat_idx < BEATS_PER_LINE; access_beat_idx = access_beat_idx + 1) begin
+            line_access_beat = line_access_beat |
+                ({AXI_DATA_WIDTH{offset_beat_onehot_q[access_beat_idx]}} &
+                 axi_read_line_data[access_beat_idx*AXI_DATA_WIDTH +: AXI_DATA_WIDTH]);
+        end
+    end
+    always @(posedge clk) begin : load_beat_capture_proc
+        if (line_arrived) begin
+            load_beat_q <= line_access_beat;
+        end
     end
     assign axi_read_addr_request    = in_send_addr_arb_q;
     assign axi_read_is_unique   = unique_read_q;

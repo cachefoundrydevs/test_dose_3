@@ -1,0 +1,149 @@
+Startpoint: rst (input port clocked by clk)
+Endpoint: valid_q$_SDFF_PP0_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 ^ input external delay
+     2    1.528    0.000    0.000    0.000 ^ rst (in)
+     4    2.307   10.104    6.455    6.455 v _1795_/Y (AOI21x1_ASAP7_75t_R)
+                  10.104    0.000    6.455 v valid_q$_SDFF_PP0_/D (DFFHQNx1_ASAP7_75t_R)
+                                     6.455   data arrival time
+
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                           20.000   20.000   clock uncertainty
+                            0.000   20.000   clock reconvergence pessimism
+                                    20.000 ^ valid_q$_SDFF_PP0_/CLK (DFFHQNx1_ASAP7_75t_R)
+                            8.276   28.276   library hold time
+                                    28.276   data required time
+---------------------------------------------------------------------------------
+                                    28.276   data required time
+                                    -6.455   data arrival time
+---------------------------------------------------------------------------------
+                                   -21.821   slack (VIOLATED)
+
+
+Startpoint: prev_store (input port clocked by clk)
+Endpoint: store_q$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 v input external delay
+     1    0.573    0.000    0.000    0.000 v prev_store (in)
+     1    0.848    6.892    5.020    5.020 ^ _2107_/Y (NAND2x1_ASAP7_75t_R)
+     3    0.989    6.646    5.625   10.645 v _2108_/Y (OAI21x1_ASAP7_75t_R)
+                   6.646    0.000   10.645 v store_q$_DFF_P_/D (DFFHQNx1_ASAP7_75t_R)
+                                    10.645   data arrival time
+
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                           20.000   20.000   clock uncertainty
+                            0.000   20.000   clock reconvergence pessimism
+                                    20.000 ^ store_q$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+                            8.591   28.591   library hold time
+                                    28.591   data required time
+---------------------------------------------------------------------------------
+                                    28.591   data required time
+                                   -10.645   data arrival time
+---------------------------------------------------------------------------------
+                                   -17.947   slack (VIOLATED)
+
+
+Startpoint: allocate_en (input port clocked by clk)
+Endpoint: victim_class_q[1]$_SDFF_PP0_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 v input external delay
+     3    1.266    0.000    0.000    0.000 v allocate_en (in)
+     1    0.548    6.095   11.264   11.264 v _1888_/Y (AO32x1_ASAP7_75t_R)
+                   6.095    0.000   11.264 v victim_class_q[1]$_SDFF_PP0_/D (DFFHQNx1_ASAP7_75t_R)
+                                    11.264   data arrival time
+
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                           20.000   20.000   clock uncertainty
+                            0.000   20.000   clock reconvergence pessimism
+                                    20.000 ^ victim_class_q[1]$_SDFF_PP0_/CLK (DFFHQNx1_ASAP7_75t_R)
+                            8.642   28.642   library hold time
+                                    28.642   data required time
+---------------------------------------------------------------------------------
+                                    28.642   data required time
+                                   -11.264   data arrival time
+---------------------------------------------------------------------------------
+                                   -17.377   slack (VIOLATED)
+
+
+Startpoint: event_line[1] (input port clocked by clk)
+Endpoint: last_line_q[1]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 v input external delay
+     8    4.174    0.000    0.000    0.000 v event_line[1] (in)
+     1    0.548    5.834   12.243   12.243 v _1583_/Y (AO21x1_ASAP7_75t_R)
+                   5.834    0.000   12.243 v last_line_q[1]$_DFF_P_/D (DFFHQNx1_ASAP7_75t_R)
+                                    12.243   data arrival time
+
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                           20.000   20.000   clock uncertainty
+                            0.000   20.000   clock reconvergence pessimism
+                                    20.000 ^ last_line_q[1]$_DFF_P_/CLK (DFFHQNx1_ASAP7_75t_R)
+                            8.665   28.665   library hold time
+                                    28.665   data required time
+---------------------------------------------------------------------------------
+                                    28.665   data required time
+                                   -12.243   data arrival time
+---------------------------------------------------------------------------------
+                                   -16.423   slack (VIOLATED)
+
+
+Startpoint: allocate_en (input port clocked by clk)
+Endpoint: g_allocate_copy[3].u_allocate_reg.copy_q$_SDFF_PP0_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+Fanout      Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------------
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                            0.000    0.000 v input external delay
+     3    1.266    0.000    0.000    0.000 v allocate_en (in)
+     2    1.139    6.394   12.617   12.617 v _1797_/Y (AND2x2_ASAP7_75t_R)
+                   6.394    0.000   12.617 v g_allocate_copy[3].u_allocate_reg.copy_q$_SDFF_PP0_/D (DFFHQNx1_ASAP7_75t_R)
+                                    12.617   data arrival time
+
+                   0.000    0.000    0.000   clock clk (rise edge)
+                            0.000    0.000   clock network delay (ideal)
+                           20.000   20.000   clock uncertainty
+                            0.000   20.000   clock reconvergence pessimism
+                                    20.000 ^ g_allocate_copy[3].u_allocate_reg.copy_q$_SDFF_PP0_/CLK (DFFHQNx1_ASAP7_75t_R)
+                            8.614   28.614   library hold time
+                                    28.614   data required time
+---------------------------------------------------------------------------------
+                                    28.614   data required time
+                                   -12.617   data arrival time
+---------------------------------------------------------------------------------
+                                   -15.997   slack (VIOLATED)
+
+
